@@ -27,6 +27,8 @@ import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;
 
+import java.time.Duration;
+
 /**
  * @author Jens Wilke
  */
@@ -46,8 +48,32 @@ public interface SetupFragments {
     }
   };
 
+  /**
+   * Cache exceptions forever or capped with {@link Cache2kBuilder#expireAfterWrite(Duration)}
+   */
   default void resilienceCacheExceptions(Cache2kBuilder<?, ?> b) {
     b.resiliencePolicy(RESILIENCE_CACHE_EXCEPTIONS);
+  }
+
+  @SuppressWarnings("rawtypes")
+  ResiliencePolicy RESILIENCE_CACHE_AND_SUPPRESS_EXCEPTIONS = new ResiliencePolicy<Object, Object>() {
+    @Override
+    public long suppressExceptionUntil(Object key, LoadExceptionInfo<Object, Object> loadExceptionInfo,
+                                       CacheEntry<Object, Object> cachedEntry) {
+      return ETERNAL;
+    }
+
+    @Override
+    public long retryLoadAfter(Object key, LoadExceptionInfo<Object, Object> loadExceptionInfo) {
+      return ETERNAL;
+    }
+  };
+
+  /**
+   * Cache exceptions forever or capped with {@link Cache2kBuilder#expireAfterWrite(Duration)}
+   */
+  default void resilienceCacheAndSuppressExceptions(Cache2kBuilder<?, ?> b) {
+    b.resiliencePolicy(RESILIENCE_CACHE_AND_SUPPRESS_EXCEPTIONS);
   }
 
   default void enableWiredCache(Cache2kBuilder<?, ?> b) {

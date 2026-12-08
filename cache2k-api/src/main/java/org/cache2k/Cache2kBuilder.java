@@ -691,12 +691,9 @@ public class Cache2kBuilder<K, V>
     return this;
   }
 
-  public final Cache2kBuilder<K, V> resiliencePolicy(
-    CustomizationSupplier<? extends ResiliencePolicy<? super K, ? super V>> v) {
-    cfg().setResiliencePolicy(v);
-    return this;
-  }
-
+  /**
+   * Customize with refresh ahead policy.
+   */
   public final Cache2kBuilder<K, V> refreshAheadPolicy(
     RefreshAheadPolicy<? super K, ? super V, ?> v) {
     cfg().setRefreshAheadPolicy(wrapCustomizationInstance(v));

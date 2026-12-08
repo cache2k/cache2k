@@ -159,7 +159,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   final Runnable advance = () -> progressAndRunEvents(rawTicks() + 1);
 
   /**
-   * Returns the current simulated time. Schedules a clock progress by one milli if
+   * Returns the current simulated time. Schedules a clock progress by one tick if
    * this was called {@value CLOCK_READING_PROGRESS} times.
    */
   @Override
@@ -213,7 +213,8 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
    * wait for tasks to be executed or the next timer event.
    */
   private void sleep0() throws InterruptedException {
-    if (tasksWaitingForExecution.get() > 0) {
+    final int waitingTasks = tasksWaitingForExecution.get();
+    if (waitingTasks > 0) {
       waitForTaskExecution();
       return;
     }

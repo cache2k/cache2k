@@ -35,6 +35,7 @@ import org.cache2k.pinpoint.UnexpectedExceptionError;
 import org.junit.jupiter.api.AfterEach;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +48,8 @@ import java.util.function.Supplier;
  */
 public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   implements ExtendedCache<K, V>, CommonValues, SetupFragments {
+
+  static final boolean DEBUG_TIMING = false;
 
   private TimeReference clock = TimeReference.DEFAULT;
   private Cache<K, V> createdCache;
@@ -111,6 +114,10 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   protected void init(Consumer<Cache2kBuilder<K, V>> consumer) {
     Cache2kBuilder<K, V> builder = provideBuilder();
     consumer.accept(builder);
+    init(builder);
+  }
+
+  protected void init(Cache2kBuilder<K, V> builder) {
     createdCache = builder.build();
   }
 
@@ -134,6 +141,15 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
     } catch (InterruptedException e) {
       throw new CaughtInterruptedExceptionError(e);
     }
+    if (DEBUG_TIMING) {
+      stamp("sleep " + ticks + " ticks");
+    }
+  }
+
+  public void stamp(String desc) {
+    if (DEBUG_TIMING) {
+      System.err.println(now() + ", realtime: " + LocalDateTime.now() + ": " + desc);
+    }
   }
 
   public TimeBox within(long ticks) {
@@ -142,6 +158,9 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
 
   public void await(String description, Supplier<Boolean> condition) {
     new Await(() -> clock.sleep(0)).await(description, condition);
+    if (DEBUG_TIMING) {
+      stamp("await for: " + description);
+    }
   }
 
   public void await(Supplier<Boolean> condition) {
@@ -172,6 +191,13 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
     } catch (ExecutionException e) {
       throw new UnexpectedExceptionError(e);
     }
+  }
+
+  /**
+   * Make sure the entry is not locked any more by a parallel task
+   */
+  public void waitForEntryOperationCompleted(K k) {
+    invoke(k, entry -> entry.lock());
   }
 
 }

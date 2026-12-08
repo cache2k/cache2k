@@ -30,12 +30,12 @@ public interface RefreshAheadPolicy<K, V, T> extends DataAware<K, V> {
   @SuppressWarnings("Convert2Diamond")
   RefreshAheadPolicy<?, ?, ?> LEGACY_DEFAULT = new RefreshAheadPolicy<Object, Object, Object>() {
     @Override
-    public long refreshAheadTime(Context<Object> ctx) {
+    public long refreshAheadTime(LoadContext<Object> ctx) {
       return ctx.getExpiryTime();
     }
 
     @Override
-    public int requiredHits(Context<Object> ctx) {
+    public int accessCount(LoadContext<Object> ctx) {
       return ctx.isRefreshAhead() ? 1 : 0;
     }
 
@@ -44,37 +44,47 @@ public interface RefreshAheadPolicy<K, V, T> extends DataAware<K, V> {
   @SuppressWarnings("Convert2Diamond")
   RefreshAheadPolicy<?, ?, ?> DEFAULT = new RefreshAheadPolicy<Object, Object, Object>() {
     @Override
-    public long refreshAheadTime(Context<Object> ctx) {
+    public long refreshAheadTime(LoadContext<Object> ctx) {
       return ctx.getExpiryTime();
     }
 
     @Override
-    public int requiredHits(Context<Object> ctx) {
+    public int accessCount(LoadContext<Object> ctx) {
       return 1;
     }
 
   };
 
   /**
-   * Called after a load or refresh and after the expiry or resilience policy was run
-   * to determine the refresh ahead time. For a refresh to happen, the result needs to be lower or
-   * equal to expiry time.
-   *
-   * <p>
+   * Calculate refresh ahead time, called after a load or refresh and after the expiry or
+   * resilience policy was run to determine the refresh ahead time. No refresh ahead will
+   * happen for zero or negative values or values greater or equal to the expiry time.
 c   */
-  long refreshAheadTime(Context<T> ctx);
+  long refreshAheadTime(LoadContext<T> ctx);
 
   /**
-   * Number of required j
-   * @param ctx
-   * @return
+   * Access count required from now until the refresh ahead time is reached.
+   * If the count is met or exceeded, the refresh ahead is triggered.
    */
-  int requiredHits(Context<T> ctx);
+  int accessCount(LoadContext<T> ctx);
 
-  interface Context<T> {
+  interface LoadContext<T> {
 
+    /**
+     * An exception happened during loading. The refresh ahead policy is not called when the
+     * exception is not cached.
+     */
     boolean isLoadException();
+
+    /**
+     *{@code True}, if exception was suppressed and existing value is returned
+     */
     boolean isExceptionSuppressed();
+
+    /**
+     * {@code True}, if the load was not triggered by a user request
+     */
+    boolean isRefreshAhead();
 
     /**
      * Start time of operation.
@@ -93,7 +103,8 @@ c   */
 
     /**
      * The expiry time as calculated by the expiry policy or resilience policy.
-     * Always a positive value.
+     * Always a positive value. If the expiry or resilience policy decides
+     * for immediate expiry, the refresh ahead policy is not utilized.
      */
     long getExpiryTime();
 
@@ -102,17 +113,12 @@ c   */
      * The operation that triggered the initial load does not count as access.
      *
      */
-    boolean isAccessed();
+    boolean wasAccessed();
 
     /**
      * {@code true}, if load request, includes refresh
      */
     boolean isLoad();
-
-    /**
-     * {@code True}, if the load was not triggered by a user request
-     */
-    boolean isRefreshAhead();
 
     /**
      * Returns data set by {@link #setUserData(Object)} in an earlier call to the policy

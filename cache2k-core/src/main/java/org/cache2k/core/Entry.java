@@ -762,17 +762,17 @@ public class Entry<K, V> extends CompactEntry<K, V>
     return inf != null ? inf.info : null;
   }
 
-  public void setRefreshPolicyData(Object v) {
-    RefreshProbationPiggyBack inf = getPiggyBack(RefreshProbationPiggyBack.class);
+  public void setRefreshAheadPolicyData(Object v) {
+    RefreshAheadPiggyBack inf = getPiggyBack(RefreshAheadPiggyBack.class);
     if (inf != null) {
       inf.policyData = v;
       return;
     }
-    misc = new RefreshProbationPiggyBack(v, existingPiggyBackForInserting());
+    misc = new RefreshAheadPiggyBack(v, existingPiggyBackForInserting());
   }
 
-  public Object getRefreshPolicyData() {
-    RefreshProbationPiggyBack inf = getPiggyBack(RefreshProbationPiggyBack.class);
+  public Object getRefreshAheadPolicyData() {
+    RefreshAheadPiggyBack inf = getPiggyBack(RefreshAheadPiggyBack.class);
     return inf != null ? inf.policyData : null;
   }
 
@@ -802,10 +802,10 @@ public class Entry<K, V> extends CompactEntry<K, V>
     }
   }
 
-  static class RefreshProbationPiggyBack extends PiggyBack {
+  static class RefreshAheadPiggyBack extends PiggyBack {
     Object policyData;
 
-    RefreshProbationPiggyBack(Object policyData, PiggyBack next) {
+    RefreshAheadPiggyBack(Object policyData, PiggyBack next) {
       super(next);
       this.policyData = policyData;
     }

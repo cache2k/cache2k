@@ -58,8 +58,8 @@ class DynamicTiming<K, V> extends StaticTiming<K, V> {
     return (ExpiryPolicy<K, V>) buildContext.createCustomization(cfg.getExpiryPolicy());
   }
 
-  long calcNextRefreshTime(K key, V value, long now, CacheEntry<K, V> entry) {
-    return calcNextRefreshTime(
+  long calcExpiry(K key, V value, long now, CacheEntry<K, V> entry) {
+    return calcExpiry(
       key, value, now, entry,
       expiryPolicy, expiryTicks, sharpExpiry);
   }
@@ -67,10 +67,10 @@ class DynamicTiming<K, V> extends StaticTiming<K, V> {
   public long calculateExpiry(Entry<K, V> entry, V value, long loadTime) {
     if (entry.isDataAvailable() || entry.isExpiredState()
       || entry.getRawExpiry() == Entry.EXPIRED_REFRESH_PENDING) {
-      return calcNextRefreshTime(entry.getKey(), value, loadTime,
+      return calcExpiry(entry.getKey(), value, loadTime,
         entry.getInspectionEntry());
     } else {
-      return calcNextRefreshTime(entry.getKey(), value, loadTime, null);
+      return calcExpiry(entry.getKey(), value, loadTime, null);
     }
   }
 

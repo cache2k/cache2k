@@ -570,33 +570,26 @@ public class SlowExpiryTest extends TestingBase {
       .loader(loader)
       .build();
     int v = c.get(key);
+    assertThat(v).isEqualTo(0);
     assertThat(expiryTime.get() > 0)
       .as("expiry policy called")
       .isTrue();
-    if (v == 0) {
-      await("Get returns fresh", () -> {
-        long t0 = ticks();
-        Integer v1 = c.get(key);
-        long t1 = ticks();
-        assertThat(v1).isNotNull();
-        assertThat(!(v1 == 0) || t0 < expiryTime.get())
-          .as("Only see 0 before expiry time")
-          .isTrue();
-        assertThat(!(v1 == 1) || t1 >= expiryTime.get())
-          .as("Only see 1 after expiry time")
-          .isTrue();
-        assertThat(v1)
-          .as("maximum loads minus 1")
-          .isLessThanOrEqualTo(3);
-        return v1 > 0;
-      });
-    } else {
-      fail("2.8");
+    await("Get returns fresh", () -> {
+      long t0 = ticks();
+      Integer v1 = c.get(key);
       long t1 = ticks();
-      assertThat(t1 >= expiryTime.get())
+      assertThat(v1).isNotNull();
+      assertThat(!(v1 == 0) || t0 < expiryTime.get())
+        .as("Only see 0 before expiry time")
+        .isTrue();
+      assertThat(!(v1 == 1) || t1 >= expiryTime.get())
         .as("Only see 1 after expiry time")
         .isTrue();
-    }
+      assertThat(v1)
+        .as("maximum loads minus 1")
+        .isLessThanOrEqualTo(3);
+      return v1 > 0;
+    });
     final long loadsTriggeredByGet = 2;
     long additionalLoadsBecauseOfRefresh = 2;
     await("minimum loads", () -> getInfo().getLoadCount() >= loadsTriggeredByGet);

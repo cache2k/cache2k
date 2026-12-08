@@ -1314,7 +1314,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     long expiry = 0;
     long refreshTime = 0;
     boolean suppressException = false;
-    RefreshAheadPolicy.Context<Object> refreshCtx;
+    RefreshAheadPolicy.LoadContext<Object> refreshCtx;
     try {
       if (e.isValidOrExpiredAndNoException()) {
         expiry = timing.suppressExceptionUntil(e, exceptionWrapper);
@@ -1324,8 +1324,10 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       } else {
         expiry = timing.cacheExceptionUntil(e, exceptionWrapper);
       }
-      refreshCtx = getContext(e, t0, t, true, true, false, expiry);
-      refreshTime = timing.calculateRefreshTime(refreshCtx);
+      refreshCtx = getContext(e, t0, t, true, true, suppressException, expiry);
+      if (expiry != 0) {
+        refreshTime = timing.calculateRefreshTime(refreshCtx);
+      }
     } catch (Exception ex) {
       return resiliencePolicyException(e, t0, t, new ResiliencePolicyException(ex), null);
     }
@@ -1359,7 +1361,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   @SuppressWarnings("unchecked")
   private Object resiliencePolicyException(Entry<K, V> e, long t0, long t, Throwable exception,
-                                           RefreshAheadPolicy.Context<Object> refreshCtx) {
+                                           RefreshAheadPolicy.LoadContext<Object> refreshCtx) {
     ExceptionWrapper<K, V> value =
       new ExceptionWrapper(keyObjFromEntry(e), exception, t0, e, exceptionPropagator);
     return insert(e, value, t0, t, true, 0, 0, refreshCtx);
@@ -1388,7 +1390,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   protected final Object insertOrUpdateAndCalculateExpiry(Entry<K, V> e, V v, long t0, long t, boolean load) {
     long expiry;
     long refreshTime = 0;
-    RefreshAheadPolicy.Context<Object> refreshCtx = null;
+    RefreshAheadPolicy.LoadContext<Object> refreshCtx = null;
     try {
       expiry = timing.calculateExpiry(e, v, t0);
       if (timing.hasRefreshAheadPolicy()) {
@@ -1406,10 +1408,10 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return insert(e, v, t0, t, load, expiry, refreshTime, refreshCtx);
   }
 
-  private RefreshAheadPolicy.Context<Object> getContext(Entry<K, V> e, long t0, long t,
-                                                        boolean load, boolean loadException,
-                                                        boolean suppressedLoadException, long expiry) {
-    return new RefreshAheadPolicy.Context<Object>() {
+  private RefreshAheadPolicy.LoadContext<Object> getContext(Entry<K, V> e, long t0, long t,
+                                                            boolean load, boolean loadException,
+                                                            boolean suppressedLoadException, long expiry) {
+    return new RefreshAheadPolicy.LoadContext<Object>() {
       @Override
       public boolean isLoadException() {
         return loadException;
@@ -1417,7 +1419,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
       @Override
       public boolean isExceptionSuppressed() {
-        return false;
+        return suppressedLoadException;
       }
 
       @Override
@@ -1445,7 +1447,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
        * always processed via {@link EntryAction}
        */
       @Override
-      public boolean isAccessed() {
+      public boolean wasAccessed() {
         return false;
       }
 
@@ -1464,11 +1466,12 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
       @Override
       public Object getUserData() {
-        return null;
+        return e.getRefreshAheadPolicyData();
       }
 
       @Override
       public void setUserData(Object data) {
+        e.setRefreshAheadPolicyData(data);
       }
     };
   }
@@ -1479,7 +1482,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   protected final Object insert(Entry<K, V> e, Object valueOrException, long t0, long t,
                                 boolean load, long expiry, long refreshTime,
-                                RefreshAheadPolicy.Context<Object> refreshCtx) {
+                                RefreshAheadPolicy.LoadContext<Object> refreshCtx) {
     if (load) {
       if (valueOrException == null && isRejectNullValues() && expiry != 0) {
         return loadGotException(e, t0, t, returnNullValueDetectedException());
@@ -1520,14 +1523,10 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         }
       }
       long millis = t - t0;
-      if (false) {
-        metrics.refresh(millis);
+      if (e.isVirgin()) {
+        metrics.readThrough(millis);
       } else {
-        if (e.isVirgin()) {
-          metrics.readThrough(millis);
-        } else {
-          metrics.explicitLoad(millis);
-        }
+        metrics.explicitLoad(millis);
       }
     } else {
       if (expiryTime != 0) {
@@ -1546,7 +1545,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         refreshExecutor.execute(createFireAndForgetAction(e, Operations.SINGLETON.refresh));
       } catch (RejectedExecutionException ex) {
         metrics.refreshRejected();
-        expireOrScheduleFinalExpireEvent(e);
+        expireEntry(e);
       }
     }
   }
@@ -1573,22 +1572,18 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     metrics.timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
-      expireOrScheduleFinalExpireEvent(e);
-    }
-  }
-
-  private void expireOrScheduleFinalExpireEvent(Entry<K, V> e) {
-    try {
       expireEntry(e);
-    } catch (CacheClosedException ignore) { }
+    }
   }
 
-  protected void expireEntry(Entry<K, V> e) {
-    if (e.isGone() || e.isExpiredState()) {
-      return;
-    }
-    e.setRawExpiry(Entry.EXPIRED);
-    expireAndRemoveEventually(e);
+  private void expireEntry(Entry<K, V> e) {
+    try {
+      if (e.isGone() || e.isExpiredState()) {
+        return;
+      }
+      e.setRawExpiry(Entry.EXPIRED);
+      expireAndRemoveEventually(e);
+    } catch (CacheClosedException ignore) { }
   }
 
   /**
@@ -1896,7 +1891,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /**
-   * Either returns the stored key object or the integer object created from the hashCode field.
+   * Extracts key object from entry. Either returns the stored key object or the integer object
+   * created from the hashCode field.
    */
   public K keyObjFromEntry(Entry<K, V> e) { return e.getKeyObj(); }
 

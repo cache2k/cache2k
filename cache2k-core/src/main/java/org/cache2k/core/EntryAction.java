@@ -59,7 +59,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   Runnable,
   AsyncCacheLoader.Context<K, V>,
   AsyncCacheLoader.Callback<V>, Progress<K, V, R>,
-  RefreshAheadPolicy.Context {
+  RefreshAheadPolicy.LoadContext {
 
   @SuppressWarnings("rawtypes")
   public static final Entry NON_FRESH_DUMMY = new Entry();
@@ -91,7 +91,6 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * Only set on request, use getter {@link #getMutationStartTime()}
    */
   long mutationStartTime;
-
   long modificationTime;
   long loadStartedTime;
   long loadCompletedTime;
@@ -874,7 +873,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           }
           expiry = timing().cacheExceptionUntil(heapEntry, ew);
         }
-        refreshTime = timing().calculateRefreshTime(this);
+        if (expiry != 0) {
+          refreshTime = timing().calculateRefreshTime(this);
+        }
         setUntilInExceptionWrapper();
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
@@ -1456,7 +1457,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
 
   @Override
   public boolean isExceptionSuppressed() {
-    return false;
+    return suppressException;
   }
 
   @Override
@@ -1475,7 +1476,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   @Override
-  public boolean isAccessed() {
+  public boolean wasAccessed() {
     return isRefreshAhead() && AccessWrapper.wasAccessed(heapEntry.getValueOrWrapper());
   }
 

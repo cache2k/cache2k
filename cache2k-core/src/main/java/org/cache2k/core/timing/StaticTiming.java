@@ -99,7 +99,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
 
   @Override
   public long calculateExpiry(Entry<K, V> e, V value, long loadTime) {
-    return calcNextRefreshTime(e.getKey(), value, loadTime, e, null, expiryTicks, sharpExpiry);
+    return calcExpiry(e.getKey(), value, loadTime, e, null, expiryTicks, sharpExpiry);
   }
 
   @Override
@@ -139,13 +139,14 @@ public class StaticTiming<K, V> extends Timing<K, V> {
    * Calculate the needed timer value, which depends on the setting of
    * sharpExpiry and refreshAhead. It may happen that the timer is not
    * started, because the time is already passed. In this case
-   * {@link Entry#EXPIRED} is returned. Callers need to check that and may
-   * be remove the entry consequently from the cache.
+   * {@link Entry#EXPIRED} is returned. Callers need to check that and need to
+   * remove the entry consequently from the cache.
+   *
+   * <p>Schedules refresh ahead event if time is earlier then expiry
    *
    * @param e          the entry
    * @param expiryTime expiry time with special values as defined in {@link ExpiryTimeValues}
-   *
-   * @param refreshTime
+   * @param refreshTime calculated refresh ahead time for policy
    * @return adjusted value for {@link Entry#setRawExpiry(long)}
    */
   @Override
@@ -169,7 +170,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
     if (absExpiryTime <= now) {
       return expiredEventuallyStartBackgroundRefresh(e, expiryTime < 0);
     }
-    if (refreshTime > 0) {
+    if (refreshTime > 0 && refreshTime <= absExpiryTime) {
       e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e));
       scheduleTask(refreshTime, e);
     } else {
@@ -206,25 +207,25 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   }
 
   @Override
-  public long calculateRefreshTime(RefreshAheadPolicy.Context<Object> context) {
+  public long calculateRefreshTime(RefreshAheadPolicy.LoadContext<Object> loadContext) {
     if (refreshAheadPolicy == null) {
       return 0;
     }
-    return refreshAheadPolicy.refreshAheadTime(context);
+    return refreshAheadPolicy.refreshAheadTime(loadContext);
   }
 
-  static <K, V> long calcNextRefreshTime(
+  static <K, V> long calcExpiry(
     K key, V value, long now, CacheEntry<K, V> entry,
-    ExpiryPolicy<K, V> policy, long maxLinger, boolean sharpExpiryEnabled) {
-    if (maxLinger == 0) {
+    ExpiryPolicy<K, V> policy, long configuredExpriy, boolean sharpExpiryEnabled) {
+    if (configuredExpriy == 0) {
       return 0;
     }
     if (policy != null) {
-      long t = policy.calculateExpiryTime(key, value, now, entry);
-      return limitExpiryToMaxLinger(now, maxLinger, t, sharpExpiryEnabled);
+      long requestedExpiry = policy.calculateExpiryTime(key, value, now, entry);
+      return limitExpiryToMaxLinger(now, configuredExpriy, requestedExpiry, sharpExpiryEnabled);
     }
-    if (maxLinger < ExpiryPolicy.ETERNAL) {
-      long t = maxLinger + now;
+    if (configuredExpriy < ExpiryPolicy.ETERNAL) {
+      long t = configuredExpriy + now;
       if (t >= 0) {
         return t;
       }
@@ -244,22 +245,22 @@ public class StaticTiming<K, V> extends Timing<K, V> {
    * be to pass on two times from here: a refresh time and the point in time for sharp
    * expiry, and expiry correctly while a concurrent load is proceeding.
    */
-  static long limitExpiryToMaxLinger(long now, long maxLinger, long requestedExpiryTime,
+  static long limitExpiryToMaxLinger(long now, long configuredExpiry, long requestedExpiry,
                                      boolean sharpExpiryEnabled) {
-    if (sharpExpiryEnabled && requestedExpiryTime > ExpiryTimeValues.NOW
-      && requestedExpiryTime < ExpiryPolicy.ETERNAL) {
-      requestedExpiryTime = -requestedExpiryTime;
+    if (sharpExpiryEnabled && requestedExpiry > ExpiryTimeValues.NOW
+      && requestedExpiry < ExpiryPolicy.ETERNAL) {
+      requestedExpiry = -requestedExpiry;
     }
-    return Expiry.mixTimeSpanAndPointInTime(now, maxLinger, requestedExpiryTime);
+    return Expiry.mixTimeSpanAndPointInTime(now, configuredExpiry, requestedExpiry);
   }
 
   @Override
-  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.Context<Object> ctx ,
+  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.LoadContext<Object> ctx ,
                                         Entry<K, V> e, Object valueOrException) {
     if (refreshAheadPolicy == null) {
       return valueOrException;
     }
-    int requiredAccessCount = refreshAheadPolicy.requiredHits(ctx);
+    int requiredAccessCount = refreshAheadPolicy.accessCount(ctx);
     return AccessWrapper.of(e, (V) valueOrException, requiredAccessCount);
   }
 

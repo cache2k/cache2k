@@ -22,7 +22,6 @@ package org.cache2k.core.timing;
 
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.CacheEntry;
-import org.cache2k.core.EntryAction;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.core.api.InternalCacheCloseContext;
 import org.cache2k.core.Entry;
@@ -120,7 +119,7 @@ public abstract class Timing<K, V> implements NeedsClose {
    * since 0 is a virgin entry. Restart the timer if needed.
    *
    * @param expiryTime calculated expiry time
-   * @param refreshTime
+   * @param refreshTime ignored, always 0 since base class has no refresh ahead policy
    * @return sanitized nextRefreshTime for storage in the entry.
    * @throws IllegalArgumentException if time is not supported
    */
@@ -145,12 +144,12 @@ public abstract class Timing<K, V> implements NeedsClose {
    * necessary into {@link org.cache2k.core.AccessWrapper} if refresh
    * is enabled.
    */
-  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.Context<Object> ctx, Entry<K, V> e,
+  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.LoadContext<Object> ctx, Entry<K, V> e,
                                         Object valueOrException) {
     return valueOrException;
   }
 
-  public long calculateRefreshTime(RefreshAheadPolicy.Context<Object> context) {
+  public long calculateRefreshTime(RefreshAheadPolicy.LoadContext<Object> loadContext) {
     return 0;
   }
 
