@@ -31,7 +31,7 @@
     <dependency>
       <groupId>io.micrometer</groupId>
       <artifactId>micrometer-core</artifactId>
-      <version>1.5.3</version>
+      <version>1.18.0</version>
     </dependency>
 
     <dependency>

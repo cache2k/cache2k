@@ -38,7 +38,7 @@
     <dependency>
       <groupId>com.google.guava</groupId>
       <artifactId>guava-testlib</artifactId>
-      <version>30.1.1-jre</version>
+      <version>33.8.0-jre</version>
     </dependency>
 
   </dependencies>
@@ -83,7 +83,7 @@
                 <path>
                   <groupId>org.checkerframework</groupId>
                   <artifactId>checker</artifactId>
-                  <version>3.7.1</version>
+                  <version>3.55.1</version>
                 </path>
               </annotationProcessorPaths>
               <annotationProcessors>
@@ -99,7 +99,7 @@
         <dependency>
           <groupId>org.checkerframework</groupId>
           <artifactId>checker</artifactId>
-          <version>3.7.1</version>
+          <version>3.55.1</version>
         </dependency>
       </dependencies>
     </profile>

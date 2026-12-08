@@ -29,8 +29,6 @@
                otherwise we inherit source and target from parent.
                This merges in the error prone setup from the parent.
           -->
-          <source>11</source>
-          <target>11</target>
           <release>8</release>
         </configuration>
       </plugin>
@@ -42,7 +40,7 @@
     <profile>
       <id>jdk11</id>
       <activation>
-        <jdk>11</jdk>
+        <jdk>[11,)</jdk>
       </activation>
       <build>
         <plugins>
@@ -99,8 +97,7 @@
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-compiler-plugin</artifactId>
             <configuration combine.self="override">
-              <source>8</source>
-              <target>8</target>
+              <release>8</release>
             </configuration>
           </plugin>
         </plugins>
