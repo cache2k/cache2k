@@ -31,6 +31,7 @@ import com.google.common.collect.testing.TestStringMapGenerator;
 import com.google.common.collect.testing.features.CollectionFeature;
 import com.google.common.collect.testing.features.CollectionSize;
 import com.google.common.collect.testing.features.MapFeature;
+import com.google.common.collect.testing.testers.MapPutIfAbsentTester;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -92,6 +93,17 @@ public class MapTest extends TestCase {
             CollectionSize.ANY);
     if (permitNullValues) {
       suite.withFeatures(MapFeature.ALLOWS_NULL_VALUES);
+    }
+    /*
+     * Guava expects the java.util.Map contract, which treats a key mapped to null as absent.
+     * We implement the ConcurrentMap contract, which only checks for key presence:
+     * if (!map.containsKey(key)) return map.put(key, value); else return map.get(key);
+     */
+    try {
+      suite.suppressing(
+        MapPutIfAbsentTester.class.getMethod("testPutIfAbsent_replacesNullValue"));
+    } catch (NoSuchMethodException ex) {
+      throw new LinkageError("guava-testlib changed", ex);
     }
     return suite.createTestSuite();
   }

@@ -26,6 +26,7 @@ import org.cache2k.core.api.InternalCache;
 import org.cache2k.processor.EntryProcessingException;
 import org.cache2k.processor.EntryProcessor;
 
+import java.util.AbstractCollection;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
 import java.util.Collection;
@@ -218,7 +219,7 @@ public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements Con
 
   @Override
   public Collection<V> values() {
-    return new AbstractSet<V>() {
+    return new AbstractCollection<V>() {
       @Override
       public Iterator<V> iterator() {
         Iterator<CacheEntry<K, V>> it = cache.entries().iterator();

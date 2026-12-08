@@ -68,7 +68,7 @@ public class SpringCache2KCacheManagerTest {
 
   @Test
   public void doubleAdd() {
-    SpringCache2kCacheManager m = getManager();
+    SpringCache2kCacheManager m = getUniqueManager("doubleAdd");
     m.setAllowUnknownCache(true);
     assertThat(m.getCache("abc")).isNotNull();
     assertThatCode(() -> m.addCaches(b -> b.name("abc")))
@@ -77,7 +77,7 @@ public class SpringCache2KCacheManagerTest {
 
   @Test
   public void doubleAdd2() {
-    SpringCache2kCacheManager m = getManager();
+    SpringCache2kCacheManager m = getUniqueManager("doubleAdd2");
     assertThatCode(() -> m.addCaches(
       b -> b.name("abc"),
       b -> b.name("abc")))

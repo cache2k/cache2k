@@ -25,7 +25,7 @@ import org.cache2k.Cache;
 /**
  * Wraps a cache in order to add functionality like tracing.
  * The cache wrapper is called after a cache is build and may wrap
- * a cache instance. The {@link org.cache2k.Cache2kBuilder@#build} and
+ * a cache instance. The {@link org.cache2k.Cache2kBuilder#build} and
  * {@link org.cache2k.CacheManager#getCache(String)} will return the wrapped
  * cache instead of the original. Depending on the configuration the wrapper
  * may also decide to just return the original cache instance.

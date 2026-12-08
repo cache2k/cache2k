@@ -90,14 +90,17 @@ public class JmxSupportTest {
 
   @Test
   public void testCacheCreated_notFound() throws Exception {
-    assertThatCode(() -> {
-      String name = getClass().getName() + ".testCacheCreated";
-      Cache c = Cache2kBuilder.of(Object.class, Object.class)
-        .name(name)
-        .eternal(true)
-        .build();
-      MBeanInfo i = getCacheInfo(name);
-    }).isInstanceOf(InstanceNotFoundException.class);
+    String name = getClass().getName() + ".testCacheCreated_notFound";
+    Cache c = Cache2kBuilder.of(Object.class, Object.class)
+      .name(name)
+      .eternal(true)
+      .build();
+    try {
+      assertThatCode(() -> getCacheInfo(name))
+        .isInstanceOf(InstanceNotFoundException.class);
+    } finally {
+      c.close();
+    }
   }
 
   @Test
