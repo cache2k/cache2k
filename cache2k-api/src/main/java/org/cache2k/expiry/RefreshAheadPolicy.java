@@ -56,7 +56,7 @@ import org.cache2k.io.LoadExceptionInfo;
  * If a refresh is rejected because no loader thread is available, the entry is kept until
  * its expiry time. A decision method can be added later as default method without
  * breaking existing implementations.
- *
+ * 
  * @author Jens Wilke
  */
 public interface RefreshAheadPolicy<K, V, T> extends DataAware<K, V> {
