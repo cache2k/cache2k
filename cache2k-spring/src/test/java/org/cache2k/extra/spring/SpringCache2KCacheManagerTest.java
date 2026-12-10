@@ -66,6 +66,46 @@ public class SpringCache2KCacheManagerTest {
     assertThat(m.getNativeCacheManager().getName()).isEqualTo("springDefault");
   }
 
+  /**
+   * Null values are allowed by default, as in other Spring cache managers. cache2k does
+   * not store null values, the Spring cache adapter stores a sentinel object instead.
+   */
+  @Test
+  public void allowNullValuesDefault() {
+    SpringCache2kCacheManager m = getUniqueManager("allowNullValuesDefault");
+    assertThat(m.isAllowNullValues()).isTrue();
+    SpringCache2kCache cache = m.getCache("nulls");
+    cache.put("key", null);
+    assertThat(cache.get("key")).isNotNull();
+    assertThat(cache.get("key").get()).isNull();
+    assertThat(cache.getNativeCache().peek("key")).isNotNull();
+    assertThat(cache.<String>get("key2", () -> null)).isNull();
+    assertThat(cache.get("key2")).isNotNull();
+    m.destroy();
+  }
+
+  @Test
+  public void disallowNullValues() {
+    SpringCache2kCacheManager m = getUniqueManager("disallowNullValues");
+    m.setAllowNullValues(false);
+    SpringCache2kCache cache = m.getCache("noNulls");
+    assertThatCode(() -> cache.put("key", null))
+      .isInstanceOf(IllegalArgumentException.class);
+    assertThat(cache.get("key")).isNull();
+    cache.put("key", "value");
+    assertThat(cache.get("key").get()).isEqualTo("value");
+    m.destroy();
+  }
+
+  @Test
+  public void setAllowNullValuesAfterCacheCreationRejected() {
+    SpringCache2kCacheManager m = getUniqueManager("allowNullValuesLate");
+    m.getCache("abc");
+    assertThatCode(() -> m.setAllowNullValues(false))
+      .isInstanceOf(IllegalStateException.class);
+    m.destroy();
+  }
+
   @Test
   public void doubleAdd() {
     SpringCache2kCacheManager m = getUniqueManager("doubleAdd");

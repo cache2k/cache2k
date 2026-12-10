@@ -161,12 +161,15 @@ public class CacheLoaderTest extends TestingBase {
     assertThat(c.containsKey(5)).isTrue();
   }
 
+  /**
+   * Null values are not supported, a loader returning null yields an exception.
+   */
   @Test
   public void testLoadNull() {
-    Cache<Integer, Integer> c = target.cache(b -> b.loader(key -> null)
-      .permitNullValues(true));
-    assertThat(c.get(5)).isNull();
-    assertThat(c.containsKey(5)).isTrue();
+    Cache<Integer, Integer> c = target.cache(b -> b.loader(key -> null));
+    assertThatThrownBy(() -> c.get(5))
+      .isInstanceOf(CacheLoaderException.class)
+      .hasCauseInstanceOf(NullPointerException.class);
   }
 
   static class MarkerException extends RuntimeException { }

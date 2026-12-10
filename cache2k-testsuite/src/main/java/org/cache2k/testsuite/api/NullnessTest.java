@@ -38,22 +38,6 @@ import static java.util.Arrays.asList;
 @SuppressWarnings("StringConcatenationInLoop")
 public class NullnessTest {
 
-  /**
-   * Specify value as nullable by type annotation. NullAway does not
-   * recognize this. What about other tools?
-   */
-  @SuppressWarnings("NullAway")
-  @Test
-  public void nullableTypeAnnotation() {
-    Cache<Integer, @Nullable String> cache =
-      new Cache2kBuilder<Integer, @Nullable String>() { }
-      .permitNullValues(true)
-      .build();
-    cache.put(123, null);
-    cache.put(125, "abc");
-    cache.close();
-  }
-
   @Test
   public void nonNullTypeAnnotation() {
     Cache<Integer, @NonNull String> cache =

@@ -74,8 +74,6 @@ public interface InternalCache<K, V>
 
   void logAndCountInternalException(String s, Throwable t);
 
-  boolean isNullValuePermitted();
-
   /**
    * Time reference for the cache.
    */

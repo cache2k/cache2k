@@ -126,7 +126,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     }
     b.name(this.getClass().getSimpleName() + "-" + pars.toString().replace('=', '~'))
       .entryCapacity(1000)
-      .permitNullValues(true)
       .keepDataAfterExpired(pars.keepDataAfterExpired)
       .recordModificationTime(pars.recordRefreshTime)
       .disableStatistics(pars.disableStatistics);
@@ -341,12 +340,18 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.peek(KEY)).isEqualTo(OTHER_VALUE);
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void put_Null() {
-    cache.put(KEY, null);
-    assertThat(cache.containsKey(KEY)).isTrue();
-    assertThat(cache.peek(KEY)).isNull();
-    assertThat(cache.get(KEY)).isNull();
+    assertThatThrownBy(() -> cache.put(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(KEY)).isFalse();
+    cache.put(KEY, VALUE);
+    assertThatThrownBy(() -> cache.put(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.peek(KEY)).isEqualTo(VALUE);
   }
 
   @Test(expected = NullPointerException.class)
@@ -362,13 +367,22 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     cache.putAll(emptyMap());
     Map<Integer, Integer> map = new HashMap<>();
     map.put(KEY, VALUE);
-    map.put(OTHER_KEY, null);
+    map.put(OTHER_KEY, OTHER_VALUE);
     cache.putAll(map);
     assertThat(cache.containsKey(KEY)).isTrue();
     assertThat(cache.containsKey(OTHER_KEY)).isTrue();
-    assertThat(cache.peek(OTHER_KEY)).isNull();
+    assertThat(cache.peek(OTHER_KEY)).isEqualTo(OTHER_VALUE);
     assertThat(cache.peek(KEY)).isEqualTo(VALUE);
     checkModificationTime(cache.peekEntry(KEY));
+  }
+
+  @Test
+  public void putAll_NullValue() {
+    Map<Integer, Integer> map = new HashMap<>();
+    map.put(OTHER_KEY, null);
+    assertThatThrownBy(() -> cache.putAll(map))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(OTHER_KEY)).isFalse();
   }
 
   @Test
@@ -422,13 +436,15 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     cache.put(KEY, VALUE);
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void computeIfAbsent_Null() {
-    cache.computeIfAbsent(KEY, key -> null);
-    assertThat(cache.containsKey(KEY)).isTrue();
-    assertThat(cache.peek(KEY)).isNull();
-    cache.computeIfAbsent(KEY, key -> 123);
-    assertThat(cache.peek(KEY)).isNull();
+    assertThatThrownBy(() -> cache.computeIfAbsent(KEY, key -> null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(KEY)).isFalse();
+    assertThat(cache.computeIfAbsent(KEY, key -> VALUE)).isEqualTo(VALUE);
   }
 
   @Test
@@ -573,13 +589,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.containsKey(KEY)).isTrue();
   }
 
-  @Test
-  public void contains_Null() {
-    assertThat(cache.containsKey(KEY)).isFalse();
-    cache.put(KEY, null);
-    assertThat(cache.containsKey(KEY)).isTrue();
-  }
-
   /*
    * putIfAbsent()
    */
@@ -608,11 +617,14 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     checkModificationTime(cache.peekEntry(KEY));
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void putIfAbsent_Null() {
-    cache.putIfAbsent(KEY, null);
-    assertThat(cache.containsKey(KEY)).isTrue();
-    assertThat(cache.peek(KEY)).isNull();
+    assertThatThrownBy(() -> cache.putIfAbsent(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(KEY)).isFalse();
   }
 
   /*
@@ -645,29 +657,18 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     statistics().expectAllZero();
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void peekAndPut_Null() {
-    Integer v = cache.peekAndPut(KEY, null);
-    assertThat(v).isNull();
-    assertThat(cache.containsKey(KEY)).isTrue();
-    statistics()
-      .getCount.expect(1)
-      .missCount.expect(1)
-      .putCount.expect(1)
-      .expectAllZero();
-    v = cache.peekAndPut(KEY, VALUE);
-    assertThat(v).isNull();
-    assertThat(cache.containsKey(KEY)).isTrue();
-    statistics()
-      .getCount.expect(1)
-      .missCount.expect(0)
-      .putCount.expect(1)
-      .expectAllZero();
-    v = cache.peekAndPut(KEY, null);
-    assertThat(v).isNotNull();
-    assertThat(v).isEqualTo(VALUE);
-    v = cache.peekAndPut(KEY, null);
-    assertThat(v).isNull();
+    assertThatThrownBy(() -> cache.peekAndPut(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(KEY)).isFalse();
+    cache.put(KEY, VALUE);
+    assertThatThrownBy(() -> cache.peekAndPut(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.peek(KEY)).isEqualTo(VALUE);
   }
 
   @Test
@@ -728,15 +729,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.containsKey(KEY)).isFalse();
   }
 
-  @Test
-  public void peekAndRemove_Null() {
-    cache.put(KEY, null);
-    assertThat(cache.containsKey(KEY)).isTrue();
-    Integer v = cache.peekAndRemove(KEY);
-    assertThat(v).isNull();
-    assertThat(cache.containsKey(KEY)).isFalse();
-  }
-
   @Test(expected = NullPointerException.class)
   public void peekAndRemove_NullKey() {
     cache.peekAndRemove(null);
@@ -788,17 +780,15 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.peek(KEY)).isEqualTo(OTHER_VALUE);
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void peekAndReplace_Null() {
-    Integer v = cache.peekAndReplace(KEY, null);
-    assertThat(v).isNull();
-    assertThat(cache.containsKey(KEY)).isFalse();
     cache.put(KEY, VALUE);
-    v = cache.peekAndReplace(KEY, null);
-    assertThat(v).isNotNull();
-    assertThat(cache.containsKey(KEY)).isTrue();
-    assertThat(v).isEqualTo(VALUE);
-    assertThat(cache.peek(KEY)).isNull();
+    assertThatThrownBy(() -> cache.peekAndReplace(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.peek(KEY)).isEqualTo(VALUE);
   }
 
   @Test(expected = NullPointerException.class)
@@ -840,17 +830,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     checkModificationTime(e);
   }
 
-  @Test
-  public void peekEntry_Null() {
-    CacheEntry<Integer, Integer> e = cache.peekEntry(KEY);
-    assertThat(e).isNull();
-    cache.put(KEY, null);
-    e = cache.peekEntry(KEY);
-    assertThat(e.getKey()).isEqualTo(KEY);
-    assertThat(e.getValue()).isNull();
-    checkModificationTime(e);
-  }
-
   @Test(expected = NullPointerException.class)
   public void peekEntry_NullKey() {
     cache.peekEntry(null);
@@ -874,15 +853,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(e.getKey()).isEqualTo(KEY);
     assertThat(e.getValue()).isEqualTo(VALUE);
     assertThat(e.getException()).isNull();
-    checkModificationTime(e);
-  }
-
-  @Test
-  public void getEntry_Null() {
-    cache.put(KEY, null);
-    CacheEntry<Integer, Integer> e = cache.getEntry(KEY);
-    assertThat(e.getKey()).isEqualTo(KEY);
-    assertThat(e.getValue()).isNull();
     checkModificationTime(e);
   }
 
@@ -927,14 +897,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(m.containsKey(KEY)).isTrue();
     assertThat(m.containsValue(VALUE)).isTrue();
     assertThat(m.get(OTHER_KEY)).isNull();
-  }
-
-  @Test
-  public void peekAll_Null() {
-    cache.put(KEY, null);
-    Map<Integer, Integer> m = cache.peekAll(asList(KEY, OTHER_KEY));
-    assertThat(m.size()).isEqualTo(1);
-    assertThat(m.get(KEY)).isNull();
   }
 
   @Test(expected = NullPointerException.class)
@@ -1080,13 +1042,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.containsKey(KEY)).isFalse();
   }
 
-  @Test
-  public void remove_Null() {
-    cache.put(KEY, null);
-    cache.remove(KEY);
-    assertThat(cache.containsKey(KEY)).isFalse();
-  }
-
   @Test(expected = NullPointerException.class)
   public void remove_NullKey() {
     cache.remove(null);
@@ -1113,14 +1068,6 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
       .putCount.expect(1)
       .removeCount.expect(1)
       .expectAllZero();
-  }
-
-  @Test
-  public void containsAndRemove_Null() {
-    cache.put(KEY, null);
-    boolean f = cache.containsAndRemove(KEY);
-    assertThat(f).isTrue();
-    assertThat(cache.containsKey(KEY)).isFalse();
   }
 
   @Test(expected = NullPointerException.class)
@@ -1166,12 +1113,10 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
   public void removeIfEquals_Null() {
     boolean f = cache.removeIfEquals(KEY, null);
     assertThat(f).isFalse();
-    cache.put(KEY, null);
-    f = cache.removeIfEquals(KEY, OTHER_VALUE);
-    assertThat(f).isFalse();
+    cache.put(KEY, VALUE);
     f = cache.removeIfEquals(KEY, null);
-    assertThat(f).isTrue();
-    assertThat(cache.containsKey(KEY)).isFalse();
+    assertThat(f).isFalse();
+    assertThat(cache.containsKey(KEY)).isTrue();
   }
 
   @Test(expected = NullPointerException.class)
@@ -1209,20 +1154,20 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.containsKey(OTHER_KEY)).isFalse();
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void replaceIfEquals_Null() {
-    boolean f = cache.replaceIfEquals(KEY, null, null);
+    boolean f = cache.replaceIfEquals(KEY, null, VALUE);
     assertThat(f).isFalse();
-    cache.put(KEY, null);
-    f = cache.replaceIfEquals(KEY, null, VALUE);
-    assertThat(f).isTrue();
+    cache.put(KEY, VALUE);
+    f = cache.replaceIfEquals(KEY, null, OTHER_VALUE);
+    assertThat(f).isFalse();
     assertThat(cache.peek(KEY)).isEqualTo(VALUE);
-    cache.replaceIfEquals(KEY, OTHER_VALUE, null);
+    assertThatThrownBy(() -> cache.replaceIfEquals(KEY, VALUE, null))
+      .isInstanceOf(NullPointerException.class);
     assertThat(cache.peek(KEY)).isEqualTo(VALUE);
-    cache.replaceIfEquals(KEY, null, null);
-    assertThat(cache.peek(KEY)).isEqualTo(VALUE);
-    cache.replaceIfEquals(KEY, VALUE, null);
-    assertThat(cache.containsKey(KEY)).isTrue();
   }
 
   @Test(expected = NullPointerException.class)
@@ -1268,15 +1213,15 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
     assertThat(cache.containsKey(OTHER_KEY)).isFalse();
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void replace_Null() {
-    boolean f = cache.replace(KEY, null);
-    assertThat(f).isFalse();
     cache.put(KEY, VALUE);
-    f = cache.replace(KEY, null);
-    assertThat(f).isTrue();
-    assertThat(cache.peek(KEY)).isNull();
-    assertThat(cache.containsKey(KEY)).isTrue();
+    assertThatThrownBy(() -> cache.replace(KEY, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.peek(KEY)).isEqualTo(VALUE);
   }
 
   @Test(expected = NullPointerException.class)
@@ -1415,9 +1360,14 @@ public class BasicCacheOperationsWithoutCustomizationsTest {
       .isInstanceOf(NullPointerException.class);
   }
 
+  /**
+   * Null values are not supported, storing a null value is rejected.
+   */
   @Test
   public void invoke_NullValue() {
-    cache.invoke(KEY, entry -> entry.setValue(null));
+    assertThatThrownBy(() -> cache.invoke(KEY, entry -> entry.setValue(null)))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(cache.containsKey(KEY)).isFalse();
   }
 
   /*

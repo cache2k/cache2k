@@ -36,7 +36,6 @@ import org.cache2k.io.AdvancedCacheLoader;
 import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.event.CacheEntryRemovedListener;
 import org.cache2k.event.CacheEntryUpdatedListener;
-import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.CacheWriter;
 import org.cache2k.io.CacheWriterException;
 import org.cache2k.CustomizationException;
@@ -889,11 +888,10 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       V newValue = (V) newValueOrException;
       try {
         expiry = timing().calculateExpiry(heapEntry, newValue, modificationTime);
-        if (newValueOrException == null && heapCache.isRejectNullValues() &&
-          expiry != ExpiryTimeValues.NOW) {
+        if (newValueOrException == null && expiry != ExpiryTimeValues.NOW) {
           RuntimeException ouch = heapCache.returnNullValueDetectedException();
           if (valueDefinitelyLoaded) {
-            decideForLoaderExceptionAfterExpiryCalculation(new CacheLoaderException(ouch));
+            decideForLoaderExceptionAfterExpiryCalculation(ouch);
           } else {
             mutationAbort(ouch);
           }
@@ -1245,8 +1243,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
         }
       }
       if (valueLoaded) {
-        if (!remove ||
-          !(heapEntry.getValueOrException() == null && heapCache.isRejectNullValues())) {
+        if (!remove || heapEntry.getValueOrException() != null) {
           operation.loaded(key, this, heapEntry);
         }
       }

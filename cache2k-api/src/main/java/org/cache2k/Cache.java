@@ -896,8 +896,8 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * Returns a map interface for operating with this cache. Operations on the map
    * affect the cache directly, as well as modifications on the cache will affect the map.
    *
-   * <p>The returned map supports {@code null} values if enabled via
-   * {@link Cache2kBuilder#permitNullValues(boolean)}.
+   * <p>Like {@link java.util.concurrent.ConcurrentHashMap}, the returned map does not
+   * support {@code null} keys or values.
    *
    * <p>The {@code equals} and {@code hashCode} methods of the {@code Map} are forwarded to the
    * cache. A map is considered identical when from the same cache instance. This is not compatible

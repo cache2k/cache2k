@@ -31,7 +31,6 @@ import com.google.common.collect.testing.TestStringMapGenerator;
 import com.google.common.collect.testing.features.CollectionFeature;
 import com.google.common.collect.testing.features.CollectionSize;
 import com.google.common.collect.testing.features.MapFeature;
-import com.google.common.collect.testing.testers.MapPutIfAbsentTester;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -51,16 +50,10 @@ public class MapTest extends TestCase {
 
   public static Test suite() {
     TestSuite suite = new TestSuite();
-    suite.addTest(suite("cache2k_disallowNull", false, () -> {
+    suite.addTest(suite("cache2k", () -> {
       return new Cache2kBuilder<String, String>() {};
     }));
-    suite.addTest(suite("cache2k_allowNull", true, () -> {
-      return new Cache2kBuilder<String, String>() {};
-    }));
-    suite.addTest(suite("cache2k_wired_disallowNull", false, () -> {
-      return new Cache2kBuilder<String, String>() {}.setup(MapTest::enforceWired);
-    }));
-    suite.addTest(suite("cache2k_wired_allowNull", true, () -> {
+    suite.addTest(suite("cache2k_wired", () -> {
       return new Cache2kBuilder<String, String>() {}.setup(MapTest::enforceWired);
     }));
     return suite;
@@ -73,12 +66,11 @@ public class MapTest extends TestCase {
     builder.addListener((CacheEntryRemovedListener) (cache, entry) -> { });
   }
 
-  private static Test suite(String name, boolean permitNullValues,
-                            Supplier<Cache2kBuilder<String, String>> supplier) {
+  private static Test suite(String name, Supplier<Cache2kBuilder<String, String>> supplier) {
     MapTestSuiteBuilder<String, String> suite =
       ConcurrentMapTestSuiteBuilder.using(new TestStringMapGenerator() {
           @Override protected Map<String, String> create(Map.Entry<String, String>[] entries) {
-            Map<String, String> map = supplier.get().permitNullValues(permitNullValues).build().asMap();
+            Map<String, String> map = supplier.get().build().asMap();
             for (Map.Entry<String, String> entry : entries) {
               map.put(entry.getKey(), entry.getValue());
             }
@@ -91,20 +83,6 @@ public class MapTest extends TestCase {
             MapFeature.ALLOWS_NULL_ENTRY_QUERIES,
             CollectionFeature.SUPPORTS_ITERATOR_REMOVE,
             CollectionSize.ANY);
-    if (permitNullValues) {
-      suite.withFeatures(MapFeature.ALLOWS_NULL_VALUES);
-    }
-    /*
-     * Guava expects the java.util.Map contract, which treats a key mapped to null as absent.
-     * We implement the ConcurrentMap contract, which only checks for key presence:
-     * if (!map.containsKey(key)) return map.put(key, value); else return map.get(key);
-     */
-    try {
-      suite.suppressing(
-        MapPutIfAbsentTester.class.getMethod("testPutIfAbsent_replacesNullValue"));
-    } catch (NoSuchMethodException ex) {
-      throw new LinkageError("guava-testlib changed", ex);
-    }
     return suite.createTestSuite();
   }
 

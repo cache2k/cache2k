@@ -64,6 +64,8 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
 
   private boolean allowUnknownCache = true;
 
+  private boolean allowNullValues = true;
+
   private static final Function<Cache2kBuilder<?, ?>, Cache2kBuilder<?, ?>> DUMMY_DEFAULT = b -> b;
 
   private Function<Cache2kBuilder<?, ?>, Cache2kBuilder<?, ?>> defaultSetup = DUMMY_DEFAULT;
@@ -267,14 +269,31 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
     allowUnknownCache = v;
   }
 
+  public boolean isAllowNullValues() {
+    return allowNullValues;
+  }
+
   /**
-   * Cache2k builder with reasonable default for Spring. Permit nulls because, "Spring caches"
-   * allow storage of null values.
+   * Whether the caches of this manager accept and store {@code null} values. The default is
+   * {@code true}, as with other Spring cache managers. cache2k itself does not store
+   * {@code null} values, so the Spring cache stores
+   * {@link org.springframework.cache.support.NullValue#INSTANCE} instead. Needs to be set
+   * before caches are added or retrieved.
+   *
+   * @throws IllegalStateException if caches were already created
    */
+  public SpringCache2kCacheManager setAllowNullValues(boolean v) {
+    if (!name2cache.isEmpty()) {
+      throw new IllegalStateException(
+        "Null value support may only be set before the first cache is added");
+    }
+    allowNullValues = v;
+    return this;
+  }
+
   private Cache2kBuilder<?, ?> getDefaultBuilder() {
     Cache2kBuilder<?, ?> b = Cache2kBuilder.forUnknownTypes();
     b.manager(manager);
-    springDefaults(b);
     return b;
   }
 
@@ -282,21 +301,14 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
   private SpringCache2kCache buildAndWrap(Cache2kBuilder<?, ?> builder) {
     org.cache2k.Cache<Object, Object> nativeCache = (Cache<Object, Object>)  builder.build();
     return CacheControl.of(nativeCache).isLoaderPresent() ?
-      new SpringLoadingCache2kCache(nativeCache) : new SpringCache2kCache(nativeCache);
+      new SpringLoadingCache2kCache(nativeCache, allowNullValues) :
+      new SpringCache2kCache(nativeCache, allowNullValues);
   }
 
   @Override
   public void destroy() {
     manager.close();
     name2cache.clear();
-  }
-
-  /**
-   * Defaults for cache2k caches within Spring context.
-   * Spring caches allow the storage of null values by default.
-   */
-  public static void springDefaults(Cache2kBuilder<?, ?> builder) {
-    builder.permitNullValues(true);
   }
 
 }

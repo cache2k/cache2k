@@ -31,7 +31,6 @@ It is recommended to do settings in the builder, that belong to the application 
 
 `eternal(true)`:: if no expiry is needed, in case the values are immutable or never change
 `eternal(false)`:: if entries need to expire, but no specific time is set on programmatic level
-`permitNullValues(true)`:: if the application needs to store `nulls` in the cache
 `storeByReference(true)`:: if the application relies on the fact that the objects are only
                            stored in the heap and not copied.
 
@@ -43,7 +42,6 @@ For example, the cache is created in the code with:
       new Cache2kBuilder<String, String>(){}
         .name("various")
         .eternal(true)
-        .permitNullValues(true)
         .build();
 ----
 

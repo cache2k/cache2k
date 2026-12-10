@@ -152,11 +152,8 @@ mode has various advantages:
 
 The simple example has a major design problem. What happens if no airline is found? Typically caches don't allow
 `null` values. When you try to store or load a `null` value into cache2k you will get a `NullPointerException`.
-Sometimes it is better to avoid `null` values, in our example we could return a list of favorite airlines which may
- be empty.
-
-In case a `null` value is the best choice, it is possible to store it in cache2k by enabling it with
-`permitNullValues(true)`. See the <<null-values,Null Values chapter>> for more details.
+It is better to avoid `null` values, in our example we could return a list of favorite airlines which may
+be empty, or an `Optional`. See the <<null-values,Null Values chapter>> for more details.
 
 === Composite Keys
 

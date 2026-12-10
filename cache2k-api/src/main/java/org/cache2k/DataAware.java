@@ -20,17 +20,13 @@ package org.cache2k;
  * #L%
  */
 
-import org.jspecify.annotations.NonNull;
-
 /**
  * Parent for all interfaces dealing with cached data. This is used to establish a common
  * contract for the K and V type parameter.
  *
  * @author Jens Wilke
  * @param <K> non-null type for the cache key
- * @param <V> non-null type for the cache value. Although cache2k support null values
- *           by {@link Cache2kBuilder#permitNullValues(boolean)} this is not the common
- *           use case
+ * @param <V> non-null type for the cache value. cache2k does not store {@code null} values.
  * @since 2.0
  */
-public interface DataAware<@NonNull K, @NonNull V> { }
+public interface DataAware<K, V> { }

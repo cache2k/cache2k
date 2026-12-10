@@ -47,14 +47,12 @@ import java.util.function.Function;
 @SuppressWarnings("unchecked")
 public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements ConcurrentMap<K, V> {
 
-  private final boolean permitNull;
   private final Cache<K, V> cache;
   private final Class<?> keyType;
   private final Class<?> valueType;
 
   public ConcurrentMapWrapper(InternalCache<K, V> cache) {
     this.cache = cache;
-    permitNull = cache.isNullValuePermitted();
     keyType = cache.getKeyType().getType();
     valueType = cache.getValueType().getType();
   }
@@ -121,19 +119,11 @@ public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements Con
   @Override
   public boolean containsValue(Object value) {
     if (value == null) {
-      if (!permitNull) {
-        throw new NullPointerException();
-      }
-      for (CacheEntry<K, V> e : cache.entries()) {
-        if (e.getValue() == null) {
-          return true;
-        }
-      }
-    } else {
-      for (CacheEntry<K, V> e : cache.entries()) {
-        if (value.equals(e.getValue())) {
-          return true;
-        }
+      throw new NullPointerException();
+    }
+    for (CacheEntry<K, V> e : cache.entries()) {
+      if (value.equals(e.getValue())) {
+        return true;
       }
     }
     return false;

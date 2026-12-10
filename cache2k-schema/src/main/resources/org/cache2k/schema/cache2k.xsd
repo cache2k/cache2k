@@ -384,14 +384,6 @@
           </xs:documentation>
         </xs:annotation>
       </xs:element>
-      <xs:element name="permitNullValues" type="xs:string" minOccurs="0" default="false">
-        <xs:annotation>
-          <xs:documentation>
-            Allow null values.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#permitNullValues-boolean-">Cache2kBuilder API Documentation</a>
-          </xs:documentation>
-        </xs:annotation>
-      </xs:element>
       <xs:element name="disableStatistics" type="xs:boolean" minOccurs="0" default="false">
         <xs:annotation>
           <xs:documentation>

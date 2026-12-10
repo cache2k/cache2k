@@ -1439,7 +1439,6 @@ public class ExpiryTest extends TestingBase {
     return builder(Integer.class, Integer.class)
         .expireAfterWrite(LONG_DELTA, TimeUnit.MILLISECONDS)
         .keepDataAfterExpired(false)
-        .permitNullValues(false)
         .loader(key -> null)
         .expiryPolicy((key, value, startTime, currentEntry) -> value == null ? ExpiryTimeValues.NOW : ExpiryTimeValues.ETERNAL)
         .build();

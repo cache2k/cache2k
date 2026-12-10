@@ -28,6 +28,7 @@ import org.junit.experimental.categories.Category;
 import java.util.concurrent.ConcurrentMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.cache2k.Cache2kBuilder.of;
 
 /**
@@ -39,18 +40,21 @@ import static org.cache2k.Cache2kBuilder.of;
 @Category(FastTests.class)
 public class ConcurrentMapExtraTest {
 
+  /**
+   * Like {@link java.util.concurrent.ConcurrentHashMap}, null values are rejected.
+   */
   @Test
   public void checkForNull() {
     Cache<Integer, String> cache = of(Integer.class, String.class)
       .eternal(true)
-      .permitNullValues(true)
       .build();
     ConcurrentMap<Integer, String> map = cache.asMap();
-    assertThat(map.containsValue(null)).isFalse();
     cache.put(123, "hello");
-    assertThat(map.containsValue(null)).isFalse();
-    cache.put(4711, null);
-    assertThat(map.containsValue(null)).isTrue();
+    assertThatThrownBy(() -> map.containsValue(null))
+      .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> map.put(4711, null))
+      .isInstanceOf(NullPointerException.class);
+    assertThat(map.containsValue("hello")).isTrue();
     cache.close();
   }
 

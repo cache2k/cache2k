@@ -71,7 +71,7 @@ It is possible to configure various caches with different configuration paramete
       .addCaches(
         b->b.name("countries"),
         b->b.name("test1").expireAfterWrite(30, TimeUnit.SECONDS).entryCapacity(10000),
-        b->b.name("anotherCache").entryCapacity(1000)).permitNullValues(true);
+        b->b.name("anotherCache").entryCapacity(1000));
   }
 ----
 
@@ -114,11 +114,29 @@ For completeness, together with the `Cache2kConfig` bean, it is also possible to
 
 === Null Value Support
 
-The cache abstraction of Spring is supporting `null` values. To support this a cache used by Spring is
-build with `Cache2kBuilder.permitNullValues(true)` by default. See <<null-values,Null Values>>.
+The cache abstraction of Spring supports `null` values. cache2k itself does not store `null` values,
+see <<null-values,Null Values>>. Like other Spring cache implementations, the cache2k Spring integration
+stores a `null` as the sentinel object `org.springframework.cache.support.NullValue.INSTANCE`. This is
+enabled by default.
 
-In case the application does not store `null` values its good practise to include
-`permitNullValues(false)` in the cache configuration, to document and enforce this fact.
+In case the application does not store `null` values, it is good practice to disable `null` value
+support in the cache manager, to document and enforce this fact:
+
+[source,java]
+----
+  @Bean
+  public CacheManager cacheManager() {
+    return new SpringCache2kCacheManager()
+      .setAllowNullValues(false)
+      .addCaches(b->b.name("countries"));
+  }
+----
+
+`setAllowNullValues` needs to be called before any cache is added or requested. With `null` values
+disabled, storing a `null` yields an `IllegalArgumentException`.
+
+A loader configured for a cache2k cache must not return `null` in either case, since the loader
+result is stored in cache2k directly.
 
 === Resources
 

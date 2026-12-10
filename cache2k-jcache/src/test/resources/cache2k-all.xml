@@ -47,7 +47,6 @@
       <keyType>Integer</keyType>
       <valueType>java.math.BigDecimal</valueType>
       <storeByReference>false</storeByReference>
-      <permitNullValues>false</permitNullValues>
       <disableStatistics>false</disableStatistics>
       <recordModificationTime>true</recordModificationTime>
       <boostConcurrency>true</boostConcurrency>

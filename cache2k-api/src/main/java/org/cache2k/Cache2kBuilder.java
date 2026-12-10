@@ -712,22 +712,6 @@ public class Cache2kBuilder<K, V>
   }
 
   /**
-   * When {@code true}, {@code null} values are allowed in the cache. In the default configuration
-   * {@code null} values are prohibited.
-   *
-   * <p>See the chapter in the user guide for details on {@code null} values.
-   *
-   * <p>When used within Spring, {@code null} are allowed by default.
-   *
-   * @see CacheLoader#load(Object)
-   * @see ExpiryPolicy#calculateExpiryTime(Object, Object, long, CacheEntry)
-   */
-  public final Cache2kBuilder<K, V> permitNullValues(boolean flag) {
-    cfg().setPermitNullValues(flag);
-    return this;
-  }
-
-  /**
    * By default, statistic gathering is enabled. Switching this to {@code true} will disable all
    * statistics that have significant overhead. Whether the values become visible in monitoring
    * can be controlled via {@link #disableMonitoring(boolean)}

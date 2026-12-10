@@ -20,9 +20,8 @@ package org.cache2k.extra.spring;
  * #L%
  */
 
-import org.cache2k.CacheEntry;
 import org.jspecify.annotations.Nullable;
-import org.springframework.cache.Cache;
+import org.springframework.cache.support.AbstractValueAdaptingCache;
 import org.springframework.util.Assert;
 
 import java.util.concurrent.Callable;
@@ -30,19 +29,34 @@ import java.util.concurrent.Callable;
 /**
  * Cache wrapper for the spring cache abstraction.
  *
+ * <p>cache2k does not store {@code null} values. If {@code null} values are allowed,
+ * which is the Spring default, a {@code null} is stored in cache2k as
+ * {@link org.springframework.cache.support.NullValue#INSTANCE}, like other Spring cache
+ * implementations do.
+ *
  * @author Jens Wilke
  */
-public class SpringCache2kCache implements Cache {
+public class SpringCache2kCache extends AbstractValueAdaptingCache {
 
   protected final org.cache2k.Cache<Object, Object> cache;
+
+  /**
+   * Create an adapter instance for the given cache2k instance, allowing {@code null} values.
+   *
+   * @param cache the cache2k cache instance to adapt
+   */
+  public SpringCache2kCache(org.cache2k.Cache<Object, Object> cache) {
+    this(cache, true);
+  }
 
   /**
    * Create an adapter instance for the given cache2k instance.
    *
    * @param cache the cache2k cache instance to adapt
-   * values for this cache
+   * @param allowNullValues whether to accept and store {@code null} values for this cache
    */
-  public SpringCache2kCache(org.cache2k.Cache<Object, Object> cache) {
+  public SpringCache2kCache(org.cache2k.Cache<Object, Object> cache, boolean allowNullValues) {
+    super(allowNullValues);
     Assert.notNull(cache, "Cache must not be null");
     this.cache = cache;
   }
@@ -58,38 +72,13 @@ public class SpringCache2kCache implements Cache {
   }
 
   /**
-   * Get value from the cache, may invoke the loader if one is specified.
-   * the get() method is used by Spring if the sync parameter is not set.
+   * Get the stored value from the cache, may invoke the loader if one is specified.
+   * Used by {@link #get(Object)}, which Spring calls if the sync parameter is not set,
+   * and by {@link #get(Object, Class)}.
    */
   @Override
-  public @Nullable ValueWrapper get(Object key) {
-    CacheEntry<Object, Object> entry = cache.getEntry(key);
-    if (entry == null) {
-      return null;
-    }
-    return new WrappedValue(entry);
-  }
-
-  static class WrappedValue implements ValueWrapper {
-    final Object value;
-    public WrappedValue(CacheEntry<Object, Object> entry) {
-      this.value = entry.getValue();
-    }
-    @Override
-    public Object get() {
-      return value;
-    }
-  }
-
-  @SuppressWarnings("unchecked")
-  @Override
-  public <T> T get(Object key, @Nullable Class<T> type) {
-    Object value = cache.get(key);
-    if (value != null && type != null && !type.isInstance(value)) {
-      throw new IllegalStateException(
-        "Cached value is not of required type [" + type.getName() + "]: " + value);
-    }
-    return (T) value;
+  protected @Nullable Object lookup(Object key) {
+    return cache.get(key);
   }
 
   /**
@@ -100,12 +89,12 @@ public class SpringCache2kCache implements Cache {
   @Override
   public <T> T get(Object key, Callable<T> valueLoader) {
     try {
-      return (T) cache.computeIfAbsent(key, v -> {
+      return (T) fromStoreValue(cache.computeIfAbsent(key, k -> {
         try {
-          return valueLoader.call();
+          return toStoreValue(valueLoader.call());
         } catch (Throwable ex) {
           throw new WrappedException(ex);
-        }});
+        }}));
     } catch (WrappedException ex) {
       throw new ValueRetrievalException(key, valueLoader, ex.getCause());
     }
@@ -118,17 +107,18 @@ public class SpringCache2kCache implements Cache {
   }
 
   @Override
-  public void put(Object key, Object value) {
-    cache.put(key, value);
+  public void put(Object key, @Nullable Object value) {
+    cache.put(key, toStoreValue(value));
   }
 
   @Override
-  public ValueWrapper putIfAbsent(Object key, Object value) {
+  public @Nullable ValueWrapper putIfAbsent(Object key, @Nullable Object value) {
+    Object storeValue = toStoreValue(value);
     return cache.invoke(key, e -> {
       if (e.exists()) {
-        return new WrappedValue(e);
+        return toValueWrapper(e.getValue());
       }
-      e.setValue(value);
+      e.setValue(storeValue);
       return null;
     });
   }

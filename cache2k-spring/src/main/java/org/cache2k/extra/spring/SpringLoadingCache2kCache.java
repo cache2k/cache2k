@@ -31,8 +31,8 @@ import java.util.concurrent.Callable;
  */
 class SpringLoadingCache2kCache extends SpringCache2kCache {
 
-  SpringLoadingCache2kCache(Cache<Object, Object> cache) {
-    super(cache);
+  SpringLoadingCache2kCache(Cache<Object, Object> cache, boolean allowNullValues) {
+    super(cache, allowNullValues);
   }
 
   /**
@@ -45,7 +45,7 @@ class SpringLoadingCache2kCache extends SpringCache2kCache {
   @SuppressWarnings("unchecked")
   @Override
   public <T> T get(Object key, Callable<T> valueLoader) {
-    return (T) cache.get(key);
+    return (T) fromStoreValue(cache.get(key));
   }
 
   public boolean isLoaderPresent() {

@@ -30,6 +30,10 @@
       <bigBrownFox>47</bigBrownFox>
     </cache>
     <cache>
+      <name>permitNullValuesRemoved</name>
+      <permitNullValues>true</permitNullValues>
+    </cache>
+    <cache>
       <name>sectionTypeNotFound</name>
       <sections>
         <bla>

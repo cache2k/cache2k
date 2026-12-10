@@ -53,8 +53,7 @@ public interface CacheEntry<K, V> extends DataAware<K, V> {
   K getKey();
 
   /**
-   * Value of the entry. The value may be {@code null} if permitted for this cache
-   * via {@link Cache2kBuilder#permitNullValues(boolean)}. If the
+   * Value of the entry, never {@code null}. If the
    * entry had a loader exception which is not suppressed, this exception will be
    * propagated. This can be customized with
    * {@link Cache2kBuilder#exceptionPropagator(ExceptionPropagator)}

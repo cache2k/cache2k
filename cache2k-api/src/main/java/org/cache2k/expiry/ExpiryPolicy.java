@@ -69,11 +69,11 @@ public interface ExpiryPolicy<K, V> extends ExpiryTimeValues, DataAware<K, V> {
    * cache entry is updated. However, it is legal that the cache calls the
    * method at arbitrary times during the entry lifecycle.
    *
-   * <p><b>{@code null} values:</b> If the loader returns a {@code null} value, the expiry
-   * policy will be called, regardless of the {@link Cache2kBuilder#permitNullValues} setting.
-   * If the expiry policy returns a {@link #NOW} the entry will be removed. If the expiry
-   * policy returns a different time value, a {@code NullPointerException} will be propagated
-   * if {@code null} values are not permitted.
+   * <p><b>{@code null} values:</b> The cache does not store {@code null} values. If the
+   * loader returns {@code null}, the expiry policy is called nevertheless. If the expiry
+   * policy returns {@link #NOW} the entry is removed and no mapping is stored. If the expiry
+   * policy returns a different time value, a {@code NullPointerException} is propagated,
+   * wrapped in a {@link org.cache2k.io.CacheLoaderException}.
    *
    * <p><b>Loader exceptions</b></p> The expiry policy is only called for a successful load
    * operation.
@@ -87,8 +87,8 @@ public interface ExpiryPolicy<K, V> extends ExpiryTimeValues, DataAware<K, V> {
    * is used to represent the time and not an object. Also, it allows a simple offset calculation.
    *
    * @param key the cache key used for inserting or loading
-   * @param value the value to be cached. May be {@code null} if the loader returns {@code null},
-   *              regardless of the {@link Cache2kBuilder#permitNullValues} setting.
+   * @param value the value to be cached. May be {@code null} if the loader returns
+   *              {@code null}.
    * @param startTime The time the operation started. If the cache used the loader to retrieve the
    *                  value this is the time before the load was started
    * @param currentEntry entry representing the current mapping. {@code null} if there is no

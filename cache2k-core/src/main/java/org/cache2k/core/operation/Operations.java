@@ -350,8 +350,7 @@ public class Operations<K, V> {
       @Override
       public void examine(K key, Progress<K, V, Boolean> c, ExaminationEntry<K, V> e) {
         if (c.isDataFreshOrMiss() &&
-          ((value == e.getValueOrException()) ||
-            (value != null && value.equals(e.getValueOrException())))) {
+          value != null && value.equals(e.getValueOrException())) {
           c.result(true);
           c.wantMutation();
         } else {
@@ -374,8 +373,7 @@ public class Operations<K, V> {
       @Override
       public void examine(K key, Progress<K, V, Boolean> c, ExaminationEntry<K, V> e) {
         if (c.isDataFreshOrMiss() &&
-          ((value == null && e.getValueOrException() == null) ||
-            value.equals(e.getValueOrException()))) {
+          value != null && value.equals(e.getValueOrException())) {
           c.result(true);
           c.wantMutation();
         } else {

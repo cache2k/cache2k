@@ -239,6 +239,11 @@ public class ConfigurationProvider {
           "type".equals(p.getName())) {
           continue;
         }
+        if ("permitNullValues".equals(p.getName())) {
+          throw new ConfigurationException("Unknown property 'permitNullValues', " +
+            "null values are not supported since cache2k version 3.0, " +
+            "see: https://cache2k.org/docs/latest/user-guide.html#null-values", p);
+        }
         throw new ConfigurationException("Unknown property '" + p.getName() + "'", p);
       }
       Object obj;

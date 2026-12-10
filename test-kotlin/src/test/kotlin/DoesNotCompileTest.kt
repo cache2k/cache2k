@@ -56,6 +56,13 @@ class DoesNotCompileTest {
         val cache2 = object : Cache2kBuilder<Int?, Int>() { }.build()
     }
 
+    /**
+     * Null values are not supported since cache2k 3.0
+     */
+    fun nullValues() {
+        val cache = object : Cache2kBuilder<Int, String?>() { }.build()
+    }
+
     fun entryProcessor() {
         var xy: Xy
         val cache = object : Cache2kBuilder<Int, Int>() { }.build()

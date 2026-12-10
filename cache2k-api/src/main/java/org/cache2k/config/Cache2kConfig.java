@@ -110,7 +110,6 @@ public class Cache2kConfig<K, V> implements ConfigBean<Cache2kConfig<K, V>, Cach
   private boolean sharpExpiry = false;
   private boolean strictEviction = false;
   private boolean refreshAhead = false;
-  private boolean permitNullValues = false;
   private boolean recordModificationTime = false;
   private boolean boostConcurrency = false;
 
@@ -610,17 +609,6 @@ public class Cache2kConfig<K, V> implements ConfigBean<Cache2kConfig<K, V>, Cach
    */
   public void setStrictEviction(boolean v) {
     strictEviction = v;
-  }
-
-  public boolean isPermitNullValues() {
-    return permitNullValues;
-  }
-
-  /**
-   * @see Cache2kBuilder#permitNullValues(boolean)
-   */
-  public void setPermitNullValues(boolean v) {
-    permitNullValues = v;
   }
 
   public boolean isDisableStatistics() {

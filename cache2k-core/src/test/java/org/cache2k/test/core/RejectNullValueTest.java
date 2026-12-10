@@ -51,7 +51,6 @@ public class RejectNullValueTest {
     .config(RejectNullValueTest::configureRejectNull);
 
   static void configureRejectNull(Cache2kBuilder<Integer, Integer> b) {
-    b.permitNullValues(false);
     b.loader(key -> {
       if (key % 2 == 0) {
         return null;

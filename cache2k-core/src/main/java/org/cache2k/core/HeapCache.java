@@ -198,7 +198,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   private int featureBits;
 
   private static final int KEEP_AFTER_EXPIRED = 2;
-  private static final int REJECT_NULL_VALUES = 8;
   private static final int BACKGROUND_REFRESH = 16;
   private static final int MODIFICATION_TIME_NEEDED = 32;
   private static final int RECORD_MODIFICATION_TIME = 64;
@@ -208,12 +207,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   protected final boolean isKeepAfterExpired() {
     return (featureBits & KEEP_AFTER_EXPIRED) > 0;
   }
-
-  protected final boolean isRejectNullValues() {
-    return (featureBits & REJECT_NULL_VALUES) > 0;
-  }
-
-  public final boolean isNullValuePermitted() { return !isRejectNullValues(); }
 
   public final boolean isRefreshAhead() { return (featureBits & BACKGROUND_REFRESH) > 0; }
 
@@ -254,7 +247,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     clock = ctx.getTimeReference();
     featureBits =
       featureBit(KEEP_AFTER_EXPIRED, cfg.isKeepDataAfterExpired()) |
-      featureBit(REJECT_NULL_VALUES, !cfg.isPermitNullValues()) |
       featureBit(BACKGROUND_REFRESH, cfg.isRefreshAhead()) |
       featureBit(MODIFICATION_TIME_NEEDED, cfg.isRecordModificationTime()) |
       featureBit(RECORD_MODIFICATION_TIME, cfg.isRecordModificationTime());
@@ -647,7 +639,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     } finally {
       e.ensureAbort(finished);
     }
-    if (e.getValueOrException() == null && isRejectNullValues()) {
+    if (e.getValueOrException() == null) {
       return null;
     }
     return e;
@@ -1484,7 +1476,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
                                 boolean load, long expiry, long refreshTime,
                                 RefreshAheadPolicy.LoadContext<Object> refreshCtx) {
     if (load) {
-      if (valueOrException == null && isRejectNullValues() && expiry != 0) {
+      if (valueOrException == null && expiry != 0) {
         return loadGotException(e, t0, t, returnNullValueDetectedException());
       }
       synchronized (e) {
@@ -1498,7 +1490,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         finishLoadOrEviction(e, expiry, refreshTime);
       }
     } else {
-      if (valueOrException == null && isRejectNullValues()) {
+      if (valueOrException == null) {
         throw returnNullValueDetectedException();
       }
       if (isRecordModificationTime()) {

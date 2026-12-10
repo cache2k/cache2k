@@ -63,7 +63,6 @@ class CompileAndRunTest {
     fun cacheWithJavaTypes() {
         val cache: Cache<Int, Int> =
             Cache2kBuilder.of(Int::class.java, Int::class.java)
-                    .permitNullValues(true)
                     .build()
     }
 

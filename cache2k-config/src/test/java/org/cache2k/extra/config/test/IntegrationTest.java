@@ -160,6 +160,24 @@ public class IntegrationTest {
     }
   }
 
+  /**
+   * Configuration property removed in version 3.0, check for a helpful message
+   */
+  @Test
+  public void permitNullValuesRemoved() {
+    try {
+      new Cache2kBuilder<String, String>() { }
+        .manager(getInstance("specialCases"))
+        .name("permitNullValuesRemoved")
+        .build();
+      fail("exception expected");
+    } catch (Exception ex) {
+      assertThat(ex.toString())
+        .contains("Unknown property 'permitNullValues'")
+        .contains("not supported since cache2k version 3.0");
+    }
+  }
+
   @Test
   public void sectionTypeNotFound() {
     try {
