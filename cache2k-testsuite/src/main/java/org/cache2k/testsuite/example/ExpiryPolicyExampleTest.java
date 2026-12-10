@@ -21,6 +21,7 @@ package org.cache2k.testsuite.example;
  */
 
 import org.cache2k.Cache;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.expiry.Expiry;
 import org.cache2k.expiry.ValueWithExpiryTime;
@@ -262,7 +263,7 @@ public class ExpiryPolicyExampleTest {
     Cache<Key, ValueWithGauge> cache = new Cache2kBuilder<Key, ValueWithGauge>() {}
       .loader(k -> new ValueWithGauge())
       .keepDataAfterExpired(true)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expiryPolicy((key, value, startTime, currentEntry) -> {
         if (currentEntry == null || value.seatsAvailable == 0) {
           if (value.seatsAvailable == 0 || value.seatsAvailable >= threshold) {

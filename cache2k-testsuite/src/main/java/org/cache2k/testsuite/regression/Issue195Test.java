@@ -37,12 +37,12 @@ public class Issue195Test {
   public static class AutoRefreshPolicy<K, V, T> implements RefreshAheadPolicy<K, V, T> {
 
     @Override
-    public long refreshAheadTime(LoadContext<T> ctx) {
+    public long refreshAheadTime(RefreshContext<K, V, T> ctx) {
       return ctx.getExpiryTime();
     }
 
     @Override
-    public int accessCount(LoadContext<T> ctx) {
+    public int minimumAccessCount(RefreshContext<K, V, T> ctx, long refreshTime) {
       return 0;
     }
   }

@@ -23,11 +23,11 @@ package org.cache2k.core.timing;
 import org.cache2k.CacheEntry;
 import org.jspecify.annotations.Nullable;
 import org.cache2k.config.Cache2kConfig;
-import org.cache2k.core.AccessWrapper;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.core.api.InternalCacheCloseContext;
 import org.cache2k.core.Entry;
 import org.cache2k.core.ExceptionWrapper;
+import org.cache2k.expiry.LoadContext;
 import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.expiry.Expiry;
@@ -46,7 +46,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   protected final ResiliencePolicy<K, V> resiliencePolicy;
   protected final TimeReference clock;
   protected final boolean sharpExpiry;
-  @Nullable protected final RefreshAheadPolicy<? super K, ? super V, Object> refreshAheadPolicy;
+  @Nullable protected final RefreshAheadPolicy<K, V, Object> refreshAheadPolicy;
   protected final long expiryTicks;
   private final Timer timer;
   private TimerEventListener<K, V> target;
@@ -65,10 +65,10 @@ public class StaticTiming<K, V> extends Timing<K, V> {
       if (buildContext.getConfig().getRefreshAheadPolicy() != null) {
         throw new IllegalArgumentException("User refreshAhead flag or policy but not both");
       }
-      refreshAheadPolicy = RefreshAheadPolicy.LEGACY_DEFAULT;
+      refreshAheadPolicy = (RefreshAheadPolicy<K, V, Object>) (Object) RefreshAheadPolicy.DEFAULT;
     } else {
       refreshAheadPolicy =
-        (RefreshAheadPolicy<? super K, ? super V, Object>)
+        (RefreshAheadPolicy<K, V, Object>)
         buildContext.createCustomization(buildContext.getConfig().getRefreshAheadPolicy());
     }
     sharpExpiry = cfg.isSharpExpiry();
@@ -171,7 +171,8 @@ public class StaticTiming<K, V> extends Timing<K, V> {
     long now = clock.ticks();
     long absExpiryTime = Math.abs(expiryTime);
     if (absExpiryTime <= now) {
-      return expiredEventuallyStartBackgroundRefresh(e, expiryTime < 0);
+      return refreshTime > 0 ?
+        expiredEventuallyStartBackgroundRefresh(e, expiryTime < 0) : Entry.EXPIRED;
     }
     if (refreshTime > 0 && refreshTime <= absExpiryTime) {
       e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e));
@@ -216,11 +217,37 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   }
 
   @Override
-  public long calculateRefreshTime(RefreshAheadPolicy.LoadContext<Object> loadContext) {
+  public long calculateRefreshTime(RefreshAheadPolicy.RefreshContext<K, V, Object> loadContext) {
     if (refreshAheadPolicy == null) {
       return 0;
     }
-    return refreshAheadPolicy.refreshAheadTime(loadContext);
+    return toInternalRefreshTime(
+      refreshAheadPolicy.refreshAheadTime(loadContext), loadContext.getExpiryTime());
+  }
+
+  @Override
+  public long calculateRefreshTimeAfterException(
+    LoadExceptionInfo<K, V> info, LoadContext<K, V, Object> loadContext) {
+    if (refreshAheadPolicy == null) {
+      return 0;
+    }
+    return toInternalRefreshTime(
+      refreshAheadPolicy.refreshAheadTimeAfterException(loadContext, info), info.getUntil());
+  }
+
+  /**
+   * Map the time returned by the policy to the internal refresh time, where 0 means no
+   * refresh. A time after the expiry means no refresh. A time up to now, including 0 and
+   * negative values, means an immediate refresh: 1 is a time in the past, so the timer
+   * fires immediately.
+   *
+   * @param absExpiryTime the absolute expiry time
+   */
+  static long toInternalRefreshTime(long policyTime, long absExpiryTime) {
+    if (policyTime > absExpiryTime || policyTime == ExpiryTimeValues.ETERNAL) {
+      return 0;
+    }
+    return Math.max(policyTime, 1);
   }
 
   static <K, V> long calcExpiry(
@@ -263,14 +290,17 @@ public class StaticTiming<K, V> extends Timing<K, V> {
     return Expiry.mixTimeSpanAndPointInTime(now, configuredExpiry, requestedExpiry);
   }
 
+  /**
+   * The policy gets the refresh time as returned by the policy, but not earlier than
+   * the current time. An immediate refresh has the internal refresh time 1.
+   */
   @Override
-  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.LoadContext<Object> ctx ,
-                                        Entry<K, V> e, Object valueOrException) {
+  public int calculateMinimumAccessCount(RefreshAheadPolicy.RefreshContext<K, V, Object> ctx,
+                                         long refreshTime) {
     if (refreshAheadPolicy == null) {
-      return valueOrException;
+      return 0;
     }
-    int requiredAccessCount = refreshAheadPolicy.accessCount(ctx);
-    return AccessWrapper.of(e, (V) valueOrException, requiredAccessCount);
+    return refreshAheadPolicy.minimumAccessCount(ctx, Math.max(refreshTime, ctx.getCurrentTime()));
   }
 
 }

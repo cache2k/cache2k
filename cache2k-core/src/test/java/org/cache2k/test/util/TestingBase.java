@@ -21,6 +21,7 @@ package org.cache2k.test.util;
  */
 
 import org.cache2k.Cache;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheEntry;
 import org.cache2k.CacheManager;
@@ -234,7 +235,7 @@ public class TestingBase {
     Cache2kBuilder<K, T> b =
       builder(keyClass, dataClass)
         .setup(x -> { if (g != null) x.loader(g); })
-        .refreshAhead(expiry >= 0 && g != null);
+        .setup(rb -> { if (expiry >= 0 && g != null) { rb.refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT); } });
     if (expiry < 0) {
       b.eternal(true);
     } else {

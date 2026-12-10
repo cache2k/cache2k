@@ -1267,9 +1267,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /**
-   * Stop time of load is needed for statistics and for the refresh ahead policy.
+   * Completion time of the load is needed for statistics and for the refresh ahead policy.
    */
-  private boolean isLoadStopTimeNeeded() {
+  private boolean isLoadCompletedTimeNeeded() {
     return (!metrics.isDisabled() || timing.hasRefreshAheadPolicy()) && isModificationTimeNeeded();
   }
 
@@ -1286,13 +1286,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
     } catch (Throwable ouch) {
       long t = t0;
-      if (isLoadStopTimeNeeded()) {
+      if (isLoadCompletedTimeNeeded()) {
         t = clock.ticks();
       }
       return loadGotException(e, t0, t, ouch);
     }
     long t = t0;
-    if (isLoadStopTimeNeeded()) {
+    if (isLoadCompletedTimeNeeded()) {
       t = clock.ticks();
     }
     return insertOrUpdateAndCalculateExpiry(e, v, t0, t, true);
@@ -1313,7 +1313,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     long expiry = 0;
     long refreshTime = 0;
     boolean suppressException = false;
-    HeapLoadContext refreshCtx;
+    HeapLoadContext refreshCtx = null;
     try {
       if (e.isValidOrExpiredAndNoException()) {
         expiry = timing.suppressExceptionUntil(e, exceptionWrapper);
@@ -1323,24 +1323,20 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       } else {
         expiry = timing.cacheExceptionUntil(e, exceptionWrapper);
       }
-      refreshCtx = new HeapLoadContext(e, t0, t, true, suppressException, expiry);
-      if (expiry != 0) {
-        refreshTime = timing.calculateRefreshTime(refreshCtx);
+      exceptionWrapper = new ExceptionWrapper<>(exceptionWrapper, Math.abs(expiry));
+      if (expiry != 0 && timing.hasRefreshAheadPolicy()) {
+        refreshCtx = new HeapLoadContext(e, null, t0, t, suppressException, expiry);
+        refreshTime = timing.calculateRefreshTimeAfterException(exceptionWrapper, refreshCtx);
       }
     } catch (Exception ex) {
       return resiliencePolicyException(e, t0, t, new ResiliencePolicyException(ex), null);
     }
-    exceptionWrapper = new ExceptionWrapper<>(exceptionWrapper, Math.abs(expiry));
-    Object wrappedValue = exceptionWrapper;
-    if (refreshTime > 0) {
-      wrappedValue = timing.wrapLoadValueForRefresh(refreshCtx, e, exceptionWrapper);
-    }
     Object loadResult;
     synchronized (e) {
-      if (refreshTime > 0) {
+      if (refreshTime > 0 && refreshCtx != null) {
         refreshCtx.storeUserData();
       }
-      insertUpdateStats(e, (V) wrappedValue, t0, t, true, expiry, suppressException);
+      insertUpdateStats(e, (V) exceptionWrapper, t0, t, true, expiry, suppressException);
       if (suppressException) {
         e.setSuppressedLoadExceptionInformation(exceptionWrapper);
         loadResult = e.getValueOrException();
@@ -1396,8 +1392,12 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     try {
       expiry = timing.calculateExpiry(e, v, t0);
       if (load && expiry != 0 && timing.hasRefreshAheadPolicy()) {
-        refreshCtx = new HeapLoadContext(e, t0, t, false, false, expiry);
+        refreshCtx = new HeapLoadContext(e, v, t0, t, false, expiry);
         refreshTime = timing.calculateRefreshTime(refreshCtx);
+        if (refreshTime > 0) {
+          refreshCtx.minimumAccessCount =
+            timing.calculateMinimumAccessCount(refreshCtx, refreshTime);
+        }
       }
     } catch (Exception ex) {
       RuntimeException wrappedException = new ExpiryPolicyException(ex);
@@ -1415,30 +1415,49 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * always processed via {@link EntryAction}. Data set by the policy is stored in
    * the entry via {@link #storeUserData()} when the entry is updated within the entry lock.
    */
-  private class HeapLoadContext implements RefreshAheadPolicy.LoadContext<Object> {
+  private class HeapLoadContext implements RefreshAheadPolicy.RefreshContext<K, V, Object> {
 
     private final Entry<K, V> e;
+    private final @Nullable V value;
     private final long t0;
     private final long t;
-    private final boolean loadException;
     private final boolean suppressedLoadException;
     private final long expiry;
     private @Nullable Object userData;
     private boolean userDataSet;
+    /** Calculated by the policy outside the entry lock */
+    int minimumAccessCount;
 
-    HeapLoadContext(Entry<K, V> e, long t0, long t, boolean loadException,
+    HeapLoadContext(Entry<K, V> e, @Nullable V value, long t0, long t,
                     boolean suppressedLoadException, long expiry) {
       this.e = e;
+      this.value = value;
       this.t0 = t0;
       this.t = t;
-      this.loadException = loadException;
       this.suppressedLoadException = suppressedLoadException;
       this.expiry = expiry;
     }
 
     @Override
-    public boolean isLoadException() {
-      return loadException;
+    public K getKey() {
+      return e.getKey();
+    }
+
+    /**
+     * The loaded value, only called by the policy after a successful load.
+     */
+    @Override
+    public V getValue() {
+      return value;
+    }
+
+    /**
+     * Same as {@link EntryAction#getCurrentEntry()}. The entry is not yet updated and
+     * blocked for processing.
+     */
+    @Override
+    public @Nullable CacheEntry<K, V> getCurrentEntry() {
+      return e.isValidOrExpiredAndNoException() ? e.getInspectionEntry() : null;
     }
 
     @Override
@@ -1452,7 +1471,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
 
     @Override
-    public long getStopTime() {
+    public long getCompletedTime() {
       return t;
     }
 
@@ -1524,7 +1543,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         insertUpdateStats(e, valueOrException, t0, t, load, expiry, false);
         Object wrappedValue = valueOrException;
         if (refreshTime > 0 && refreshCtx != null) {
-          wrappedValue = timing.wrapLoadValueForRefresh(refreshCtx, e, valueOrException);
+          wrappedValue =
+            AccessWrapper.of(e, (V) valueOrException, refreshCtx.minimumAccessCount);
           refreshCtx.storeUserData();
         }
         e.setValueOrWrapper(wrappedValue);

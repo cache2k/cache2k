@@ -140,16 +140,33 @@ public abstract class Timing<K, V> implements NeedsClose {
   public long limitExpiryTime(long now, long expiryTime) { return expiryTime; }
 
   /**
-   * Called after value was loaded, triggered by the user. Wraps the value if
-   * necessary into {@link org.cache2k.core.AccessWrapper} if refresh
-   * is enabled.
+   * Minimum access count for the refresh, called directly after
+   * {@link #calculateRefreshTime} if a refresh is requested and outside the entry lock.
+   *
+   * @param refreshTime the internal refresh time, greater than 0
    */
-  public Object wrapLoadValueForRefresh(RefreshAheadPolicy.LoadContext<Object> ctx, Entry<K, V> e,
-                                        Object valueOrException) {
-    return valueOrException;
+  public int calculateMinimumAccessCount(RefreshAheadPolicy.RefreshContext<K, V, Object> ctx,
+                                         long refreshTime) {
+    return 0;
   }
 
-  public long calculateRefreshTime(RefreshAheadPolicy.LoadContext<Object> loadContext) {
+  /**
+   * Refresh time after a successful load.
+   *
+   * @return point in time for the refresh, or 0 for no refresh
+   */
+  public long calculateRefreshTime(RefreshAheadPolicy.RefreshContext<K, V, Object> loadContext) {
+    return 0;
+  }
+
+  /**
+   * Refresh time after a load exception that is cached or suppressed.
+   *
+   * @return point in time for the refresh, or 0 for no refresh
+   */
+  public long calculateRefreshTimeAfterException(
+    org.cache2k.io.LoadExceptionInfo<K, V> info,
+    org.cache2k.expiry.LoadContext<K, V, Object> loadContext) {
     return 0;
   }
 

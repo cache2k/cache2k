@@ -1,4 +1,4 @@
-package org.cache2k.core;
+  package org.cache2k.core;
 
 /*-
  * #%L
@@ -44,6 +44,8 @@ import org.cache2k.core.operation.ExaminationEntry;
 import org.cache2k.core.operation.Progress;
 import org.cache2k.core.operation.Semantic;
 
+import org.jspecify.annotations.Nullable;
+
 import java.util.concurrent.Executor;
 
 import static org.cache2k.core.Entry.ProcessingState.*;
@@ -58,7 +60,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   Runnable,
   AsyncCacheLoader.Context<K, V>,
   AsyncCacheLoader.Callback<V>, Progress<K, V, R>,
-  RefreshAheadPolicy.LoadContext {
+  RefreshAheadPolicy.RefreshContext<K, V, Object> {
 
   @SuppressWarnings("rawtypes")
   public static final Entry NON_FRESH_DUMMY = new Entry();
@@ -330,15 +332,16 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   /**
-   * Returns the heap entry directly. This is only consistent while the entry
-   * is blocked for processing.
+   * Returns a view of the heap entry, which does not count an access when the value is read.
+   * This is only consistent while the entry is blocked for processing. Used by the loader
+   * and the refresh ahead policy.
    */
   @Override
-  public CacheEntry<K, V> getCurrentEntry() {
+  public @Nullable CacheEntry<K, V> getCurrentEntry() {
     if (completed) {
       throw new IllegalStateException("Entry in context only valid while processing");
     }
-    return heapEntry.isValidOrExpiredAndNoException() ? heapEntry : null;
+    return heapEntry.isValidOrExpiredAndNoException() ? heapEntry.getInspectionEntry() : null;
   }
 
   @Override
@@ -818,6 +821,17 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
 
   boolean expirySetOnly = false;
 
+  /**
+   * Access count from the policy for the refresh, see
+   * {@link RefreshAheadPolicy#minimumAccessCount}
+   */
+  private int minimumAccessCount;
+
+  /**
+   * The refresh time was calculated by the policy after a load exception, no access counting.
+   */
+  private boolean refreshAfterException = false;
+
   @Override
   public void expire(long expiryTime) {
     semanticCallback++;
@@ -898,8 +912,13 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           }
           expiry = timing().cacheExceptionUntil(heapEntry, ew);
         }
-        refreshTime = expiry != 0 && valueDefinitelyLoaded ?
-          timing().calculateRefreshTime(this) : 0;
+        if (expiry != 0 && valueDefinitelyLoaded) {
+          refreshTime = timing().calculateRefreshTimeAfterException(
+            new ExceptionWrapper<>(ew, Math.abs(expiry)), this);
+          refreshAfterException = true;
+        } else {
+          refreshTime = 0;
+        }
         setUntilInExceptionWrapper();
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
@@ -923,6 +942,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           return;
         }
         refreshTime = valueDefinitelyLoaded ? timing().calculateRefreshTime(this) : 0;
+        if (refreshTime > 0) {
+          minimumAccessCount = timing().calculateMinimumAccessCount(this, refreshTime);
+        }
         heapEntry.resetSuppressedLoadExceptionInformation();
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
@@ -1251,8 +1273,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
         }
       } else {
         boolean refreshByPolicy = refreshTime > 0 && !expirySetOnly;
-        heapEntry.setValueOrWrapper(refreshByPolicy ?
-          timing().wrapLoadValueForRefresh(this, heapEntry, newValueOrException) :
+        heapEntry.setValueOrWrapper(refreshByPolicy && !refreshAfterException ?
+          AccessWrapper.of(heapEntry, (V) newValueOrException, minimumAccessCount) :
           newValueOrException);
         if (refreshByPolicy && userDataSet) {
           heapEntry.setRefreshAheadPolicyData(userData);
@@ -1478,26 +1500,34 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   @Override
-  public boolean isLoadException() {
-    return loadException;
-  }
-
-  @Override
   public boolean isExceptionSuppressed() {
     return suppressException;
+  }
+
+  /**
+   * The loaded value. Only called by the policy after a successful load, an exception
+   * goes to a separate policy method.
+   */
+  @Override
+  public V getValue() {
+    return (V) newValueOrException;
   }
 
   /**
    * Only meaningful after a load, the policy is only called after a load.
    */
   @Override
-  public long getStopTime() {
+  public long getCompletedTime() {
     return loadCompletedTime;
   }
 
+  /**
+   * The load completion time. It is always measured when the policy is called, because
+   * the policy is only used with time based expiry.
+   */
   @Override
   public long getCurrentTime() {
-    return getStopTime();
+    return loadCompletedTime;
   }
 
   @Override
@@ -1518,7 +1548,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   private boolean userDataSet;
 
   @Override
-  public Object getUserData() {
+  public @Nullable Object getUserData() {
     if (userDataSet) {
       return userData;
     }
@@ -1528,7 +1558,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   @Override
-  public void setUserData(Object data) {
+  public void setUserData(@Nullable Object data) {
     userData = data;
     userDataSet = true;
   }

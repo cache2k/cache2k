@@ -21,6 +21,7 @@ package org.cache2k.addon;
  */
 
 import org.cache2k.Cache;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.CustomizationException;
 import org.cache2k.io.AsyncBulkCacheLoader;
@@ -88,7 +89,7 @@ public class CoalescingBulkLoaderTest {
           callback.onLoadSuccess(context.getCurrentEntry().getValue());
         }
       })
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(5, TimeUnit.MINUTES) // trigger a refresh every 5 minutes
       .expiryPolicy((key, value, loadTime, currentEntry) -> value == null ? 0 : Long.MAX_VALUE)
       .build();
@@ -102,7 +103,7 @@ public class CoalescingBulkLoaderTest {
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .bulkLoader((keys, context, callback) -> {
       })
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .enableWith(CoalescingBulkLoaderSupport.class, b -> b
         .maxBatchSize(50)
         .maxDelay(100, TimeUnit.MILLISECONDS))
@@ -123,7 +124,7 @@ public class CoalescingBulkLoaderTest {
     );
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .bulkLoader(coalescingLoader)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(5, TimeUnit.MINUTES)
       .build();
   }

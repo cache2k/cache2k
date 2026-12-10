@@ -607,17 +607,17 @@ public class Cache2kBuilder<K, V>
   }
 
   /**
-   * When {@code true}, enable background refresh / refresh ahead. After the expiry time of a
-   * value is reached, the loader is invoked to fetch a fresh value. The old value will be
-   * returned by the cache, although it is expired, and will be replaced by the new value,
-   * once the loader is finished. In the case there are not enough loader threads available,
-   * the value will expire immediately and the next {@code get()} request will trigger the load.
+   * When {@code true}, enable background refresh / refresh ahead with the
+   * {@link RefreshAheadPolicy#DEFAULT} policy. When the expiry time of a value is reached and
+   * the entry was accessed since it was loaded, the loader is invoked to fetch a fresh value.
+   * The old value will be returned by the cache, although it is expired, and will be replaced
+   * by the new value, once the loader is finished. In the case there are not enough loader
+   * threads available, the value will expire and the next {@code get()} request will trigger
+   * the load. An entry that was not accessed since it was loaded is not refreshed and
+   * expires.
    *
-   * <p>Once refreshed, the entry is in a probation period. If it is not accessed until the next
-   * expiry, no refresh will be done and the entry expires regularly. This means that the
-   * time an entry stays within the probation period is determined by the configured expiry time
-   * or the {@code ExpiryPolicy}. When an entry is not accessed for two times the expiry time,
-   * it gets removed from the cache.
+   * <p>For other refresh strategies, use {@link #refreshAheadPolicy(RefreshAheadPolicy)}.
+   * The behavior of version 2 is available via {@link RefreshAheadPolicy#LEGACY_DEFAULT}.
    *
    * <p>The number of threads used to do the refresh are configured via
    * {@link #loaderThreadCount(int)}

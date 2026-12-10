@@ -21,6 +21,7 @@ package org.cache2k.test.core;
  */
 
 import static java.lang.Thread.currentThread;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import static java.util.Collections.EMPTY_LIST;
 import static java.util.Collections.EMPTY_SET;
 import static java.util.concurrent.Executors.newCachedThreadPool;
@@ -642,7 +643,7 @@ public class CacheLoaderTest extends TestingBase {
         executorUsed.incrementAndGet();
         fail("loader executor use unexpected");
       })
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(1, MILLISECONDS));
     Integer v = c.get(1);
     c.loadAll(asList(1, 2, 3, 4, 5)).get();
@@ -661,7 +662,7 @@ public class CacheLoaderTest extends TestingBase {
         }
         callback.onLoadSuccess(key);
       })
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(1, TimeUnit.MILLISECONDS));
     Integer v = c.get(1);
     c.loadAll(asList(1, 2, 3, 4, 5)).get();

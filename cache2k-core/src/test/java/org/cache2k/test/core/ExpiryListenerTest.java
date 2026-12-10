@@ -21,6 +21,7 @@ package org.cache2k.test.core;
  */
 
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.CacheClosedException;
 import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.test.util.TestingBase;
@@ -144,7 +145,7 @@ public class ExpiryListenerTest extends TestingBase {
           return key;
         })
         .expireAfterWrite(expiryMillis, MILLISECONDS)
-        .refreshAhead(true)
+        .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
         .addListener((CacheEntryExpiredListener<Integer, Integer>) (c, e) -> eventCount.incrementAndGet());
 
     Cache<Integer, Integer> c = builder.build();
@@ -232,7 +233,7 @@ public class ExpiryListenerTest extends TestingBase {
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
       .addListener((CacheEntryExpiredListener<Integer, Integer>) (c1, e) -> listenerCallCount.incrementAndGet())
       .expireAfterWrite(expiryMillis, MILLISECONDS)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> {
         loaderCallCount.incrementAndGet();
         return 123;

@@ -21,6 +21,7 @@ package org.cache2k.testsuite;
  */
 
 import org.cache2k.CacheEntry;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;
@@ -71,7 +72,7 @@ public class DefaultExceptionPropagationTest<K, V> extends AbstractCacheTester<K
   public void loaderAndRefreshExceptionAndCheck() {
     init(b -> b
       .expireAfterWrite(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> { throw new ExpectedException(); } )
       .setup(this::resilienceCacheExceptions));
     loadAll(Collections.singletonList(k0));
@@ -84,7 +85,7 @@ public class DefaultExceptionPropagationTest<K, V> extends AbstractCacheTester<K
   @Test
   public void loaderExceptionUntilFutureTime() {
     init(b -> b
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> { throw new ExpectedException(); } )
       .resiliencePolicy(new ResiliencePolicy<K, V>() {
         @Override

@@ -21,6 +21,7 @@ package org.cache2k.test.core.expiry;
  */
 
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.core.timing.DefaultTimer;
 import org.cache2k.core.timing.TimingUnitTest;
 import org.cache2k.expiry.ExpiryTimeValues;
@@ -85,7 +86,7 @@ public class SlowExpiryTest extends TestingBase {
     final int count = 1;
     final long timespan = MINIMAL_TICK_MILLIS;
     Cache2kBuilder<Integer, Integer> cb = builder(cacheName, Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .resiliencePolicy(new EnableExceptionCaching(timespan));
     if (asyncLoader) {
       cb.loader((AsyncCacheLoader<Integer, Integer>) (key, context, callback) -> {
@@ -129,7 +130,7 @@ public class SlowExpiryTest extends TestingBase {
     final int count = 4;
     final long timespan = MINIMAL_TICK_MILLIS;
     Cache<Integer, Integer> c = builder(cacheName, Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .resiliencePolicy(new EnableExceptionCaching(timespan))
       .loader(key -> {
         throw new RuntimeException("always");
@@ -558,7 +559,7 @@ public class SlowExpiryTest extends TestingBase {
     AtomicLong expiryTime = new AtomicLong();
     CountingLoader loader = new CountingLoader();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .sharpExpiry(true)
       .keepDataAfterExpired(keepData)
       .expiryPolicy((key1, value, startTime, currentEntry) -> {
@@ -620,7 +621,7 @@ public class SlowExpiryTest extends TestingBase {
     final long expiry = MINIMAL_TICK_MILLIS;
     CountDownLatch latch = new CountDownLatch(1);
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .sharpExpiry(true)
       .expireAfterWrite(expiry, MILLISECONDS)
       .loader(key1 -> {
@@ -648,7 +649,7 @@ public class SlowExpiryTest extends TestingBase {
     final int key = 1;
     CountingLoader loader = new CountingLoader();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .sharpExpiry(true)
       .eternal(true)
       .keepDataAfterExpired(false)
@@ -692,7 +693,7 @@ public class SlowExpiryTest extends TestingBase {
     final int key = 1;
     BlockCountingLoader loader = new BlockCountingLoader();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .sharpExpiry(true)
       .eternal(true)
       .keepDataAfterExpired(false)
@@ -737,7 +738,7 @@ public class SlowExpiryTest extends TestingBase {
     final int key = 1;
     CountingLoader loader = new CountingLoader();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .eternal(true)
       .keepDataAfterExpired(false)
       .expiryPolicy((key1, value, startTime, currentEntry) -> {
@@ -762,7 +763,7 @@ public class SlowExpiryTest extends TestingBase {
     final int key = 1;
     CountingLoader loader = new CountingLoader();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .sharpExpiry(true)
       .eternal(true)
       .keepDataAfterExpired(false)
@@ -804,7 +805,7 @@ public class SlowExpiryTest extends TestingBase {
     CountingLoader loader = new CountingLoader();
     final long expiry = 123;
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(expiry, TimeUnit.MILLISECONDS)
       .loader(loader)
       .build();
@@ -826,7 +827,7 @@ public class SlowExpiryTest extends TestingBase {
     CountingLoader loader = new CountingLoader();
     final long expiry = 123;
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(expiry, MILLISECONDS)
       .loader(loader)
       .keepDataAfterExpired(false)
@@ -881,7 +882,7 @@ public class SlowExpiryTest extends TestingBase {
   private void expireAt_x_doesRefresh(long x) {
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
       .expireAfterWrite(TestingParameters.MAX_FINISH_WAIT_MILLIS, TimeUnit.MILLISECONDS)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> 4711)
       .build();
     c.put(1, 2);
@@ -894,7 +895,7 @@ public class SlowExpiryTest extends TestingBase {
   public void manualExpire_NOW_doesNotRefresh() {
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
       .expireAfterWrite(MAX_FINISH_WAIT_MILLIS, MILLISECONDS)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> 4711)
       .build();
     c.put(1, 2);
@@ -913,7 +914,7 @@ public class SlowExpiryTest extends TestingBase {
     AtomicInteger counter = new AtomicInteger();
     Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
       .expireAfterWrite(TestingParameters.MAX_FINISH_WAIT_MILLIS, TimeUnit.MILLISECONDS)
-      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .loader(key -> {
         counter.incrementAndGet();
         return 4711;

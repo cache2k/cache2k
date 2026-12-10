@@ -88,15 +88,29 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
 
   @Override
   public LoadExceptionInfo<K, V> getExceptionInfo() {
-    Object v = getValueOrException();
+    Object v = getValueOrExceptionNoAccess();
     if (v instanceof ExceptionWrapper) {
       return ((ExceptionWrapper<K, V>) v);
     }
     return null;
   }
 
+  /**
+   * The value or exception wrapper, without counting an access for refresh ahead.
+   */
+  public Object getValueOrExceptionNoAccess() {
+    Object v = getValueOrWrapper();
+    if (v instanceof AccessWrapper) {
+      return ((AccessWrapper<?>) v).getValueNoTouch();
+    }
+    return v;
+  }
+
+  /**
+   * Checks for an exception, which does not count as an access for refresh ahead.
+   */
   public boolean hasException() {
-    return getValueOrException() instanceof ExceptionWrapper;
+    return getValueOrExceptionNoAccess() instanceof ExceptionWrapper;
   }
 
   public boolean equalsValue(V v) {
@@ -600,7 +614,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
         sb.append(", keyMutation=true");
       }
     }
-    Object valueOrException = getValueOrException();
+    Object valueOrException = getValueOrExceptionNoAccess();
     if (valueOrException instanceof ExceptionWrapper) {
       sb.append(", exception=")
         .append((((ExceptionWrapper) valueOrException).getException().getClass().getSimpleName()));

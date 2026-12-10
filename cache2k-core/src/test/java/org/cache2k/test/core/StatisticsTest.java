@@ -21,6 +21,7 @@ package org.cache2k.test.core;
  */
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
+import org.cache2k.expiry.RefreshAheadPolicy;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.cache2k.test.util.IntCountingCacheSource;
@@ -209,7 +210,7 @@ public class StatisticsTest extends TestingBase {
       builder(Integer.class, Integer.class)
         .keepDataAfterExpired(keepData)
         .loader(g)
-        .refreshAhead(true)
+        .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
         .expireAfterWrite(expiryMillis, MILLISECONDS).build();
     assertThat(g.getLoaderCalledCount())
       .as("no miss yet")
