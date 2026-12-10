@@ -391,6 +391,14 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   @Override
+  public boolean isRefreshDue() {
+    doNotCountAccess = true;
+    synchronized (heapEntry) {
+      return timing().isRefreshDue(heapEntry);
+    }
+  }
+
+  @Override
   public boolean isDataFreshOrMiss() {
     if (hasFreshData()) { return true; }
     countMiss = true;
@@ -820,9 +828,27 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       modificationTime = heapEntry.getModificationTime();
     }
     this.expiry = timing().limitExpiryTime(getStartTime(), expiryTime);
-    this.refreshTime = timing().calculateRefreshTime(this);
+    this.refreshTime = !keepUntilExpiry && timing().hasRefreshAheadPolicy() ?
+      Math.abs(expiry) : 0;
     setUntilInExceptionWrapper();
     checkKeepOrRemove();
+  }
+
+  /**
+   * Set by {@link #keepUntilExpiry()}, no refresh is scheduled at the expiry time.
+   */
+  private boolean keepUntilExpiry = false;
+
+  /**
+   * Keep the raw expiry value, so sharp expiry requested by the expiry policy is kept.
+   */
+  @Override
+  public void keepUntilExpiry() {
+    long rawExpiry = heapEntry.getRawExpiry();
+    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || Entry.needsTimeCheck(rawExpiry))
+      && Math.abs(rawExpiry) > getMutationStartTime();
+    keepUntilExpiry = true;
+    expire(expiryTimeInFuture ? rawExpiry : ExpiryTimeValues.NOW);
   }
 
   @Override
@@ -839,7 +865,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     }
     if (expiryTime != ExpiryTimeValues.NEUTRAL) {
       this.expiry = timing().limitExpiryTime(getStartTime(), expiryTime);
-      this.refreshTime = timing().calculateRefreshTime(this);
+      this.refreshTime = 0;
       setUntilInExceptionWrapper();
       expiryCalculated();
     } else {
@@ -872,9 +898,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           }
           expiry = timing().cacheExceptionUntil(heapEntry, ew);
         }
-        if (expiry != 0) {
-          refreshTime = timing().calculateRefreshTime(this);
-        }
+        refreshTime = expiry != 0 && valueDefinitelyLoaded ?
+          timing().calculateRefreshTime(this) : 0;
         setUntilInExceptionWrapper();
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
@@ -897,7 +922,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           }
           return;
         }
-        refreshTime = timing().calculateRefreshTime(this);
+        refreshTime = valueDefinitelyLoaded ? timing().calculateRefreshTime(this) : 0;
         heapEntry.resetSuppressedLoadExceptionInformation();
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
@@ -1225,8 +1250,13 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           }
         }
       } else {
-        heapEntry.setValueOrWrapper(
-          timing().wrapLoadValueForRefresh(this, heapEntry, newValueOrException));
+        boolean refreshByPolicy = refreshTime > 0 && !expirySetOnly;
+        heapEntry.setValueOrWrapper(refreshByPolicy ?
+          timing().wrapLoadValueForRefresh(this, heapEntry, newValueOrException) :
+          newValueOrException);
+        if (refreshByPolicy && userDataSet) {
+          heapEntry.setRefreshAheadPolicyData(userData);
+        }
         evictionHint = heapCache.eviction.updateWeight(heapEntry);
       }
       if (remove) {
@@ -1457,6 +1487,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     return suppressException;
   }
 
+  /**
+   * Only meaningful after a load, the policy is only called after a load.
+   */
   @Override
   public long getStopTime() {
     return loadCompletedTime;
@@ -1477,18 +1510,27 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     return isRefreshAhead() && AccessWrapper.wasAccessed(heapEntry.getValueOrWrapper());
   }
 
+  /**
+   * Data set by the policy is stored in the entry when the timer is started
+   * within the entry lock.
+   */
+  private Object userData;
+  private boolean userDataSet;
+
   @Override
   public Object getUserData() {
-    return null;
+    if (userDataSet) {
+      return userData;
+    }
+    synchronized (heapEntry) {
+      return heapEntry.getRefreshAheadPolicyData();
+    }
   }
 
   @Override
   public void setUserData(Object data) {
-  }
-
-  @Override
-  public boolean isLoad() {
-    return valueDefinitelyLoaded;
+    userData = data;
+    userDataSet = true;
   }
 
   public static class AbortWhenProcessingException extends CacheException { }

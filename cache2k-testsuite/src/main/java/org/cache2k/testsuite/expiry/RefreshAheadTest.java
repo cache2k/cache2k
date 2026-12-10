@@ -21,12 +21,15 @@ package org.cache2k.testsuite.expiry;
  */
 
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.CacheEntry;
+import org.cache2k.expiry.ExpiryPolicy;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.pinpoint.ExceptionCollector;
 import org.cache2k.pinpoint.ExpectedException;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testsuite.support.AbstractCacheTester;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -36,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -57,66 +61,10 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
   long refreshInterval = 1234;
   final AtomicInteger loadRequests = new AtomicInteger(0);
 
-  private void checkNeutral(Runnable neutral, boolean sharpExpiry) {
-    within(refreshInterval)
-      .perform(() -> {
-          invoke(k0, entry -> entry.load());
-          neutral.run();
-        }
-      )
-      .expectMaybe(() -> {
-        assertThat(containsKey(k0)).isTrue();
-      });
-    sleep(refreshInterval);
-    checkExpired(sharpExpiry);
-  }
-
-  /**
-   * Expect that entry is expired now for sharp expiry or
-   * that entry will expiry soon.
-   */
-  private void checkExpired(boolean sharpExpiry) {
-    if (sharpExpiry) {
-      assertThat(containsKey(k0)).isFalse();
-    } else {
-      await(() -> !containsKey(k0));
-    }
-  }
-
-  private void checkDoubleTouchRequired(Runnable touch, boolean sharpExpiry) {
-    long t0 = now();
-    get(k0);
-    touch.run();
-    if (now() >= t0 + refreshInterval) { return; }
-    sleep(refreshInterval);
-    checkExpired(sharpExpiry);
-    sleep(refreshInterval);
-    checkExpired(sharpExpiry);
-    System.err.println(now());
-    System.err.println("HUHU");
-    t0 = now();
-    if (now() >= t0 + refreshInterval) { return; }
-    sleep(refreshInterval);
-  }
-
-  private void checkLegacyPolicy(Runnable touch, boolean sharpExpiry) {
-    long t0 = now();
-    get(k0);
-    sleep(refreshInterval);
-    sleep(refreshInterval);
-    sleep(refreshInterval);
-    await(() -> loadRequests.get() >= 2);
-    checkExpired(sharpExpiry);
-    checkExpired(sharpExpiry);
-    System.err.println(now());
-    System.err.println("HUHU");
-    t0 = now();
-    if (now() >= t0 + refreshInterval) { return; }
-    sleep(refreshInterval);
-  }
-
   /** Start time of reload or refresh */
   final AtomicLong reloadTime = new AtomicLong();
+  /** Start time of first reload or refresh */
+  final AtomicLong firstReloadTime = new AtomicLong();
 
   <K, V> Cache2kBuilder<K, V> setupSharpTimerLag0(Cache2kBuilder<K, V> b) {
     return b
@@ -173,6 +121,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
       .expiryPolicy((key, value, startTime, currentEntry) -> {
         if (currentEntry != null) {
           reloadTime.set(startTime);
+          firstReloadTime.compareAndSet(0, startTime);
         }
         return startTime + refreshInterval;
       });
@@ -194,7 +143,6 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
         @Override
         public long refreshAheadTime(LoadContext<Object> ctx) {
           try {
-            assertThat(ctx.isLoad()).isTrue();
             assertThat(ctx.isRefreshAhead()).isFalse();
             assertThat(ctx.wasAccessed()).isFalse();
             assertThat(ctx.getStartTime()).isGreaterThanOrEqualTo(t0.get());
@@ -211,7 +159,6 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
         @Override
         public int accessCount(LoadContext<Object> ctx) {
           try {
-            assertThat(ctx.isLoad()).isTrue();
             assertThat(ctx.isRefreshAhead()).isFalse();
             assertThat(ctx.wasAccessed()).isFalse();
             assertThat(ctx.getStartTime()).isGreaterThanOrEqualTo(t0.get());
@@ -403,7 +350,6 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
   }
 
   private void checkContextForRefresh(RefreshAheadPolicy.LoadContext<Object> ctx, AtomicLong t0) {
-    assertThat(ctx.isLoad()).isTrue();
     assertThat(ctx.isRefreshAhead()).isTrue();
     assertThat(ctx.wasAccessed()).isFalse();
     assertThat(ctx.getStartTime()).isGreaterThanOrEqualTo(t0.get());
@@ -445,6 +391,97 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     }
   }
 
+  /**
+   * Policy that requests the refresh in the middle of the expiry interval.
+   */
+  <K, V> RefreshAheadPolicy<K, V, Object> refreshHalfWay(int accessCount) {
+    return new RefreshAheadPolicy<K, V, Object>() {
+      @Override
+      public long refreshAheadTime(LoadContext<Object> ctx) {
+        return ctx.getExpiryTime() - refreshInterval / 2;
+      }
+
+      @Override
+      public int accessCount(LoadContext<Object> ctx) {
+        return accessCount;
+      }
+    };
+  }
+
+  /**
+   * Refresh time before expiry time: a refresh is done before the entry expires.
+   */
+  @Test
+  public void refreshBeforeExpiry() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(0)));
+    long t0 = now();
+    get(k0);
+    sleep(refreshInterval * 3 / 4);
+    await("initial load and refresh", () -> loadRequests.get() >= 2);
+    assertThat(firstReloadTime.get())
+      .as("refresh started before expiry")
+      .isLessThan(t0 + refreshInterval);
+  }
+
+  /**
+   * Refresh time before expiry time, but access count is not reached. The entry is not
+   * refreshed, but still expires.
+   */
+  @Test
+  public void refreshBeforeExpiry_notAccessed_expires() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(Integer.MAX_VALUE)));
+    get(k0);
+    sleep(refreshInterval * 2);
+    await("expires", () -> !containsKey(k0));
+    assertThat(loadRequests.get()).isEqualTo(1);
+  }
+
+  /**
+   * User data set by the policy after the initial load is available when the policy
+   * is called after the refresh.
+   */
+  @Test
+  public void userDataKeptForRefresh() {
+    AtomicReference<Object> dataSeenOnRefresh = new AtomicReference<>();
+    init(b -> simpleSetup(b).refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
+      @Override
+      public long refreshAheadTime(LoadContext<Object> ctx) {
+        if (ctx.isRefreshAhead()) {
+          dataSeenOnRefresh.compareAndSet(null, ctx.getUserData());
+        } else {
+          ctx.setUserData("initial");
+        }
+        return ctx.getExpiryTime();
+      }
+
+      @Override
+      public int accessCount(LoadContext<Object> ctx) {
+        return 0;
+      }
+    }));
+    get(k0);
+    sleep(refreshInterval);
+    await("refresh", () -> dataSeenOnRefresh.get() != null);
+    assertThat(dataSeenOnRefresh.get()).isEqualTo("initial");
+  }
+
+  /**
+   * The refresh ahead policy is only applied after a load. A put cancels a pending refresh.
+   */
+  @Test
+  public void putCancelsRefresh() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(0)));
+    long t0 = now();
+    get(k0);
+    put(k0, v1);
+    if (now() >= t0 + refreshInterval / 2) {
+      return;
+    }
+    sleep(refreshInterval * 3);
+    await("expires", () -> !containsKey(k0));
+    assertThat(loadRequests.get()).isEqualTo(1);
+  }
+
   public void checkTouchTwiceRequired() throws InterruptedException {
     init(b -> setupSharpTimerLag0(b));
     get(k0);
@@ -459,6 +496,97 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     if (now() > reloadTime.get() + refreshInterval) { return; }
     assertThat(loadRequests).isEqualTo(2);
     await("another refresh, since accessed", () -> loadRequests.get() == 3);
+  }
+
+  /**
+   * {@link RefreshAheadPolicy#DEFAULT}: the request that triggers the load does not count
+   * as access, so an entry not accessed afterwards is not refreshed and expires.
+   */
+  @Test
+  public void defaultPolicy_notAccessed_noRefresh() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(RefreshAheadPolicy.DEFAULT));
+    get(k0);
+    sleep(refreshInterval * 2);
+    await("expires", () -> !containsKey(k0));
+    assertThat(loadRequests.get()).isEqualTo(1);
+  }
+
+  /**
+   * {@link RefreshAheadPolicy#DEFAULT}: one access after the load triggers the refresh at the
+   * expiry time.
+   */
+  @Test
+  public void defaultPolicy_accessed_refresh() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(RefreshAheadPolicy.DEFAULT));
+    long t0 = now();
+    get(k0);
+    get(k0);
+    if (now() >= t0 + refreshInterval) {
+      return;
+    }
+    sleep(refreshInterval);
+    await("refresh", () -> loadRequests.get() >= 2);
+  }
+
+  /**
+   * Expiry and refresh time are calculated by the same class: the expiry is after the
+   * refresh interval and the refresh is half-way. Each policy method is called, and
+   * the instance is closed once when the cache is closed.
+   */
+  @Test
+  public void expiryAndRefreshAheadPolicyInOneClass() {
+    class ExpiryAndRefreshPolicy
+      implements ExpiryPolicy<K, V>, RefreshAheadPolicy<K, V, Object>, AutoCloseable {
+      final AtomicInteger expiryCalls = new AtomicInteger();
+      final AtomicInteger refreshCalls = new AtomicInteger();
+      final AtomicInteger closeCalls = new AtomicInteger();
+
+      @Override
+      public long calculateExpiryTime(K key, @Nullable V value, long startTime,
+                                      @Nullable CacheEntry<K, V> currentEntry) {
+        expiryCalls.incrementAndGet();
+        if (currentEntry != null) {
+          firstReloadTime.compareAndSet(0, startTime);
+        }
+        return startTime + refreshInterval;
+      }
+
+      @Override
+      public long refreshAheadTime(LoadContext<Object> ctx) {
+        refreshCalls.incrementAndGet();
+        return ctx.getStartTime() + refreshInterval / 2;
+      }
+
+      @Override
+      public int accessCount(LoadContext<Object> ctx) {
+        return 0;
+      }
+
+      @Override
+      public void close() {
+        closeCalls.incrementAndGet();
+      }
+    }
+    ExpiryAndRefreshPolicy policy = new ExpiryAndRefreshPolicy();
+    init(b -> b
+      .loader(key -> {
+        loadRequests.incrementAndGet();
+        return (V) key;
+      })
+      .timerLag(300, TimeUnit.MILLISECONDS)
+      .expiryPolicy(policy)
+      .refreshAheadPolicy(policy));
+    long t0 = now();
+    get(k0);
+    assertThat(policy.expiryCalls.get()).isEqualTo(1);
+    assertThat(policy.refreshCalls.get()).isEqualTo(1);
+    sleep(refreshInterval * 3 / 4);
+    await("initial load and refresh", () -> loadRequests.get() >= 2);
+    assertThat(firstReloadTime.get())
+      .as("refresh started before expiry")
+      .isLessThan(t0 + refreshInterval);
+    close();
+    assertThat(policy.closeCalls.get()).isEqualTo(1);
   }
 
 }

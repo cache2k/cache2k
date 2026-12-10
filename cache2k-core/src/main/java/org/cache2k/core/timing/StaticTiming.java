@@ -65,7 +65,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
       if (buildContext.getConfig().getRefreshAheadPolicy() != null) {
         throw new IllegalArgumentException("User refreshAhead flag or policy but not both");
       }
-      refreshAheadPolicy = (RefreshAheadPolicy<K, V, Object>) RefreshAheadPolicy.LEGACY_DEFAULT;
+      refreshAheadPolicy = RefreshAheadPolicy.LEGACY_DEFAULT;
     } else {
       refreshAheadPolicy =
         (RefreshAheadPolicy<? super K, ? super V, Object>)
@@ -94,6 +94,9 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   @Override
   public void close(InternalCacheCloseContext closeContext) {
     closeContext.closeCustomization(resiliencePolicy, "resiliencePolicy");
+    if (refreshAheadPolicy != null) {
+      closeContext.closeCustomization(refreshAheadPolicy, "refreshAheadPolicy");
+    }
     timer.close(closeContext);
   }
 
@@ -204,6 +207,12 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   @Override
   public boolean hasRefreshAheadPolicy() {
     return refreshAheadPolicy != null;
+  }
+
+  @Override
+  public boolean isRefreshDue(Entry<K, V> e) {
+    Object task = e.getTask();
+    return task instanceof Tasks.RefreshTimerTask && ((TimerTask) task).isExecuted();
   }
 
   @Override

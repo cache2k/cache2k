@@ -35,7 +35,8 @@ public class AccessWrapper<V> extends ValueWrapper<V> {
   private final Entry<?, V> entry;
 
   public static <V> Object of(Entry<?, V> e, V value, int accessCount) {
-    return new AccessWrapper<V>(e, value, accessCount + 1);
+    int count = accessCount >= Integer.MAX_VALUE ? Integer.MAX_VALUE : accessCount + 1;
+    return new AccessWrapper<V>(e, value, count);
   }
 
   public static boolean shouldRefresh(Object valueOrWrapper) {

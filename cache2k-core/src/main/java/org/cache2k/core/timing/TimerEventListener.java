@@ -55,11 +55,4 @@ public interface TimerEventListener<K, V> {
    */
   void timerEventRefresh(Entry<K, V> e, Object task);
 
-  /**
-   *
-   * @param e see {@link #timerEventExpireEntry(Entry, Object)}
-   * @param task see {@link #timerEventExpireEntry(Entry, Object)}
-   */
-  void timerEventProbationTerminated(Entry<K, V> e, Object task);
-
 }

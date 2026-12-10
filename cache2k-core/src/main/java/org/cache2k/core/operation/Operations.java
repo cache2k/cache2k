@@ -88,25 +88,32 @@ public class Operations<K, V> {
   public final Semantic<K, V, Void> refresh = new Semantic.MightUpdate<K, V, Void>() {
 
     /**
-     * Only refresh if the entry is still existing. If an entry is deleted before the
-     * refresh, the refresh should do nothing.
+     * Only refresh if the entry is still existing and was not updated after the refresh
+     * timer fired. If an entry is deleted or updated before the refresh, the refresh
+     * should do nothing.
      */
     @Override
     public void examine(K key, Progress<K, V, Void> c, ExaminationEntry<K, V> e) {
-      if ((c.isDataRefreshing() || c.isExpiryTimeReachedOrInRefreshProbation())) {
+      if (c.isDataRefreshing() || c.isRefreshDue() ||
+        c.isExpiryTimeReachedOrInRefreshProbation()) {
         c.wantMutation();
       } else {
         c.noMutation();
       }
     }
 
+    /**
+     * Refresh, if the access count requested by the refresh ahead policy is reached.
+     * Otherwise, keep the entry until its expiry time, which might be later than the
+     * refresh time.
+     */
     @Override
     public void mutate(K key, Progress<K, V, Void> c, ExaminationEntry<K, V> e) {
       boolean shouldRefresh = AccessWrapper.shouldRefresh(e.getValueOrWrapper());
       if (shouldRefresh) {
         c.refresh();
       } else {
-        c.expire(0);
+        c.keepUntilExpiry();
       }
     }
   };

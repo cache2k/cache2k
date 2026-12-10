@@ -157,4 +157,12 @@ public abstract class Timing<K, V> implements NeedsClose {
     return false;
   }
 
+  /**
+   * True, if a refresh timer event was fired for this entry and the entry was not
+   * updated since then. Called with the entry in processing state.
+   */
+  public boolean isRefreshDue(Entry<K, V> e) {
+    return false;
+  }
+
 }

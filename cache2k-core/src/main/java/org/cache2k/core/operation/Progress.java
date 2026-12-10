@@ -68,6 +68,12 @@ public interface Progress<K, V, R> {
   boolean isDataRefreshing();
 
   /**
+   * True, if the refresh timer fired for this entry and the entry was not updated
+   * since then.
+   */
+  boolean isRefreshDue();
+
+  /**
    * Entry has valid data in the cache and is not expired. Counts a miss, if no entry is
    * available, this is used for operations that do want to access the value.
    */
@@ -132,6 +138,12 @@ public interface Progress<K, V, R> {
    * Reset expiry to the specified value. Don't change the value.
    */
   void expire(long expiryTime);
+
+  /**
+   * No refresh is done, keep the current value until its expiry time. If the expiry
+   * time is already reached the entry expires.
+   */
+  void keepUntilExpiry();
 
   /**
    * The entry will be removed. Last command of semantic method.

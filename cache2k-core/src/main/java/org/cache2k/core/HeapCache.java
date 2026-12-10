@@ -1266,6 +1266,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
   }
 
+  /**
+   * Stop time of load is needed for statistics and for the refresh ahead policy.
+   */
+  private boolean isLoadStopTimeNeeded() {
+    return (!metrics.isDisabled() || timing.hasRefreshAheadPolicy()) && isModificationTimeNeeded();
+  }
+
   @SuppressWarnings("unchecked")
   protected Object load(Entry<K, V> e) {
     V v;
@@ -1279,13 +1286,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
     } catch (Throwable ouch) {
       long t = t0;
-      if (!metrics.isDisabled() && isModificationTimeNeeded()) {
+      if (isLoadStopTimeNeeded()) {
         t = clock.ticks();
       }
       return loadGotException(e, t0, t, ouch);
     }
     long t = t0;
-    if (!metrics.isDisabled() && isModificationTimeNeeded()) {
+    if (isLoadStopTimeNeeded()) {
       t = clock.ticks();
     }
     return insertOrUpdateAndCalculateExpiry(e, v, t0, t, true);
@@ -1306,7 +1313,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     long expiry = 0;
     long refreshTime = 0;
     boolean suppressException = false;
-    RefreshAheadPolicy.LoadContext<Object> refreshCtx;
+    HeapLoadContext refreshCtx;
     try {
       if (e.isValidOrExpiredAndNoException()) {
         expiry = timing.suppressExceptionUntil(e, exceptionWrapper);
@@ -1316,7 +1323,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       } else {
         expiry = timing.cacheExceptionUntil(e, exceptionWrapper);
       }
-      refreshCtx = getContext(e, t0, t, true, true, suppressException, expiry);
+      refreshCtx = new HeapLoadContext(e, t0, t, true, suppressException, expiry);
       if (expiry != 0) {
         refreshTime = timing.calculateRefreshTime(refreshCtx);
       }
@@ -1325,11 +1332,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
     exceptionWrapper = new ExceptionWrapper<>(exceptionWrapper, Math.abs(expiry));
     Object wrappedValue = exceptionWrapper;
-    if (expiry != 0) {
+    if (refreshTime > 0) {
       wrappedValue = timing.wrapLoadValueForRefresh(refreshCtx, e, exceptionWrapper);
     }
     Object loadResult;
     synchronized (e) {
+      if (refreshTime > 0) {
+        refreshCtx.storeUserData();
+      }
       insertUpdateStats(e, (V) wrappedValue, t0, t, true, expiry, suppressException);
       if (suppressException) {
         e.setSuppressedLoadExceptionInformation(exceptionWrapper);
@@ -1353,7 +1363,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   @SuppressWarnings("unchecked")
   private Object resiliencePolicyException(Entry<K, V> e, long t0, long t, Throwable exception,
-                                           RefreshAheadPolicy.LoadContext<Object> refreshCtx) {
+                                           @Nullable HeapLoadContext refreshCtx) {
     ExceptionWrapper<K, V> value =
       new ExceptionWrapper(keyObjFromEntry(e), exception, t0, e, exceptionPropagator);
     return insert(e, value, t0, t, true, 0, 0, refreshCtx);
@@ -1382,11 +1392,11 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   protected final Object insertOrUpdateAndCalculateExpiry(Entry<K, V> e, V v, long t0, long t, boolean load) {
     long expiry;
     long refreshTime = 0;
-    RefreshAheadPolicy.LoadContext<Object> refreshCtx = null;
+    HeapLoadContext refreshCtx = null;
     try {
       expiry = timing.calculateExpiry(e, v, t0);
-      if (timing.hasRefreshAheadPolicy()) {
-        refreshCtx = getContext(e, t0, t, load, false, false, expiry);
+      if (load && expiry != 0 && timing.hasRefreshAheadPolicy()) {
+        refreshCtx = new HeapLoadContext(e, t0, t, false, false, expiry);
         refreshTime = timing.calculateRefreshTime(refreshCtx);
       }
     } catch (Exception ex) {
@@ -1400,72 +1410,100 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return insert(e, v, t0, t, load, expiry, refreshTime, refreshCtx);
   }
 
-  private RefreshAheadPolicy.LoadContext<Object> getContext(Entry<K, V> e, long t0, long t,
-                                                            boolean load, boolean loadException,
-                                                            boolean suppressedLoadException, long expiry) {
-    return new RefreshAheadPolicy.LoadContext<Object>() {
-      @Override
-      public boolean isLoadException() {
-        return loadException;
-      }
+  /**
+   * Context for the refresh ahead policy for the initial load. Refresh ahead is
+   * always processed via {@link EntryAction}. Data set by the policy is stored in
+   * the entry via {@link #storeUserData()} when the entry is updated within the entry lock.
+   */
+  private class HeapLoadContext implements RefreshAheadPolicy.LoadContext<Object> {
 
-      @Override
-      public boolean isExceptionSuppressed() {
-        return suppressedLoadException;
-      }
+    private final Entry<K, V> e;
+    private final long t0;
+    private final long t;
+    private final boolean loadException;
+    private final boolean suppressedLoadException;
+    private final long expiry;
+    private @Nullable Object userData;
+    private boolean userDataSet;
 
-      @Override
-      public long getStartTime() {
-        return t0;
-      }
+    HeapLoadContext(Entry<K, V> e, long t0, long t, boolean loadException,
+                    boolean suppressedLoadException, long expiry) {
+      this.e = e;
+      this.t0 = t0;
+      this.t = t;
+      this.loadException = loadException;
+      this.suppressedLoadException = suppressedLoadException;
+      this.expiry = expiry;
+    }
 
-      @Override
-      public long getStopTime() {
-        return t;
-      }
+    @Override
+    public boolean isLoadException() {
+      return loadException;
+    }
 
-      @Override
-      public long getCurrentTime() {
-        return t;
-      }
+    @Override
+    public boolean isExceptionSuppressed() {
+      return suppressedLoadException;
+    }
 
-      @Override
-      public long getExpiryTime() {
-        return Math.abs(expiry);
-      }
+    @Override
+    public long getStartTime() {
+      return t0;
+    }
 
-      /**
-       * Always false, since this is only used for the initial load or put.  Refresh ahead is
-       * always processed via {@link EntryAction}
-       */
-      @Override
-      public boolean wasAccessed() {
-        return false;
-      }
+    @Override
+    public long getStopTime() {
+      return t;
+    }
 
-      /**
-       * Always false, since this is only used for the initial load or put. Refresh ahead is
-       * always processed via {@link EntryAction} */
-      @Override
-      public boolean isRefreshAhead() {
-        return false;
-      }
+    @Override
+    public long getCurrentTime() {
+      return t;
+    }
 
-      @Override
-      public boolean isLoad() {
-        return load;
-      }
+    @Override
+    public long getExpiryTime() {
+      return Math.abs(expiry);
+    }
 
-      @Override
-      public Object getUserData() {
+    /**
+     * Always false, since this is only used for the initial load.
+     */
+    @Override
+    public boolean wasAccessed() {
+      return false;
+    }
+
+    /**
+     * Always false, since this is only used for the initial load.
+     */
+    @Override
+    public boolean isRefreshAhead() {
+      return false;
+    }
+
+    @Override
+    public @Nullable Object getUserData() {
+      if (userDataSet) {
+        return userData;
+      }
+      synchronized (e) {
         return e.getRefreshAheadPolicyData();
       }
+    }
 
-      @Override
-      public void setUserData(Object data) {
-        e.setRefreshAheadPolicyData(data);
+    @Override
+    public void setUserData(@Nullable Object data) {
+      userData = data;
+      userDataSet = true;
+    }
+
+    void storeUserData() {
+      if (userDataSet) {
+        e.setRefreshAheadPolicyData(userData);
       }
-    };
+    }
+
   }
 
   public RuntimeException returnNullValueDetectedException() {
@@ -1474,7 +1512,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   protected final Object insert(Entry<K, V> e, Object valueOrException, long t0, long t,
                                 boolean load, long expiry, long refreshTime,
-                                RefreshAheadPolicy.LoadContext<Object> refreshCtx) {
+                                @Nullable HeapLoadContext refreshCtx) {
     if (load) {
       if (valueOrException == null && expiry != 0) {
         return loadGotException(e, t0, t, returnNullValueDetectedException());
@@ -1484,7 +1522,11 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
           e.setModificationTime(t0);
         }
         insertUpdateStats(e, valueOrException, t0, t, load, expiry, false);
-        Object wrappedValue = timing.wrapLoadValueForRefresh(refreshCtx, e, valueOrException);
+        Object wrappedValue = valueOrException;
+        if (refreshTime > 0 && refreshCtx != null) {
+          wrappedValue = timing.wrapLoadValueForRefresh(refreshCtx, e, valueOrException);
+          refreshCtx.storeUserData();
+        }
         e.setValueOrWrapper(wrappedValue);
         e.resetSuppressedLoadExceptionInformation();
         finishLoadOrEviction(e, expiry, refreshTime);
@@ -1537,18 +1579,28 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         refreshExecutor.execute(createFireAndForgetAction(e, Operations.SINGLETON.refresh));
       } catch (RejectedExecutionException ex) {
         metrics.refreshRejected();
-        expireEntry(e);
+        if (!rescheduleExpiryAfterRejectedRefresh(e)) {
+          expireEntry(e);
+        }
       }
     }
   }
 
-  @Override
-  public void timerEventProbationTerminated(Entry<K, V> e, Object task) {
-    metrics.timerEvent();
-    synchronized (e) {
-      if (e.getTask() != task) { return; }
-      expireEntry(e);
+  /**
+   * A refresh was rejected because of missing resources. The refresh ahead time may be before
+   * the expiry time, so expire the entry at its expiry time, if not reached yet.
+   *
+   * @return {@code true} if the expiry was scheduled, {@code false} if the expiry time is reached
+   */
+  public boolean rescheduleExpiryAfterRejectedRefresh(Entry<K, V> e) {
+    long rawExpiry = e.getRawExpiry();
+    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || Entry.needsTimeCheck(rawExpiry))
+      && Math.abs(rawExpiry) > clock.ticks();
+    if (!expiryTimeInFuture) {
+      return false;
     }
+    e.setRawExpiry(timing.stopStartTimer(e, rawExpiry, 0));
+    return true;
   }
 
   @Override

@@ -817,18 +817,11 @@ public class WiredCache<K, V> extends BaseCache<K, V>
         heapCache.getRefreshExecutor().execute(createFireAndForgetAction(e, ops.refresh));
       } catch (RejectedExecutionException ex) {
         metrics().refreshRejected();
-        enqueueTimerAction(e, ops.expireEvent);
+        if (!heapCache.rescheduleExpiryAfterRejectedRefresh(e)) {
+          enqueueTimerAction(e, ops.expireEvent);
+        }
       }
     }
-  }
-
-  @Override
-  public void timerEventProbationTerminated(Entry<K, V> e, Object task) {
-    metrics().timerEvent();
-    synchronized (e) {
-      if (e.getTask() != task) { return; }
-    }
-    enqueueTimerAction(e, ops.expireEvent);
   }
 
   @Override

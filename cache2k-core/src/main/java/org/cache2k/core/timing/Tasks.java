@@ -84,10 +84,4 @@ abstract class Tasks<K, V> extends TimerTask {
     }
   }
 
-  static class RefreshExpireTimerTask<K, V> extends Tasks<K, V> {
-    public void fire() {
-      getTarget().timerEventProbationTerminated(getEntry(), this);
-    }
-  }
-
 }
