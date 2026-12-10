@@ -187,6 +187,7 @@ public class SpringCache2KCacheManagerTest {
     m.addCaches(b -> b.name("cache1"));
     assertThat(of(m.getCache("cache1").getNativeCache()).getEntryCapacity()).isEqualTo(1234);
     assertThat(of(m.getCache("cache2").getNativeCache()).getEntryCapacity()).isEqualTo(1234);
+    //noinspection ConstantConditions
     assertThat(m.getCache("cache2").get(123).get()).isEqualTo("default");
   }
 
@@ -233,6 +234,7 @@ public class SpringCache2KCacheManagerTest {
           .entryCapacity(5005));
     assertThat(m.isAllowUnknownCache()).isTrue();
     assertThat(m2).isSameAs(m);
+    // add defaults
     m2 = m.setDefaultCacheNames("def1", "def2");
     assertThat(m.isAllowUnknownCache()).isFalse();
     assertThat(m2).isSameAs(m);

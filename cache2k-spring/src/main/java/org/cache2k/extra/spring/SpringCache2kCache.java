@@ -95,6 +95,7 @@ public class SpringCache2kCache extends AbstractValueAdaptingCache {
   }
 
   @Override
+  // not used by the caching annotations, only by "direct" code
   public @Nullable ValueWrapper putIfAbsent(Object key, @Nullable Object value) {
     Object storeValue = toStoreValue(value);
     return cache.invoke(key, e -> {

@@ -42,6 +42,7 @@ public class ThreadShutdownTest {
     assertThat(countThreads() > 0).isTrue();
     cache.close();
     if (countThreads() > 0) {
+      // we might still see the threads even if stopped. Wait a bit.
       sleep(5000);
       assertThat(countThreads())
         .as("all threads terminate")

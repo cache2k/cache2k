@@ -85,6 +85,7 @@ public class MicroMeterTest {
       .functionCounter().count() >= 0).isTrue();
   }
 
+
   @Test
   public void bindToSpecificRegistry() {
     MeterRegistry registry = new SimpleMeterRegistry();
@@ -165,6 +166,7 @@ public class MicroMeterTest {
     cache.get(2);
     cache.get(1234);
     cache.remove(3);
+    // let statistics settle
     assertThat((int) registry.get("cache.puts").functionCounter().count()).isEqualTo(0);
     assertThat((int) registry.get("cache.size").gauge().value()).isEqualTo(2);
     assertThat((int) registry.get("cache.gets")
