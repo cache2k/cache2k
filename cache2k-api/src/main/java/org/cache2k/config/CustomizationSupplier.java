@@ -20,7 +20,7 @@ package org.cache2k.config;
  * #L%
  */
 
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Supplies cache customizations like {@code ExpiryPolicy} or {@code CacheLoader}.

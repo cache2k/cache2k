@@ -22,7 +22,7 @@ package org.cache2k.extra.spring;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.cache2k.operation.CacheControl;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.cache.CacheManager;

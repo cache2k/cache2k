@@ -20,7 +20,7 @@ package org.cache2k;
  * #L%
  */
 
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Base class of all cache exceptions.

@@ -7,12 +7,12 @@
   <parent>
     <groupId>org.cache2k</groupId>
     <artifactId>cache2k-java11-parent</artifactId>
-    <version>2.8-SNAPSHOT</version>
+    <version>3.0-SNAPSHOT</version>
     <relativePath>../cache2k-java11-parent/pom.xml</relativePath>
   </parent>
 
   <artifactId>cache2k-api</artifactId>
-  <version>2.8-SNAPSHOT</version>
+  <version>3.0-SNAPSHOT</version>
   <name>cache2k API</name>
 
   <description>
@@ -22,18 +22,11 @@
 
   <dependencies>
 
-    <!-- https://mvnrepository.com/artifact/com.google.code.findbugs/jsr305 -->
+    <!-- Nullness annotations, https://jspecify.dev -->
     <dependency>
-      <groupId>com.google.code.findbugs</groupId>
-      <artifactId>jsr305</artifactId>
-      <version>3.0.2</version>
-    </dependency>
-    <!-- Required for @NonNullApi support -->
-    <dependency>
-      <groupId>org.jetbrains.kotlin</groupId>
-      <artifactId>kotlin-annotations-jvm</artifactId>
-      <version>2.4.21</version>
-      <scope>provided</scope>
+      <groupId>org.jspecify</groupId>
+      <artifactId>jspecify</artifactId>
+      <version>1.0.0</version>
     </dependency>
   </dependencies>
 

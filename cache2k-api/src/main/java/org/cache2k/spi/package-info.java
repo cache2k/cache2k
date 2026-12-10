@@ -5,7 +5,7 @@
  * @author Jens Wilke
  */
 
-@NonNullApi
+@NullMarked
 package org.cache2k.spi;
 
 /*-
@@ -28,4 +28,4 @@ package org.cache2k.spi;
  * #L%
  */
 
-import org.cache2k.annotation.NonNullApi;
+import org.jspecify.annotations.NullMarked;

@@ -53,12 +53,12 @@ public class CoalescingBulkLoaderSupport extends ToggleFeature
     CustomizationSupplier<? extends AsyncCacheLoader<?, ?>> originalLoaderSupplier =
       ctx.getConfig().getAsyncLoader();
     if (originalLoaderSupplier == null) {
-      bulkLoaderNeeded();
+      throw bulkLoaderNeeded();
     }
     CustomizationSupplier<AsyncCacheLoader<K, V>> xy = buildContext -> {
       AsyncCacheLoader<?, ?> loader = buildContext.createCustomization(originalLoaderSupplier);
       if (!(loader instanceof AsyncBulkCacheLoader)) {
-        bulkLoaderNeeded();
+        throw bulkLoaderNeeded();
       }
       CoalescingBulkLoaderConfig config =
         ctx.getConfig().getSections().getSection(CoalescingBulkLoaderConfig.class, DEFAULT_CONFIG);
@@ -68,8 +68,8 @@ public class CoalescingBulkLoaderSupport extends ToggleFeature
     ctx.getConfig().setAsyncLoader(xy);
   }
 
-  private void bulkLoaderNeeded() {
-    throw new IllegalArgumentException(this.getClass().getName()
+  private IllegalArgumentException bulkLoaderNeeded() {
+    return new IllegalArgumentException(this.getClass().getName()
       + " requires a configured bulk loader");
   }
 

@@ -22,7 +22,7 @@ package org.cache2k.addon;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.CacheBuildContext;
 import org.cache2k.config.CustomizationSupplier;
 import org.cache2k.config.Feature;

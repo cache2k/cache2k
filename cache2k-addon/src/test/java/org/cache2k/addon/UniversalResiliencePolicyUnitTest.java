@@ -23,7 +23,7 @@ package org.cache2k.addon;
 import org.assertj.core.data.Offset;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheEntry;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.io.ExceptionPropagator;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;

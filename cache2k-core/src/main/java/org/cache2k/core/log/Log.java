@@ -20,7 +20,7 @@ package org.cache2k.core.log;
  * #L%
  */
 
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 import java.util.HashMap;
 import java.util.Map;

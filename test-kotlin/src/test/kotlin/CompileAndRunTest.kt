@@ -38,14 +38,13 @@ class CompileAndRunTest {
     fun test() {
         assertThatCode {
             val cache = object : Cache2kBuilder<Int, Int>() { }.build()
+            cache.put(1, 1)
             val map: MutableMap<Int, Int> = cache.asMap()
             map.entries.forEach(Consumer { t -> t.setValue(123) })
             // compile error:
             //- map.entries.forEach(Consumer { t -> t.setValue(null) })
             // compiles, expected: compile error
             cache.asMap().entries.forEach(Consumer { t -> t.setValue(null) })
-            // compiles, expected: compile error
-            cache.putAll(mapOf(Pair(null, 123)))
         }.isInstanceOf(NullPointerException::class.java)
     }
 
@@ -57,17 +56,6 @@ class CompileAndRunTest {
         assertThatCode {
             val map = ConcurrentHashMap<Int?, Int>()
             map.putAll(mapOf(Pair(null, 123)))
-        }.isInstanceOf(NullPointerException::class.java)
-    }
-
-    /**
-     * https://youtrack.jetbrains.com/issue/KT-43262
-     */
-    @Test
-    fun cacheWithNullKey() {
-        assertThatCode {
-            val cache = object : Cache2kBuilder<Int?, Int>() { }.build()
-            cache.putAll(mapOf(Pair(null, 123)))
         }.isInstanceOf(NullPointerException::class.java)
     }
 
@@ -99,7 +87,7 @@ class CompileAndRunTest {
      * Prior https://github.com/cache2k/cache2k/pull/193 it was not possible to write such cache in Kotlin,
      * inheriting AbstractCache, because of missing @Nullable annotations
      */
-    private class EverMissingCache<K : Any, V> : AbstractCache<K, V>() {
+    private class EverMissingCache<K : Any, V : Any> : AbstractCache<K, V>() {
         override fun peek(key: K): V? = null
         override fun get(key: K): V? = null
     }

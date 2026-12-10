@@ -20,8 +20,8 @@ package org.cache2k.config;
  * #L%
  */
 
-import org.cache2k.annotation.NonNull;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.util.Objects;
 

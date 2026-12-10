@@ -21,7 +21,7 @@ package org.cache2k.io;
  */
 
 import org.cache2k.CacheEntry;
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Relevant information of a load attempt that generated an exception.

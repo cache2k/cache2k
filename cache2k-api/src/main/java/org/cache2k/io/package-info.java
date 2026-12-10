@@ -3,7 +3,7 @@
  *
  * @author Jens Wilke
  */
-@NonNullApi
+@NullMarked
 package org.cache2k.io;
 
 /*-
@@ -26,4 +26,4 @@ package org.cache2k.io;
  * #L%
  */
 
-import org.cache2k.annotation.NonNullApi;
+import org.jspecify.annotations.NullMarked;

@@ -23,7 +23,7 @@ package org.cache2k.core;
 import org.cache2k.Cache;
 import org.cache2k.CacheClosedException;
 import org.cache2k.CacheException;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.CacheType;
 import org.cache2k.core.api.CommonMetrics;
 import org.cache2k.core.api.InternalCacheInfo;

@@ -25,7 +25,7 @@ import org.cache2k.io.AsyncBulkCacheLoader;
 import org.cache2k.io.BulkCacheLoader;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.CacheType;
 import org.cache2k.config.ConfigBean;

@@ -20,7 +20,7 @@ package org.cache2k.config;
  * #L%
  */
 
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.ParameterizedType;
@@ -107,7 +107,7 @@ public interface CacheType<T> {
   @Nullable CacheType<?> getComponentType();
 
   /** Known type arguments, if the type is a parametrized type. */
-  @Nullable CacheType<?>[] getTypeArguments();
+  CacheType<?> @Nullable [] getTypeArguments();
 
   /** Java language compatible type name */
   String getTypeName();

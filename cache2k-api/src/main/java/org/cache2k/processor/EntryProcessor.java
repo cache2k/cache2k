@@ -21,7 +21,7 @@ package org.cache2k.processor;
  */
 
 import org.cache2k.DataAware;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * An invokable function to perform an atomic operation on a cache entry. The entry

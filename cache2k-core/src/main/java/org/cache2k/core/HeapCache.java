@@ -24,7 +24,7 @@ import org.cache2k.Cache;
 import org.cache2k.CacheClosedException;
 import org.cache2k.CacheEntry;
 import org.cache2k.CacheManager;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.CacheType;
 import org.cache2k.core.api.InternalCacheBuildContext;

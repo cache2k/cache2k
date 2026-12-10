@@ -21,7 +21,7 @@ package org.cache2k.config;
  */
 
 import org.cache2k.Cache2kBuilder;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.reflect.ParameterizedType;
 import java.util.Arrays;
@@ -63,7 +63,7 @@ public class CacheTypeCapture<T> implements CacheType<T> {
   }
 
   @Override
-  public @Nullable CacheType<?>[] getTypeArguments() {
+  public CacheType<?> @Nullable [] getTypeArguments() {
     return descriptor.getTypeArguments();
   }
 
@@ -111,7 +111,7 @@ public class CacheTypeCapture<T> implements CacheType<T> {
     }
 
     @Override
-    public @Nullable CacheType<?>[] getTypeArguments() {
+    public CacheType<?> @Nullable [] getTypeArguments() {
       return null;
     }
 

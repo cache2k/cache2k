@@ -25,7 +25,7 @@ import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheEntry;
 import org.cache2k.DataAware;
 import org.cache2k.DataAwareCustomization;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 import java.util.EventListener;
 import java.util.concurrent.Executor;

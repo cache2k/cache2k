@@ -21,7 +21,7 @@ package org.cache2k.testsuite.support;
  */
 
 import org.cache2k.io.CacheLoader;
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 import java.util.concurrent.atomic.AtomicInteger;
 

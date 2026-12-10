@@ -20,7 +20,7 @@ package org.cache2k.processor;
  * #L%
  */
 
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Result tuple for {@code Cache.invokeAll()}.

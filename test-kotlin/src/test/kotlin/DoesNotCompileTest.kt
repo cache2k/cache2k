@@ -46,6 +46,16 @@ class DoesNotCompileTest {
         xy = cache.get(123)
     }
 
+    /**
+     * Compile errors since JSpecify @NullMarked, previously NPE at runtime,
+     * see https://youtrack.jetbrains.com/issue/KT-43262
+     */
+    fun nullKeys() {
+        val cache = object : Cache2kBuilder<Int, Int>() { }.build()
+        cache.putAll(mapOf(Pair(null, 123)))
+        val cache2 = object : Cache2kBuilder<Int?, Int>() { }.build()
+    }
+
     fun entryProcessor() {
         var xy: Xy
         val cache = object : Cache2kBuilder<Int, Int>() { }.build()

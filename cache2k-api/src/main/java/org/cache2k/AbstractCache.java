@@ -21,7 +21,7 @@ package org.cache2k;
  */
 
 import org.cache2k.processor.EntryMutator;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.processor.EntryProcessingResult;
 import org.cache2k.processor.EntryProcessor;
 

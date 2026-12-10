@@ -51,7 +51,10 @@ public interface BulkCacheLoader<K, V> extends CacheLoader<K, V> {
 
   /**
    * By default uses {@link #loadAll} to load a singe value.
+   * If the key is missing in the result, {@code null} is returned and the cache
+   * handles it like a loaded {@code null} value.
    */
+  @SuppressWarnings("NullAway")
   @Override
   default V load(K key) throws Exception {
     return loadAll(Collections.singleton(key)).get(key);

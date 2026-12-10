@@ -26,8 +26,8 @@ import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.operation.Weigher;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
-import org.cache2k.annotation.NonNull;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.event.CacheEntryOperationListener;
 import org.cache2k.event.CacheLifecycleListener;
 import org.cache2k.expiry.ExpiryPolicy;
@@ -591,7 +591,8 @@ public class Cache2kConfig<K, V> implements ConfigBean<Cache2kConfig<K, V>, Cach
     resiliencePolicy = v;
   }
 
-  public CustomizationSupplier<? extends RefreshAheadPolicy<? super K, ? super V, ?>> getRefreshAheadPolicy() {
+  public @Nullable CustomizationSupplier<? extends RefreshAheadPolicy<? super K, ? super V, ?>>
+    getRefreshAheadPolicy() {
     return refreshAheadPolicy;
   }
 

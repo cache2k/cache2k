@@ -104,9 +104,7 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
   public void loadAll(Set<K> keys, BulkLoadContext<K, V> context, BulkCallback<K, V> callback) {
     boolean flush = false;
     for (K key : keys) {
-      Request<K, V> rq = new Request<>();
-      rq.key = key;
-      rq.context = context;
+      Request<K, V> rq = new Request<>(key, context);
       pending.add(rq);
       flush |= !context.isRefreshAhead();
     }
@@ -122,8 +120,12 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
   }
 
   private static class Request<K, V> implements DataAware<K, V> {
-    K key;
-    BulkLoadContext<K, V> context;
+    final K key;
+    final BulkLoadContext<K, V> context;
+    Request(K key, BulkLoadContext<K, V> context) {
+      this.key = key;
+      this.context = context;
+    }
   }
 
   /**
@@ -152,6 +154,9 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
       startTime = Math.min(startTime, e.getValue().getStartTime());
       keys.add(e.getKey());
       contextMap.put(e.getKey(), e.getValue().getContextMap().get(e.getKey()));
+    }
+    if (firstContext == null) {
+      throw new IllegalStateException("no requests to merge");
     }
     long finalStartTime = startTime;
     BulkLoadContext<K, V> finalFirstContext = firstContext;

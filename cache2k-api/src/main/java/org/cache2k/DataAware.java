@@ -20,7 +20,7 @@ package org.cache2k;
  * #L%
  */
 
-import org.cache2k.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * Parent for all interfaces dealing with cached data. This is used to establish a common

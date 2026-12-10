@@ -28,7 +28,7 @@ import org.cache2k.io.ResiliencePolicy;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.test.util.TestingBase;
-import org.cache2k.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.junit.Test;
 
 import java.time.Duration;
