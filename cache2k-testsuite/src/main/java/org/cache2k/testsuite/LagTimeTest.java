@@ -14,7 +14,6 @@ import org.cache2k.testsuite.support.AbstractCacheTester;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
-import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -34,12 +33,9 @@ public class LagTimeTest<K, V> extends AbstractCacheTester<K, V> {
 
   @Override
   protected Cache2kBuilder<K, V> provideBuilder() {
-    SimulatedClock clock = new SimulatedClock(true, 100000);
-    setClock(clock);
-    scheduler = new CountingScheduler(clock);
-    return super.provideBuilder()
-      .executor(clock.wrapExecutor(ForkJoinPool.commonPool()))
-      .scheduler(scheduler);
+    Cache2kBuilder<K, V> b = provideBuilderWithSimulatedClock();
+    scheduler = new CountingScheduler((SimulatedClock) clock());
+    return b.scheduler(scheduler);
   }
 
   @Test
@@ -63,6 +59,7 @@ public class LagTimeTest<K, V> extends AbstractCacheTester<K, V> {
     values.get(timeSpan);
     for (int i = 0; i < timeSpan; i++) {
       int idx = i;
+      // first one is executed immediately, since time is 0
       invoke(keys.get(i), entry ->
           entry.setValue(values.get(idx))
             .setExpiryTime(startTime.get() + idx));

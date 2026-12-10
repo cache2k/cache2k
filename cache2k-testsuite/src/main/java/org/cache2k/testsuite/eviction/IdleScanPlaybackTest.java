@@ -22,6 +22,10 @@ public class IdleScanPlaybackTest {
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
     TimeTracePlaybackTest.PlaybackResult res =
       TimeTracePlaybackTest.runWithCache2k(Long.MAX_VALUE, 46 * 60, trace);
+    // previous values with scan pauses and 29 mins:
+    // assertEquals(47671, res.hitCount);
+    // assertEquals(3851, res.maxSize);
+    // assertEquals(1398, res.getAverageSize());
     assertEquals(47108, res.hitCount);
     assertEquals(3483, res.maxSize);
     assertEquals(1373, res.getAverageSize());

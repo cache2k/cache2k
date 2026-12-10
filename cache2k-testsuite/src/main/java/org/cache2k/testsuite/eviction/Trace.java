@@ -72,6 +72,7 @@ public class Trace implements Supplier<int[]> {
         count++;
       }
     } catch (EOFException eof) {
+      // end reached!
     } catch (IOException ex) {
       throw new RuntimeException(ex);
     }

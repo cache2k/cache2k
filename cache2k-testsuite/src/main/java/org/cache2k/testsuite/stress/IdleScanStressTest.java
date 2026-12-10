@@ -24,6 +24,9 @@ public class IdleScanStressTest<K, V> extends AbstractCacheTester<K, V> {
       put(keys.get(random.nextInt(100_000)), v0);
     });
     tst.run();
+    // toString() shows heavy activity:
+    // idleScanRoundStarted=637, idleScanRoundCompleted=546, idleScanRoundAbort=90,
+    // idleEvicted=411752, idleScanPercent=0
   }
 
   @Test
@@ -38,6 +41,9 @@ public class IdleScanStressTest<K, V> extends AbstractCacheTester<K, V> {
       autoCleanUp();
     });
     tst.run();
+    // toString() shows heavy activity:
+    // idleScanRoundStarted=637, idleScanRoundCompleted=546, idleScanRoundAbort=90,
+    // idleEvicted=411752, idleScanPercent=0
   }
 
 }

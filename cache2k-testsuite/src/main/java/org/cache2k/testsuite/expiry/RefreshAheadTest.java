@@ -13,7 +13,6 @@ import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;
 import org.cache2k.pinpoint.ExceptionCollector;
 import org.cache2k.pinpoint.ExpectedException;
-import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testsuite.support.AbstractCacheTester;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -22,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -39,12 +37,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
 
   @Override
   protected Cache2kBuilder<K, V> provideBuilder() {
-    SimulatedClock clock = new SimulatedClock(true, 100000);
-    setClock(clock);
-    return super.provideBuilder()
-      .executor(clock.wrapExecutor(ForkJoinPool.commonPool()))
-      .loaderExecutor(clock.wrapExecutor(ForkJoinPool.commonPool()))
-      .scheduler(clock);
+    return provideBuilderWithSimulatedClock();
   }
 
   long refreshInterval = 1234;
@@ -55,13 +48,12 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
   /** Start time of first reload or refresh */
   final AtomicLong firstReloadTime = new AtomicLong();
 
-  <K, V> Cache2kBuilder<K, V> setupSharpTimerLag0(Cache2kBuilder<K, V> b) {
+  <K, V> Cache2kBuilder<K, V> setupTimerLag0(Cache2kBuilder<K, V> b) {
     return b
       .loader(key -> {
         loadRequests.incrementAndGet();
         return (V) key;
       })
-      .sharpExpiry(true)
       .timerLag(0, TimeUnit.MILLISECONDS)
       .expiryPolicy((key, value, startTime, currentEntry) -> {
         if (currentEntry != null) {
@@ -73,7 +65,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
 
   @Test
   public void checkLegacyPolicy() {
-    init(b -> setupSharpTimerLag0(b).refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
+    init(b -> setupTimerLag0(b).refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
     checkLegacyRefreshAheadPolicyBehavior();
   }
 
@@ -85,7 +77,9 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     get(k0);
     sleep(refreshInterval);
     await("initial load and refresh", () -> loadRequests.get() == 2);
+    // if sharp is enabled expiry happens by time comparison
     await("is expired (but maybe still in cache)", () -> !containsKey(k0));
+    // check that entry is removed from cache and expiry task was run
     await("is expired and removed from cache", () -> asMap().size() == 0);
     assertThat(loadRequests.get()).isEqualTo(2);
     loadRequests.set(0);
@@ -94,6 +88,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     await("second load and refresh", () -> loadRequests.get() == 2);
     waitForEntryOperationCompleted(k0);
     get(k0);
+    // make sure that touch happened within refresh probation period
     if (now() >= reloadTime.get() + refreshInterval) {
       return;
     }
@@ -127,7 +122,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     Semaphore semaphore = new Semaphore(0);
     ExceptionCollector collector = new ExceptionCollector();
     AtomicLong t0 = new AtomicLong();
-    init(b -> setupSharpTimerLag0((b))
+    init(b -> setupTimerLag0((b))
       .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
         @Override
         public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
@@ -175,7 +170,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     ExceptionCollector collector = new ExceptionCollector();
     AtomicLong t0 = new AtomicLong();
     AtomicBoolean firstCallIsInitialLoad = new AtomicBoolean(true);
-    init(b -> setupSharpTimerLag0((b))
+    init(b -> setupTimerLag0((b))
       .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
         @Override
         public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
@@ -225,7 +220,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     Semaphore semaphore = new Semaphore(0);
     ExceptionCollector collector = new ExceptionCollector();
     Cache2kBuilder<K, V> builder = provideBuilder();
-    setupSharpTimerLag0(builder);
+    setupTimerLag0(builder);
     builder
       .loader(key -> { throw new ExpectedException(); })
       .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
@@ -276,7 +271,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     Semaphore semaphore = new Semaphore(0);
     ExceptionCollector collector = new ExceptionCollector();
     AtomicInteger loadCount = new AtomicInteger();
-    init(b -> setupSharpTimerLag0(b)
+    init(b -> setupTimerLag0(b)
       .expiryPolicy((key, value, startTime, currentEntry) -> ExpiryTimeValues.ETERNAL )
       .loader(key -> { if (loadCount.getAndIncrement() > 0 ) {
         throw new ExpectedException();
@@ -355,7 +350,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     Semaphore semaphore = new Semaphore(0);
     AtomicInteger callCount = new AtomicInteger(0);
     AtomicBoolean wasAccessed = new AtomicBoolean(false);
-    init(b -> setupSharpTimerLag0((b))
+    init(b -> setupTimerLag0((b))
       .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
         @Override
         public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
@@ -376,6 +371,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     long t0 = now();
     get(k0);
     peek(k0);
+    // make sure that peek was called before we do the refresh
     if (now() - t0 < refreshInterval) {
       sleep(refreshInterval * 3);
       semaphore.acquire();
@@ -408,6 +404,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(0)));
     long t0 = now();
     get(k0);
+    // refresh time is at 1/2, timer lag is 300 millis
     sleep(refreshInterval * 3 / 4);
     await("initial load and refresh", () -> loadRequests.get() >= 2);
     assertThat(firstReloadTime.get())
@@ -467,6 +464,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     get(k0);
     put(k0, v1);
     if (now() >= t0 + refreshInterval / 2) {
+      // too late, refresh may have happened already
       return;
     }
     sleep(refreshInterval * 3);
@@ -474,20 +472,44 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     assertThat(loadRequests.get()).isEqualTo(1);
   }
 
-  public void checkTouchTwiceRequired() throws InterruptedException {
-    init(b -> setupSharpTimerLag0(b));
+  /**
+   * Minimum access count of 2: one access after the load is not enough for a refresh,
+   * the entry expires.
+   */
+  @Test
+  public void minimumAccessCount2_accessedOnce_noRefresh() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(2)));
+    long t0 = now();
     get(k0);
-    sleep(refreshInterval);
-    await("initial load and refresh", () -> loadRequests.get() == 2);
+    get(k0);
+    if (now() >= t0 + refreshInterval / 2) {
+      // too late, access may have been after the refresh time
+      return;
+    }
+    sleep(refreshInterval * 2);
     await("expires", () -> !containsKey(k0));
-    loadRequests.set(0);
+    assertThat(loadRequests.get()).isEqualTo(1);
+  }
+
+  /**
+   * Minimum access count of 2: two accesses after the load trigger the refresh.
+   */
+  @Test
+  public void minimumAccessCount2_accessedTwice_refresh() {
+    init(b -> simpleSetup(b).refreshAheadPolicy(refreshHalfWay(2)));
+    long t0 = now();
     get(k0);
-    sleep(refreshInterval);
-    await("initial load and refresh", () -> loadRequests.get() == 2);
     get(k0);
-    if (now() > reloadTime.get() + refreshInterval) { return; }
-    assertThat(loadRequests).isEqualTo(2);
-    await("another refresh, since accessed", () -> loadRequests.get() == 3);
+    get(k0);
+    if (now() >= t0 + refreshInterval / 2) {
+      // too late, access may have been after the refresh time
+      return;
+    }
+    sleep(refreshInterval * 3 / 4);
+    await("initial load and refresh", () -> loadRequests.get() >= 2);
+    assertThat(firstReloadTime.get())
+      .as("refresh started before expiry")
+      .isLessThan(t0 + refreshInterval);
   }
 
   /**
@@ -514,6 +536,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     get(k0);
     get(k0);
     if (now() >= t0 + refreshInterval) {
+      // too late, second get was not before the expiry time
       return;
     }
     sleep(refreshInterval);
@@ -621,6 +644,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
             collector.exception(err);
           }
           policyCalls.incrementAndGet();
+          // refresh only once
           return ctx.isRefreshAhead() ? ExpiryTimeValues.ETERNAL : ctx.getExpiryTime();
         }
 
@@ -757,6 +781,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
       @Override
       public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
         calls.add("refreshAheadTime");
+        // immediate refresh after the initial load, half-way after the refresh
         long t = ctx.isRefreshAhead() ? ctx.getExpiryTime() - refreshInterval / 2 : 0;
         requestedTime.set(t);
         return t;
@@ -776,6 +801,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
         } catch (Throwable err) {
           collector.exception(err);
         }
+        // refresh immediately after the initial load, no further refresh after the refresh
         return ctx.isRefreshAhead() ? Integer.MAX_VALUE : 0;
       }
     }));

@@ -251,6 +251,7 @@ public class AtomicOperationsPairwiseStressTest extends PairwiseTestingBase {
       cache.put(key, 1);
     }
     public Integer actor1() {
+      // we need to do it twice
       cache.remove(key);
       cache.put(key, 2);
       cache.remove(key);

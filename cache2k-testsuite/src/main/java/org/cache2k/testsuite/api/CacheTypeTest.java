@@ -42,10 +42,12 @@ public class CacheTypeTest {
     ParameterizedType pt = (ParameterizedType) vtt.getClass().getGenericSuperclass();
     Type t = pt.getActualTypeArguments()[0];
     if (t instanceof Class) {
+      // java 7 and up
       Class c = (Class) t;
       assertTrue(c.isArray());
       assertEquals(int.class, c.getComponentType());
     } else {
+      // java 6
       GenericArrayType at = (GenericArrayType) t;
       assertEquals(int.class, at.getGenericComponentType());
     }

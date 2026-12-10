@@ -101,6 +101,7 @@ public class TimeTracePlaybackTest {
   }
 
   public static PlaybackResult playback(CacheSimulation cache, int[] trace) {
+    assert trace.length > 0;
     PlaybackResult result = new PlaybackResult();
     for (int i = 0; i < trace.length; i += 2) {
       int time = trace[i];

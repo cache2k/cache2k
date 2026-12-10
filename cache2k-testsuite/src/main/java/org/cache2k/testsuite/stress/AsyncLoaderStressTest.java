@@ -11,9 +11,6 @@ import org.cache2k.testing.category.SlowTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 import static java.util.Arrays.asList;
 import static org.junit.Assert.*;
@@ -43,20 +40,10 @@ public class AsyncLoaderStressTest {
       Object obj2 = c.peek(1802);
       assertTrue(obj != obj2);
     });
+    // due to Java 11 bug, we cannot use interrupt
     tst.setDoNotInterrupt(true);
     tst.run();
     c.close();
-  }
-
-  public void testCompletableFuture() {
-    ThreadingStressTester tst = new ThreadingStressTester();
-    Executor ex = Executors.newCachedThreadPool();
-    tst.addExceptionalTask(() -> {
-      CompletableFuture<Void> f = new CompletableFuture<>();
-      ex.execute(() -> f.complete(null));
-      f.get();
-    });
-    tst.run();
   }
 
 }

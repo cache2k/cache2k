@@ -51,6 +51,7 @@ public class RefreshAheadPlaybackTest {
         initialLoad(d, now);
         return false;
       }
+      // refresh happens at refresh time, the refreshed entry could still be expired
       if (refreshBeforeAccessed(now, d)) {
         refreshCount++;
       }
@@ -91,11 +92,13 @@ public class RefreshAheadPlaybackTest {
 
     @Override
     public int getSize() {
+      // do additional refresh operations when not accessed
       for (Data d : cache.values()) {
         if (refreshBeforeAccessed(lastAccessTime, d)) {
           refreshCount++;
         }
       }
+      // remove expired
       Collection<Map.Entry<Integer, Data>> copy = new ArrayList<>();
       copy.addAll(cache.entrySet());
       for (Map.Entry<Integer, Data> e : copy) {
@@ -193,6 +196,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 0/1 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 0, 1);
@@ -200,6 +204,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2/1 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 0, 1);
@@ -207,6 +212,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2/1 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 2);
@@ -214,6 +220,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 2);
@@ -221,6 +228,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 3);
@@ -228,6 +236,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 3 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 3);
@@ -235,6 +244,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 3 " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     for (int i = 20; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(ttl, ttl * i / 100);
@@ -242,6 +252,7 @@ public class RefreshAheadPlaybackTest {
         TimeTracePlaybackTest.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Caffeine " + i + " " + res.toString());
+//      markdownRow(i, res);
     }
     {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(Integer.MAX_VALUE, ttl);

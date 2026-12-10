@@ -44,6 +44,7 @@ public class PairwiseTestingBase {
     for (int i = 0; i < 3; i++) {
       for (CacheKeyActorPair<?, Integer, Integer> p : actorPairs(this.getClass())) {
         suite.addPair(p.setCache(c).setKey(count));
+        // make 1000 steps so we can use the key as base for bulk requests
         count += KEY_STEP;
       }
     }

@@ -128,6 +128,7 @@ public class ExpiryPolicyExampleTest {
         return time != null ? time.toInstant().toEpochMilli() : Expiry.ETERNAL;
       })
       .build();
+    // ...
     cache.close();
   }
 
@@ -155,8 +156,11 @@ public class ExpiryPolicyExampleTest {
         return Expiry.toSharpTime(pointInTime);
       })
       .build();
+    // ...
     cache.close();
   }
+
+  // TODO: what happens if sharp time is requested and expireAfterWrite is specified?
 
   /**
    * The interface {@link ValueWithExpiryTime} is provided by the cache API as a standard
@@ -186,6 +190,7 @@ public class ExpiryPolicyExampleTest {
     Cache<Key, DataWithCacheExpiryTime> cache = new Cache2kBuilder<Key, DataWithCacheExpiryTime>() {}
       .loader(k -> new DataWithCacheExpiryTime())
       .build();
+    // ...
     cache.put(new Key(), new DataWithCacheExpiryTime());
     cache.close();
   }
@@ -265,5 +270,4 @@ public class ExpiryPolicyExampleTest {
     ValueWithGauge value = cache.get(key1);
     cache.close();
   }
-
 }

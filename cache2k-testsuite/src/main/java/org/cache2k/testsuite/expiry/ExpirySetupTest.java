@@ -67,18 +67,23 @@ public class ExpirySetupTest<K, V> extends AbstractCacheTester<K, V> {
   @Test
   public void eternal_true_setExpiryTime() {
     init(b -> b.eternal(true));
+    // no effect, entry does not exist
     invoke(k0, entry -> entry.setExpiryTime(123));
     put(k0, v0);
+    // ETERNAL is okay, does not need timer
     invoke(k0, entry -> entry.setExpiryTime(ExpiryTimeValues.ETERNAL));
+    // NOW is okay, does not need timer
     invoke(k0, entry -> entry.setExpiryTime(ExpiryTimeValues.NOW));
     assertFalse(containsKey(k0));
     put(k0, v0);
+    // exception with real time
     assertThatCode(() -> {
       expireAt(k0, 123);
     }).isInstanceOf(IllegalArgumentException.class);
     assertThatCode(() -> {
       invoke(k0, entry -> entry.setExpiryTime(123));
     }).isInstanceOf(IllegalArgumentException.class);
+    // check that entry can be updated and no lock is held
     put(k0, v0);
   }
 
@@ -170,6 +175,15 @@ public class ExpirySetupTest<K, V> extends AbstractCacheTester<K, V> {
   public void expiry42sec() {
     init(b -> b.expireAfterWrite(Duration.ofSeconds(42)));
     assertThat(control().getExpiryAfterWriteTicks()).isEqualTo(TimeUnit.SECONDS.toMillis(42));
+  }
+
+  /**
+   * An expiry policy alone does not set an expire after write time.
+   */
+  @Test
+  public void expiryPolicyOnly() {
+    init(b -> b.expiryPolicy((key, value, startTime, currentEntry) -> startTime + 4711));
+    assertThat(control().getExpiryAfterWriteTicks()).isEqualTo(Long.MAX_VALUE);
   }
 
   public static class ExpirySetupTestWithObjectsTest extends ExpirySetupTest<Object, Object> {

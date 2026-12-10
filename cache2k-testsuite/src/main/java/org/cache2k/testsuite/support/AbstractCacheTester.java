@@ -15,12 +15,14 @@ import org.cache2k.pinpoint.CaughtInterruptedExceptionError;
 import org.cache2k.pinpoint.TimeBox;
 import org.cache2k.pinpoint.TimeoutError;
 import org.cache2k.pinpoint.UnexpectedExceptionError;
+import org.cache2k.testing.SimulatedClock;
 import org.junit.jupiter.api.AfterEach;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -73,6 +75,10 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   }
 
   protected Cache2kBuilder<K, V> provideBuilder() {
+    return provideDefaultBuilder();
+  }
+
+  private Cache2kBuilder<K, V> provideDefaultBuilder() {
     Cache2kBuilder<K, V> b = Cache2kBuilder.forUnknownTypes()
       .keyType(keys.getCacheType())
       .valueType(values.getCacheType());
@@ -83,6 +89,19 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
       }
     }
     return b;
+  }
+
+  /**
+   * Builder with a {@link SimulatedClock} as time reference and scheduler. The executors
+   * are wrapped, so the clock waits for running tasks before advancing the time.
+   * For use in {@link #provideBuilder()} by tests that need a simulated clock.
+   */
+  protected Cache2kBuilder<K, V> provideBuilderWithSimulatedClock() {
+    SimulatedClock clock = new SimulatedClock(true, 100000);
+    setClock(clock);
+    return provideDefaultBuilder()
+      .executor(clock.wrapExecutor(ForkJoinPool.commonPool()))
+      .loaderExecutor(clock.wrapExecutor(ForkJoinPool.commonPool()));
   }
 
   @Override
@@ -105,6 +124,7 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   }
 
   protected void setClock(TimeReference clock) {
+    assert createdCache == null;
     this.clock = clock;
   }
 
