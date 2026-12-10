@@ -51,26 +51,6 @@
 
   <build>
 
-    <pluginManagement>
-      <plugins>
-        <plugin>
-          <groupId>org.codehaus.mojo</groupId>
-          <artifactId>license-maven-plugin</artifactId>
-          <version>2.10.0</version>
-          <configuration>
-            <licenseName>apache_v2</licenseName>
-            <!-- do not touch header in original TCK code -->
-            <excludes>
-              <exclude>main/java/domain/**</exclude>
-              <exclude>main/java/manager/**</exclude>
-              <exclude>main/java/org/jsr107/**</exclude>
-              <exclude>test/java/org/jsr107/**</exclude>
-            </excludes>
-          </configuration>
-        </plugin>
-      </plugins>
-    </pluginManagement>
-
     <!--The rest come from the parent pom-->
     <plugins>
       <plugin>

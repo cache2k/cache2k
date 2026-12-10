@@ -102,22 +102,6 @@
       </resources>
 
     <plugins>
-      <plugin>
-        <groupId>org.codehaus.mojo</groupId>
-        <artifactId>license-maven-plugin</artifactId>
-        <configuration>
-          <licenseName>apache_v2</licenseName>
-          <excludes>
-            <!-- Don't add header to XML config files. -->
-            <exclude>test/resources/**</exclude>
-            <!-- Don't add header to property files, safe space -->
-            <exclude>**/*.properties</exclude>
-            <!-- Don't add header to JSON, which does not support comments -->
-            <exclude>**/*.json</exclude>
-          </excludes>
-        </configuration>
-      </plugin>
-
       <!-- add OSGi bundle information. does not work yet.
            https://github.com/cache2k/cache2k/issues/83
       <plugin>
