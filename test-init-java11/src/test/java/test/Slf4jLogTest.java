@@ -31,6 +31,7 @@ public class Slf4jLogTest {
   @Test
   public void slf4jAdapter() {
     InvocationsRecorder recorder = new InvocationsRecorder();
+    //noinspection unchecked
     Log log = new Log.Slf4jLogger(recorder.getProxy(Logger.class));
     assertThat(log.isDebugEnabled()).isTrue();
     assertThat(log.isInfoEnabled()).isTrue();
@@ -74,10 +75,12 @@ public class Slf4jLogTest {
         recording.append('\n');
         if (Boolean.class.equals(method.getReturnType()) ||
           Boolean.TYPE.equals(method.getReturnType())) {
+          //noinspection SuspiciousInvocationHandlerImplementation
           return Boolean.TRUE;
         } else if (method.getReturnType() != Void.TYPE) {
           throw new IllegalArgumentException("unsupported return type: " + method.getReturnType());
         }
+        //noinspection SuspiciousInvocationHandlerImplementation
         return null;
       };
       return (T) Proxy.newProxyInstance(this.getClass().getClassLoader(), types, h);

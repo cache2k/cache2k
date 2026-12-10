@@ -121,9 +121,11 @@ public class SimulatedClockTest {
   }
 
   @Test
-  public void clockAdvancing() {
+  public void clockAdvancingInBusyLoop() {
     long t0 = clock.ticks();
+    //noinspection StatementWithEmptyBody
     while (clock.ticks() == t0) {
+      // busy loop
     }
     assertThat(clock.ticks() > t0).isTrue();
   }

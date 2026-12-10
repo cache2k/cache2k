@@ -117,7 +117,8 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
 
   public void schedule(Runnable runnable, long delayMillis) {
     long ticks = rawTicks() + toTicks(Duration.ofMillis(delayMillis));
-    if (ticks < 0) {
+    boolean overflow = ticks < 0;
+    if (overflow) {
       schedule(runnable, Long.MAX_VALUE, Long.MAX_VALUE);
       return;
     }
@@ -175,7 +176,9 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
       sleep0();
       return;
     }
+    // ticks() might trigger a clock advance, adding some random here
     long wakeupTime = ticks() + ticks;
+    assert wakeupTime > 0;
     progressAndRunEvents(wakeupTime);
   }
 
@@ -188,6 +191,9 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   private void sleepInExecutor(long ticks) throws InterruptedException {
     CountDownLatch latch = new CountDownLatch(1);
     schedule(latch::countDown, ticksToMillisCeiling(ticks - rawTicks()));
+    // continue event without being notified, this is
+    // for the case if the test waits on a semaphore
+    //noinspection ResultOfMethodCallIgnored
     latch.await(3, TimeUnit.MILLISECONDS);
   }
 
@@ -198,20 +204,26 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   private void sleep0() throws InterruptedException {
     final int waitingTasks = tasksWaitingForExecution.get();
     if (waitingTasks > 0) {
+      // Wait until all tasks are executed. Otherwise, it is a busy loop
+      // calling ticks() which may make time pass untypically fast
       waitForTaskExecution();
       return;
     }
+    // 0 could be legal for immediate execution
     long nextTime = progressAndRunEvents(-1);
     if (nextTime >= 0) {
       progressAndRunEvents(nextTime);
       return;
     }
+    // nothing will happen anymore. sleep faster.
     moveForward(rawTicks() + 1);
   }
 
   private void waitForTaskExecution() throws InterruptedException {
     while (tasksWaitingForExecution.get() > 0) {
       synchronized (parallelExecutionsWaiter) {
+        // wake up after 5 millis, since getting the notification is not
+        // guaranteed, the counter decrement does not happen in the synchronized block
         parallelExecutionsWaiter.wait(5);
       }
     }
@@ -264,6 +276,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
         structureLock.unlock();
       }
       runEvent(e.getKey());
+      // maybe only run one event per step?
     }
     moveForward(time);
     return -1;
@@ -328,6 +341,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
       if (time > o.time) {
         return 1;
       }
+      // we can have events at the same time, differ unique sequence number
       return o.number - number;
     }
 
@@ -376,6 +390,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
           }
         });
       } catch (RejectedExecutionException ex) {
+        // TODO: test missing!
         taskFinished();
         throw new RejectedExecutionException(ex);
       }
