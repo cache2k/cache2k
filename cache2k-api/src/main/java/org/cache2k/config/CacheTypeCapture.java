@@ -193,6 +193,7 @@ public class CacheTypeCapture<T> implements CacheType<T> {
       int cnt = 0;
       while (td.isArray()) {
         td = td.getComponentType();
+        assert td != null;
         cnt++;
       }
       return cnt;

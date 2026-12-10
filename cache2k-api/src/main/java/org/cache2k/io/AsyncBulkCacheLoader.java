@@ -72,6 +72,7 @@ public interface AsyncBulkCacheLoader<K, V> extends AsyncCacheLoader<K, V> {
     BulkCallback<K, V> bulkCallback = new BulkCallback<K, V>() {
       @Override
       public void onLoadSuccess(Map<? extends K, ? extends V> data) {
+        // partial results are allowed so its logically legal to call with an empty map
         if (data.isEmpty()) {
           return;
         }

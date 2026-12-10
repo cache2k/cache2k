@@ -13,7 +13,7 @@ import org.cache2k.io.ResiliencePolicy;
  * @see ResiliencePolicy
  * @see org.cache2k.Cache#expireAt
  */
-public class Expiry implements ExpiryTimeValues {
+public interface Expiry extends ExpiryTimeValues {
 
   /**
    * Convert the time value to a time representing a sharp expiry.
@@ -88,6 +88,7 @@ public class Expiry implements ExpiryTimeValues {
     if (pointInTime == ETERNAL) {
       return refreshTime;
     }
+    // pointInTime does not request sharp expiry, don't do anything special
     if (pointInTime > refreshTime) {
       return refreshTime;
     }

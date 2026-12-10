@@ -73,6 +73,7 @@ public class SupervisedExecutor implements Executor, AutoCloseable {
         throw new TimeoutError(timeout);
       }
     } catch (InterruptedException e) {
+      // since we throw another exception, don't set interruptions status here
       throw new CaughtInterruptedExceptionError(e);
     }
   }

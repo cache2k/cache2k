@@ -32,6 +32,7 @@ public abstract class ToggleFeature implements SingleFeature {
                                                    Class<T> featureType) {
     try {
       T feature = featureType.getConstructor().newInstance();
+      assert feature.isEnabled();
       Set<Feature> features = builder.config().getFeatures();
       features.remove(feature);
       features.add(feature);

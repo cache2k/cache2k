@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * @author Jens Wilke
  */
+// TODO: fluent config
+// TODO: strip down
 public class ThreadingStressTester {
 
   static final AtomicInteger threadCounter = new AtomicInteger();
@@ -217,6 +219,7 @@ public class ThreadingStressTester {
       try {
         r.run();
       } catch (InterruptedException ex) {
+        // it is an error if interruption not done by us
         if (isDoNotInterrupt()) {
           throw new CaughtInterruptedExceptionError(ex);
         } else {

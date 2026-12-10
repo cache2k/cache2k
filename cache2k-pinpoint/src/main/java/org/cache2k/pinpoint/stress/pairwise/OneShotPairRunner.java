@@ -72,11 +72,13 @@ class OneShotPairRunner<R1, R2> {
       };
       executor.execute(r3);
     }
+    // shuffle start order
     if ((this.hashCode() & 1) == 0) {
       Runnable tmp = r1; r1 = r2; r2 = tmp;
     }
     executor.execute(r1);
     executor.execute(r2);
+    // busy wait until actors finish. we don't want that the CPU is scheduled away.
     while(finishLatch.get() > 0) { }
     if (exception1.get() != null) {
       throw new ActorException(exception1.get());

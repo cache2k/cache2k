@@ -41,6 +41,7 @@ public class TimeBox {
     try {
       r.run();
     } catch (TimeoutError ex) {
+      // do not mask timeout
       throw ex;
     } catch (AssertionError ex) {
       failedAssertion = ex;
@@ -49,6 +50,7 @@ public class TimeBox {
     long delta = now - startTime;
     boolean withinTimeBox = delta < timeBox;
     if (!withinTimeBox) {
+      // execution failed to stay within time box, cannot assume anything
       return new Noop();
     }
     if (failedAssertion != null) {

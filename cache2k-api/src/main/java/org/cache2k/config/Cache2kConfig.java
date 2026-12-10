@@ -88,6 +88,7 @@ public class Cache2kConfig<K, V> implements ConfigBean<Cache2kConfig<K, V>, Cach
   private long maximumWeight = UNSET_LONG;
   private int loaderThreadCount;
 
+  // disabled by default
   private boolean eternal = false;
   private boolean keepDataAfterExpired = false;
   private boolean sharpExpiry = false;
@@ -96,6 +97,7 @@ public class Cache2kConfig<K, V> implements ConfigBean<Cache2kConfig<K, V>, Cach
   private boolean recordModificationTime = false;
   private boolean boostConcurrency = false;
 
+  // enabled by default, negative logic to disable
   private boolean disableStatistics = false;
   private boolean disableMonitoring = false;
 

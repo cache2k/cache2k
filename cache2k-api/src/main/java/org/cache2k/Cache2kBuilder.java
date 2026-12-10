@@ -964,6 +964,7 @@ public class Cache2kBuilder<K, V>
    */
   @Override
   public final Cache2kConfig<K, V> config() {
+    // cannot be a copy, we need to access it from the CacheBuilder
     return cfg();
   }
 
