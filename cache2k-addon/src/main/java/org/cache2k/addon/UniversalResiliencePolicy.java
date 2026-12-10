@@ -93,6 +93,9 @@ public class UniversalResiliencePolicy<K, V> implements ResiliencePolicy<K, V> {
   private long calculateRetryDelta(LoadExceptionInfo<K, V> loadExceptionInfo) {
     long delta = (long)
       (retryInterval * Math.pow(multiplier, loadExceptionInfo.getRetryCount()));
+    // retry should never be carried out earlier than the retryInterval.
+    // That would be unexpected behavior.
+    assert delta >= retryInterval;
     return Math.min(delta, maxRetryInterval);
   }
 

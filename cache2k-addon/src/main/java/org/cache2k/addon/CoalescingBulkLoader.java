@@ -46,6 +46,9 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, AutoCloseable {
 
+  // TODO: Uses one thread exclusively. Use cache scheduler?
+  // TODO: Extra thread should have a proper name
+
   private final long maxDelayMillis;
   private final int maxBatchSize;
   private final boolean refreshOnly;
@@ -204,6 +207,9 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
     try {
       timerEventCheckAndForwardRequests();
     } catch (Throwable t) {
+      // an exception here would not be visible. at least print if
+      // something happens during the timer event. this is only relevant
+      // for internal problems to get noticed.
       t.printStackTrace();
     }
   }
@@ -262,6 +268,8 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
           if (queueSize.get() < maxBatchSize) {
             long startTime = timeReference.ticksToMillisCeiling(next.context.getStartTime());
             long now = timeReference.ticksToMillisCeiling(timeReference.ticks());
+            // pending requests but not due now, make sure there is a timer
+            // event when those are due.
             if (now - startTime < maxDelayMillis) {
               scheduleTimer(startTime + maxDelayMillis - now);
               return false;
@@ -290,6 +298,7 @@ public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, A
    * as possible until maxBatchSize is reached
    */
   private void timerEventCheckAndForwardRequests() {
+    //noinspection StatementWithEmptyBody
     while (forwardRequests(true, false)) { }
   }
 

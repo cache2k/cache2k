@@ -48,6 +48,7 @@ public class CoalescingBulkLoaderTest {
    */
   void endlessRefresh() {
     AsyncBulkCacheLoader<Integer, Integer> bulkLoader = (keys, context, callback) -> {
+      // implement bulk loader here
     };
     CoalescingBulkLoader<Integer, Integer> coalescingLoader = new CoalescingBulkLoader<>(
       bulkLoader,
@@ -60,13 +61,17 @@ public class CoalescingBulkLoaderTest {
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .loader((AsyncCacheLoader<Integer, Integer>) (key, context, callback) -> {
         if (context.getCurrentEntry() == null) {
+          // no entry yet, that is the initial load
           coalescingLoader.load(key, context, callback);
         } else {
+          // already has an entry, that is a refresh
+          // trigger load but complete with current data immediately
           coalescingLoader.load(key, context, new AsyncCacheLoader.Callback<Integer>() {
             @Override
             public void onLoadSuccess(Integer value) { cacheRef.get().put(key, value); }
             @Override
             public void onLoadFailure(Throwable t) {
+              // there is still data, ignore or log?
             }
           });
           callback.onLoadSuccess(context.getCurrentEntry().getValue());
@@ -74,6 +79,7 @@ public class CoalescingBulkLoaderTest {
       })
       .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .expireAfterWrite(5, TimeUnit.MINUTES) // trigger a refresh every 5 minutes
+      // remove mappings which have no data any more
       .expiryPolicy((key, value, loadTime, currentEntry) -> value == null ? 0 : Long.MAX_VALUE)
       .build();
     cacheRef.set(cache);
@@ -85,6 +91,7 @@ public class CoalescingBulkLoaderTest {
   void exampleDeclarative() {
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .bulkLoader((keys, context, callback) -> {
+        // implement bulk loader here
       })
       .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT)
       .enableWith(CoalescingBulkLoaderSupport.class, b -> b
@@ -98,6 +105,7 @@ public class CoalescingBulkLoaderTest {
    */
   void exampleWrap() {
     AsyncBulkCacheLoader<Integer, Integer> bulkLoader = (keys, context, callback) -> {
+      // implement bulk loader here
     };
     CoalescingBulkLoader<Integer, Integer> coalescingLoader = new CoalescingBulkLoader<>(
       bulkLoader,
@@ -250,6 +258,7 @@ public class CoalescingBulkLoaderTest {
 
   @Test
   public void config() {
+    // test coverage
     CoalescingBulkLoaderConfig cfg = new CoalescingBulkLoaderConfig();
     assertThat(cfg == cfg.builder().config()).isTrue();
   }
@@ -269,9 +278,11 @@ public class CoalescingBulkLoaderTest {
       assertThat(context.getContextMap()).isNotNull();
       assertThat(context.getContextMap().size() == keys.size()).isTrue();
       assertThat(context.getLoaderExecutor()).isNotNull();
+      // wrong callback
       assertThatCode(() -> callback.onLoadSuccess(4711, 4711))
         .isInstanceOf(IllegalStateException.class);
       checked.set(true);
+      // wait for callback after close
       context.getExecutor().execute(() -> {
         try {
           release.await();
@@ -337,6 +348,7 @@ public class CoalescingBulkLoaderTest {
     Cache<Integer, Integer> cache = of(Integer.class, Integer.class)
       .bulkLoader(coalescingLoader)
       .build();
+    // => test that requests are queued up
     CompletableFuture<Void> req1 = cache.loadAll(asList(1, 2));
     assertThat(req1).hasNotFailed();
     assertThat(req1.isDone()).isFalse();
@@ -350,6 +362,7 @@ public class CoalescingBulkLoaderTest {
     assertThat(req1.isDone() && req2.isDone())
       .as("both client requests are completed")
       .isTrue();
+    // => test that requests are tipped off after max size is reached
     req1 = cache.loadAll(asList(5, 6));
     assertThat(req1).hasNotFailed();
     assertThat(req1.isDone()).isFalse();
@@ -358,6 +371,7 @@ public class CoalescingBulkLoaderTest {
     assertThat(req1.isDone() && req2.isDone())
       .as("request is forwarded when max size reached")
       .isTrue();
+    // => test tip off after max size, but have a left over in the queue
     req1 = cache.loadAll(asList(15, 16));
     assertThat(req1).hasNotFailed();
     assertThat(req1.isDone()).isFalse();
@@ -373,6 +387,7 @@ public class CoalescingBulkLoaderTest {
     assertThat(req1.isDone() && req2.isDone())
       .as("both requests are completed")
       .isTrue();
+    // => fill queue, general exception fails complete
     req1 = cache.loadAll(asList(31, 32, 33, 34));
     assertThat(coalescingLoader.getQueueSize())
       .as("requests are queued")
@@ -384,6 +399,7 @@ public class CoalescingBulkLoaderTest {
     assertThat(req1.isCompletedExceptionally() && req2.isCompletedExceptionally())
       .as("both requests have exception")
       .isTrue();
+    // => partial exceptions
     req1 = cache.loadAll(asList(41, 42, 43, 44));
     assertThat(coalescingLoader.getQueueSize())
       .as("requests are queued")
@@ -398,11 +414,13 @@ public class CoalescingBulkLoaderTest {
     assertThat(req2.isCompletedExceptionally())
       .as("has exception")
       .isTrue();
+    // => schedule timer within timer event, test coverage
     cache.loadAll(asList(51, 52));
     boolean res = coalescingLoader.forwardRequests(true, false);
     assertThat(res)
       .as("stop processing")
       .isFalse();
+    // ==> only when full
     res = coalescingLoader.forwardRequests(false, true);
     assertThat(res)
       .as("stop processing")
