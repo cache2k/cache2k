@@ -53,6 +53,7 @@ public class SimpleObjectCopyFactory implements ObjectCopyFactory {
           return m;
         }
       } catch (NoSuchMethodException e) {
+        // fall through
       }
     }
     return null;

@@ -165,6 +165,8 @@ public class JCacheAdapter<K, V> implements javax.cache.Cache<K, V> {
     if (map.containsKey(null)) {
       throw new NullPointerException("null key not allowed");
     }
+    // screen null values and raise exception, no partial execution in case of
+    // a single null value according to jsr107 TCK
     for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
       checkNullValue(e.getValue());
     }

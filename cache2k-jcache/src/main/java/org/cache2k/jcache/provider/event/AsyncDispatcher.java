@@ -103,6 +103,7 @@ public class AsyncDispatcher<K, V> {
     if (asyncListenerByType.get(event.getEventType()).isEmpty()) {
       return;
     }
+    // listeners may change concurrently, do a stable copy of it
     List<Listener<K, V>> listeners =
       new ArrayList<Listener<K, V>>(asyncListenerByType.get(event.getEventType()));
     if (listeners.isEmpty()) {
@@ -136,6 +137,7 @@ public class AsyncDispatcher<K, V> {
           try {
             l.fire(event);
           } catch (Throwable t) {
+            // TODO: any better way to propagate exceptions here?
             t.printStackTrace();
           }
           int done = countDown.decrementAndGet();
@@ -156,6 +158,7 @@ public class AsyncDispatcher<K, V> {
     EntryEvent<K, V> event;
     synchronized (getLockObject(key)) {
       Queue<EntryEvent<K, V>> q = keyQueue.get(key);
+      assert q != null;
       if (q.isEmpty()) {
         keyQueue.remove(key);
         return;
@@ -164,6 +167,7 @@ public class AsyncDispatcher<K, V> {
     }
     List<Listener<K, V>> listeners =
       new ArrayList<Listener<K, V>>(asyncListenerByType.get(event.getEventType()));
+    // listeners are gone for this event, skip to next event on this key
     if (listeners.isEmpty()) {
       runMoreOnKeyQueueOrStop(key);
       return;

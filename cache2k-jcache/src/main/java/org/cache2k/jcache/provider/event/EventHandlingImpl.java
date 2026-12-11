@@ -94,6 +94,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
   @Override
   public Collection<CacheEntryListenerConfiguration<K, V>> getAllListenerConfigurations() {
     Collection<Listener<K, V>> l = getAllListeners();
+    // there may be more listeners for one configuration since we have an instance per event type
     Set<CacheEntryListenerConfiguration<K, V>> cfgs =
       new HashSet<CacheEntryListenerConfiguration<K, V>>();
     for (Listener<K, V> li : l) {
@@ -221,6 +222,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
         return;
       }
       javax.cache.Cache<K, V> jCache = getCache(c);
+      assert jCache != null;
       fireCreated(jCache, e);
     }
 
@@ -242,6 +244,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
     public void onEntryUpdated(Cache<K, V> c, CacheEntry<K, V> currentEntry,
                                CacheEntry<K, V> newEntry) {
       javax.cache.Cache<K, V> jCache = getCache(c);
+      assert jCache != null;
       if (newEntry.getException() != null) {
         if (currentEntry.getException() != null) {
           return;
@@ -288,6 +291,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
         return;
       }
       javax.cache.Cache<K, V> jCache = getCache(c);
+      assert jCache != null;
       V val = extractValue(e.getValue());
       EntryEvent<K, V> cee =
         new EntryEventWithOldValue<K, V>(jCache, EventType.REMOVED, e.getKey(), val, val);
@@ -309,6 +313,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
         return;
       }
       javax.cache.Cache<K, V> jCache = getCache(c);
+      assert jCache != null;
       EntryEvent<K, V> cee =
         new EntryEvent<K, V>(jCache, EventType.EXPIRED, e.getKey(), extractValue(e.getValue()));
       asyncDispatcher.deliverAsyncEvent(cee);

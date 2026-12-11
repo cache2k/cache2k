@@ -39,6 +39,7 @@ public class JCacheJmxSupport implements CacheClosedListener {
          new JCacheJmxStatisticsMXBean(c),
          new ObjectName(name));
     } catch (Exception e) {
+      // names are disambiguated, this must always work!
       throw new IllegalStateException("Error registering JMX bean, name='" + name + "'", e);
     }
   }
@@ -60,6 +61,7 @@ public class JCacheJmxSupport implements CacheClosedListener {
     try {
        mbs.registerMBean(new JCacheJmxCacheMXBean(ca), new ObjectName(name));
     } catch (Exception e) {
+      // names are disambiguated, this must always work!
       throw new IllegalStateException("Error register JMX bean, name='" + name + "'", e);
     }
   }
@@ -76,12 +78,16 @@ public class JCacheJmxSupport implements CacheClosedListener {
   }
 
   public String createStatisticsObjectName(Cache cache) {
+    assert cache != null;
+    assert cache.getCacheManager() != null;
     return "javax.cache:type=CacheStatistics," +
           "CacheManager=" + sanitizeName(cache.getCacheManager().getName()) +
           ",Cache=" + sanitizeName(cache.getName());
   }
 
   public String createJmxObjectName(Cache cache) {
+    assert cache != null;
+    assert cache.getCacheManager() != null;
     return "javax.cache:type=CacheConfiguration," +
           "CacheManager=" + sanitizeName(cache.getCacheManager().getName()) +
           ",Cache=" + sanitizeName(cache.getName());

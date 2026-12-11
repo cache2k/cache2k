@@ -17,6 +17,7 @@ public class CloneCopyTransformer<T> extends CopyTransformer<T> {
   Method cloneMethod;
 
   public CloneCopyTransformer(Method cloneMethod) {
+    assert cloneMethod != null;
     this.cloneMethod = cloneMethod;
   }
 

@@ -115,6 +115,8 @@ public abstract class TransformingCacheProxy<K, V, K0, V0> implements Cache<K, V
     if (map == null) {
       return null;
     }
+    // copy here, we cannot adapt the Map interface because of typing problem:
+    // Map interface uses just Object in get and conatainsKey etc.: public V0 get(Object key)....
     Map<K0, V0> m2 = new HashMap<>();
     for (Map.Entry<? extends K, ? extends V> e : map.entrySet()) {
       m2.put(keyTransformer.compact(e.getKey()), valueTransformer.compact(e.getValue()));
@@ -123,6 +125,8 @@ public abstract class TransformingCacheProxy<K, V, K0, V0> implements Cache<K, V
   }
 
   Map<K, V> expandMap(Map<K0, V0> map) {
+    // copy here, we cannot adapt the Map interface because of typing problem:
+    // Map interface uses just Object in get and conatainsKey etc.: public V0 get(Object key)....
     Map<K, V> m2 = new HashMap<>();
     for (Map.Entry<K0, V0> e : map.entrySet()) {
       m2.put(keyTransformer.expand(e.getKey()), valueTransformer.expand(e.getValue()));

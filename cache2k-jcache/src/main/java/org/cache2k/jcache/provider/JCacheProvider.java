@@ -78,6 +78,7 @@ public class JCacheProvider implements CachingProvider {
       cm = new JCacheManagerAdapter(
           this,
           forwardProvider.getManager(cl, uri2Name(uri)));
+        // copy over JCache manage properties to the cache2k manager if not existing yet
        if (p != null && !p.isEmpty()) {
         Properties managerProperties = cm.getProperties();
         for (Map.Entry e : p.entrySet()) {
@@ -93,6 +94,8 @@ public class JCacheProvider implements CachingProvider {
 
   @Override
   public ClassLoader getDefaultClassLoader() {
+    // test with the JCache TCK tests, doesn't make a difference
+    // return Thread.currentThread().getContextClassLoader();
     return getClass().getClassLoader();
   }
 
@@ -100,6 +103,7 @@ public class JCacheProvider implements CachingProvider {
   public URI getDefaultURI() {
     String defaultName = forwardProvider.getDefaultManagerName(getDefaultClassLoader());
     URI defaultUri = name2Uri(defaultName);
+    assert uri2Name(defaultUri).equals(defaultName);
     return defaultUri;
   }
 
@@ -135,6 +139,7 @@ public class JCacheProvider implements CachingProvider {
 
   @Override
   public boolean isSupported(OptionalFeature v) {
+    // only optional feature is OptionalFeature.STORE_BY_REFERENCE, which we support
     return true;
   }
 

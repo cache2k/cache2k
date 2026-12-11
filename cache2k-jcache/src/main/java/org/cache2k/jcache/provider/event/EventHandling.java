@@ -45,6 +45,7 @@ public interface EventHandling<K, V> {
 
   void registerListener(CacheEntryListenerConfiguration<K, V> cfg);
 
+  // keep it for now
   @SuppressWarnings("UnusedReturnValue")
   boolean deregisterListener(CacheEntryListenerConfiguration<K, V> cfg);
 

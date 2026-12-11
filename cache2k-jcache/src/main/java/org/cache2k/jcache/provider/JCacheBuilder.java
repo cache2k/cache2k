@@ -5,6 +5,7 @@ package org.cache2k.jcache.provider;
 
 import org.cache2k.CacheEntry;
 import org.cache2k.config.Cache2kConfig;
+import org.cache2k.config.CacheBuildContext;
 import org.cache2k.config.CacheType;
 import org.cache2k.config.CustomizationReferenceSupplier;
 import org.cache2k.core.Cache2kCoreProviderImpl;
@@ -62,6 +63,9 @@ public class JCacheBuilder<K, V> {
   private boolean needsTouchyWrapper;
 
   public JCacheBuilder(String name, JCacheManagerAdapter manager) {
+    if (manager.isClosed()) {
+      throw new IllegalStateException("Cache manager is closed");
+    }
     this.name = name;
     this.manager = manager;
   }
@@ -208,6 +212,8 @@ public class JCacheBuilder<K, V> {
 
           }));
     }
+    // ignore config.isWriteThrough(), there are some guys setting this to true without specifying
+    // a writer probably other providers ignore that as well, so don't be the one that complains.
     if (config.getCacheWriterFactory() != null) {
       javax.cache.integration.CacheWriter<? super K, ? super V> cw =
         config.getCacheWriterFactory().create();
@@ -256,7 +262,9 @@ public class JCacheBuilder<K, V> {
    * to cache2k to provide this behavior.
    */
   private void setupExpiryPolicy() {
+    // native config takes precedence.
     if (cache2kConfig.getExpiryPolicy() != null) {
+      // in pre 2.0 we wrapped here to return NOW for null values.
       return;
     }
     if (config.getExpiryPolicyFactory() != null) {
@@ -291,17 +299,18 @@ public class JCacheBuilder<K, V> {
         }));
         return;
       }
-      cache2kConfig.setExpiryPolicy(
-        new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-          new org.cache2k.expiry.ExpiryPolicy<K, V>() {
-        @Override
-        public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
-          if (value == null) {
-            return NOW;
+      cache2kConfig.setExpiryPolicy(buildContext -> {
+        long ticksDuration = toTicks(buildContext, millisDuration);
+        return new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+          @Override
+          public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
+            if (value == null) {
+              return NOW;
+            }
+            return startTime + ticksDuration;
           }
-          return startTime + millisDuration;
-        }
-      }));
+        };
+      });
       return;
     }
     if (expiryPolicy instanceof CreatedExpiryPolicy) {
@@ -320,27 +329,36 @@ public class JCacheBuilder<K, V> {
         }));
         return;
       }
-      cache2kConfig.setExpiryPolicy(
-        new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-          new org.cache2k.expiry.ExpiryPolicy<K, V>() {
-        @Override
-        public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
-          if (value == null) {
-            return NOW;
+      cache2kConfig.setExpiryPolicy(buildContext -> {
+        long ticksDuration = toTicks(buildContext, millisDuration);
+        return new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+          @Override
+          public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
+            if (value == null) {
+              return NOW;
+            }
+            if (currentEntry == null) {
+              return startTime + ticksDuration;
+            } else {
+              return NEUTRAL;
+            }
           }
-          if (currentEntry == null) {
-            return startTime + millisDuration;
-          } else {
-            return NEUTRAL;
-          }
-        }
-      }));
+        };
+      });
       return;
     }
     needsTouchyWrapper = true;
-    cache2kConfig.setExpiryPolicy(
-      new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-        new TouchyJCacheAdapter.ExpiryPolicyAdapter<K, V>(expiryPolicy)));
+    ExpiryPolicy jcacheExpiryPolicy = expiryPolicy;
+    cache2kConfig.setExpiryPolicy(buildContext ->
+      new TouchyJCacheAdapter.ExpiryPolicyAdapter<K, V>(
+        jcacheExpiryPolicy, buildContext.getTimeReference()));
+  }
+
+  /**
+   * Convert to the ticks of the time reference of the cache, which may differ from milliseconds.
+   */
+  private static long toTicks(CacheBuildContext<?, ?> buildContext, long millis) {
+    return buildContext.getTimeReference().toTicks(java.time.Duration.ofMillis(millis));
   }
 
   @SuppressWarnings("unchecked")

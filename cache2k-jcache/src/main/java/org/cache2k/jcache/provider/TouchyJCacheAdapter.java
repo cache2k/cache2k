@@ -98,6 +98,7 @@ public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
   @Override
   public V getAndPut(K key, V value) {
     checkClosed();
+    // don't touch here, item is updated
     return cache.getAndPut(key, value);
   }
 
@@ -123,6 +124,8 @@ public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
     if (key == null) {
       throw new NullPointerException();
     }
+    // touch it, if not removed, checked by:
+    // TCK CacheExpiryTest.removeSpecifiedEntryShouldNotCallExpiryPolicyMethods
     EntryProcessor<K, V, Boolean> ep = new EntryProcessor<K, V, Boolean>() {
       @Override
       public Boolean process(MutableCacheEntry<K, V> e) {
@@ -401,9 +404,14 @@ public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
     implements org.cache2k.expiry.ExpiryPolicy<K, V>, Closeable {
 
     private final ExpiryPolicy policy;
+    private final TimeReference clock;
 
-    public ExpiryPolicyAdapter(ExpiryPolicy policy) {
+    /**
+     * @param clock time reference of the cache, to convert the durations to ticks
+     */
+    public ExpiryPolicyAdapter(ExpiryPolicy policy, TimeReference clock) {
       this.policy = policy;
+      this.clock = clock;
     }
 
     @Override
@@ -420,7 +428,7 @@ public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
       if (d == null) {
         return ExpiryTimeValues.NEUTRAL;
       }
-      return durationToTicks(TimeReference.DEFAULT, startTime, d);
+      return durationToTicks(clock, startTime, d);
     }
 
     @Override

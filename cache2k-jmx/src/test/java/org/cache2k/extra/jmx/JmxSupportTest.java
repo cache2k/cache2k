@@ -219,6 +219,7 @@ public class JmxSupportTest {
       retrieve("Alert");
       fail("exception expected");
     } catch (InstanceNotFoundException ex) {
+      // expected!
     }
     c.close();
   }

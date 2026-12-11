@@ -61,8 +61,10 @@ class LifecycleListener implements CacheCreatedListener, CacheClosedListener {
     try {
       mbs.registerMBean(obj, objectName(name));
     } catch (InstanceAlreadyExistsException existing) {
+      // may fail if cache manager of same name have different class loaders
       LOG.debug("register failure, name: " + name, existing);
     } catch (Exception e) {
+      // names are disambiguated, this must always work!
       throw new CacheException("register JMX bean, ObjectName: " + name, e);
     }
   }
