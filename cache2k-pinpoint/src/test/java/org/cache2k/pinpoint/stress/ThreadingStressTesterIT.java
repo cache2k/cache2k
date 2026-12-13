@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 /**
  * @author Jens Wilke
  */
-public class ThreadingStressTesterTest {
+public class ThreadingStressTesterIT {
 
   @Test
   public void initial() {

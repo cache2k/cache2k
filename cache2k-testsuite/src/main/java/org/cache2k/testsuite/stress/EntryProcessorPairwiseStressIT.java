@@ -14,9 +14,9 @@ import static org.junit.Assert.assertEquals;
  */
 @SuppressWarnings({"NullAway", "nullness"})
 @Category(SlowTests.class)
-public class EntryProcessorPairwiseStressTest extends AtomicOperationsPairwiseStressTest {
+public class EntryProcessorPairwiseStressIT extends AtomicOperationsPairwiseStressIT {
 
-  public EntryProcessorPairwiseStressTest(Object obj) {
+  public EntryProcessorPairwiseStressIT(Object obj) {
     super(obj);
   }
 

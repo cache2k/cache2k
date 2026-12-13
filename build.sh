@@ -23,7 +23,7 @@ mvn clean install -DskipTests=true -Dmaven.javadoc.skip=true -B -V
   echo "TIMEOUT"
   exit 1;
 ) &
-mvn test -B &
+mvn verify -B &
 testPid=$!
 wait $testPid
 # exit with the exit status of the maven job

@@ -26,7 +26,7 @@ import static org.cache2k.test.core.TestingParameters.MINIMAL_TICK_MILLIS;
  * @author Jens Wilke
  */
 @Category(FastTests.class)
-public class StatisticsTest extends TestingBase {
+public class StatisticsIT extends TestingBase {
 
   @Test
   public void testPutAndRemove() {

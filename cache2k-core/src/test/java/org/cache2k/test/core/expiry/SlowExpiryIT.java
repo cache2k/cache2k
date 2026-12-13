@@ -49,7 +49,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 @SuppressWarnings("unchecked")
 @Category(SlowTests.class)
-public class SlowExpiryTest extends TestingBase {
+public class SlowExpiryIT extends TestingBase {
 
   /**
    * Exceptions have minimal retry interval.

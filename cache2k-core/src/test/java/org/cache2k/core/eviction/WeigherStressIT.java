@@ -20,7 +20,7 @@ import static org.cache2k.test.core.TestingParameters.MAX_FINISH_WAIT_MILLIS;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class WeigherStressTest extends TestingBase {
+public class WeigherStressIT extends TestingBase {
 
   /**
    * Insert and remove loop in parallel tasks

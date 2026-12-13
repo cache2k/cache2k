@@ -53,13 +53,28 @@
 
     <!--The rest come from the parent pom-->
     <plugins>
+      <!-- The TCK runs as integration tests via failsafe, sources keep the original *Test names -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
         <configuration>
+          <skip>true</skip>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <includes>
+            <include>**/*Test.java</include>
+          </includes>
           <!-- disable the standard parallelism configuration from the parent -->
           <perCoreThreadCount>false</perCoreThreadCount>
           <threadCount>1</threadCount>
+          <!-- same safety gap as for the unit tests, as before the move to failsafe -->
+          <systemPropertyVariables>
+            <org.cache2k.sharpExpirySafetyGapMillis>7654</org.cache2k.sharpExpirySafetyGapMillis>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
       <!-- The original TCK code is only compatible to Java 7
@@ -88,7 +103,7 @@
         <plugins>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
+            <artifactId>maven-failsafe-plugin</artifactId>
             <configuration>
               <skip>true</skip>
             </configuration>
@@ -123,7 +138,7 @@
         <plugins>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
+            <artifactId>maven-failsafe-plugin</artifactId>
             <configuration>
               <systemPropertyVariables>
                 <java.net.preferIPv4Stack>${java.net.preferIPv4Stack}</java.net.preferIPv4Stack>

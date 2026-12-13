@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @see Cache#invokeAll(Iterable, EntryProcessor)
  */
 @Category(SlowTests.class)
-public class SlowEntryProcessorTest {
+public class SlowEntryProcessorIT {
 
   static final Integer KEY = 3;
 
@@ -37,7 +37,7 @@ public class SlowEntryProcessorTest {
    * Modification timestamp should be set to the time just before the processor
    * was invoked. Needs some reorganization in the time handling of entry action.
    */
-  @Test @Ignore("TODO: SlowEntryProcessorTest.modificationTime_reference_before_invoke")
+  @Test @Ignore("TODO: SlowEntryProcessorIT.modificationTime_reference_before_invoke")
   public void modificationTime_reference_before_invoke() {
     Cache<Integer, Integer> c = target.cache();
     long t0 = currentTimeMillis();

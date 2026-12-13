@@ -20,7 +20,7 @@ import static org.cache2k.CacheManager.*;
  * @author Jens Wilke
  */
 @Category(ExclusiveTests.class)
-public class CacheManagerExclusiveTest {
+public class CacheManagerExclusiveIT {
 
   @Test
   public void setDefaultMangerName() {

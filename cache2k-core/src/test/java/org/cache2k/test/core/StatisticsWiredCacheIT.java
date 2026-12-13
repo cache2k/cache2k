@@ -11,7 +11,7 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(FastTests.class)
-public class StatisticsWiredCacheTest extends StatisticsTest {
+public class StatisticsWiredCacheIT extends StatisticsIT {
 
   @Override
   protected void applyAdditionalOptions(Cache2kBuilder b) {

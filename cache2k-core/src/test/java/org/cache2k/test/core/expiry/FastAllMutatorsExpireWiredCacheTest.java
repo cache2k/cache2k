@@ -11,7 +11,7 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(FastTests.class)
-public class FastAllMutatorsExpireWiredCacheTest extends AllMutatorsExpireWiredCacheTest {
+public class FastAllMutatorsExpireWiredCacheTest extends AllMutatorsExpireWiredCacheIT {
 
   @Before
   public void setUp() {

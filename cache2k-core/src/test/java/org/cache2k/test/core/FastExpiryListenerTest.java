@@ -10,7 +10,7 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(FastTests.class)
-public class FastExpiryListenerTest extends ExpiryListenerTest {
+public class FastExpiryListenerTest extends ExpiryListenerIT {
 
   {
     enableFastClock();

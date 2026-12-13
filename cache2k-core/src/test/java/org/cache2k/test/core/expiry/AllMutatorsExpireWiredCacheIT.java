@@ -14,14 +14,14 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class AllMutatorsExpireWiredCacheTest extends AllMutatorsExpireTest {
+public class AllMutatorsExpireWiredCacheIT extends AllMutatorsExpireIT {
 
   @Override
   protected <K, T> Cache2kBuilder<K, T> builder(Class<K> k, Class<T> t) {
     return StaticUtil.enforceWiredCache(super.builder(k, t));
   }
 
-  public AllMutatorsExpireWiredCacheTest(Pars p) {
+  public AllMutatorsExpireWiredCacheIT(Pars p) {
     super(p);
   }
 

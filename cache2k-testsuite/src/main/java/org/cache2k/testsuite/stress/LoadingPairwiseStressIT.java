@@ -27,9 +27,9 @@ import static org.junit.Assert.*;
 @RunWith(Parameterized.class)
 @Category(SlowTests.class)
 @SuppressWarnings({"NullAway", "nullness"})
-public class LoadingPairwiseStressTest extends PairwiseTestingBase {
+public class LoadingPairwiseStressIT extends PairwiseTestingBase {
 
-  public LoadingPairwiseStressTest(Object obj) {
+  public LoadingPairwiseStressIT(Object obj) {
     super(obj);
   }
 

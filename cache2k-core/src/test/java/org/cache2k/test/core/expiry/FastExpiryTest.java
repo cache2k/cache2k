@@ -13,7 +13,7 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(FastTests.class)
-public class FastExpiryTest extends SlowExpiryTest {
+public class FastExpiryTest extends SlowExpiryIT {
 
   @Before
   public void setUp() {

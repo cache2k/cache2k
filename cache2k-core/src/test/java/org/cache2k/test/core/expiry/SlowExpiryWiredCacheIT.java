@@ -12,7 +12,7 @@ import org.junit.experimental.categories.Category;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class SlowExpiryWiredCacheTest extends SlowExpiryTest {
+public class SlowExpiryWiredCacheIT extends SlowExpiryIT {
 
   @Override
   protected void applyAdditionalOptions(Cache2kBuilder b) {

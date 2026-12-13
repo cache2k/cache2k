@@ -22,7 +22,7 @@ import static org.cache2k.operation.CacheInfo.of;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class ChangeCapacityStressTest extends TestingBase {
+public class ChangeCapacityStressIT extends TestingBase {
 
   @Test
   public void test() {

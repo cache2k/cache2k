@@ -28,7 +28,7 @@ import static org.junit.Assert.*;
  * @author Jens Wilke
  */
 @Category(SlowTests.class) @RunWith(Parameterized.class)
-public class AllMutatorsExpireTest extends TestingBase {
+public class AllMutatorsExpireIT extends TestingBase {
 
   static final long EXPIRY_BEYOND_GAP = getEffectiveSafetyGapMillis() + 3;
   static final Integer KEY = 1;
@@ -78,7 +78,7 @@ public class AllMutatorsExpireTest extends TestingBase {
 
   Pars pars;
 
-  public AllMutatorsExpireTest(Pars p) { pars = p; }
+  public AllMutatorsExpireIT(Pars p) { pars = p; }
 
 
   @Test

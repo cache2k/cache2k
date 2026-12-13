@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
  * @see <a href="https://github.com/cache2k/cache2k/issues/39">Github issue #39 - Time to Idle</a>
  */
 @Category(TimingTests.class)
-public class TimeTracePlaybackTest {
+public class TimeTracePlaybackIT {
 
   static final boolean STAT_OUTPUT = true;
   static final boolean DEBUG_OUTPUT = false;

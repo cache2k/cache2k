@@ -158,6 +158,28 @@
       </plugin>
       -->
 
+      <!--
+        Tests are patched into the org.cache2k.core module. Surefire and failsafe only open
+        packages that contain a selected test class to JUnit, but not the package of the shared
+        base class TestingBase. Running a single test (-Dtest=...) or the integration tests
+        fails without this. @{argLine} keeps the jacoco agent. It is set by jacoco:prepare-agent,
+        so run the tests via the lifecycle (mvn test / mvn verify) and not via a bare surefire:test.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <argLine>@{argLine} --add-opens org.cache2k.core/org.cache2k.test.util=ALL-UNNAMED</argLine>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <argLine>@{argLine} --add-opens org.cache2k.core/org.cache2k.test.util=ALL-UNNAMED</argLine>
+        </configuration>
+      </plugin>
+
     </plugins>
   </build>
 

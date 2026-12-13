@@ -29,9 +29,9 @@ import static org.junit.runners.Parameterized.Parameters;
 @RunWith(Parameterized.class)
 @Category(SlowTests.class)
 @SuppressWarnings({"NullAway", "nullness"})
-public class AtomicOperationsPairwiseStressTest extends PairwiseTestingBase {
+public class AtomicOperationsPairwiseStressIT extends PairwiseTestingBase {
 
-  public AtomicOperationsPairwiseStressTest(Object obj) {
+  public AtomicOperationsPairwiseStressIT(Object obj) {
     super(obj);
   }
 

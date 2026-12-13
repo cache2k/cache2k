@@ -19,7 +19,7 @@ import static org.junit.Assert.*;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class AsyncLoaderStressTest {
+public class AsyncLoaderStressIT {
 
   /**
    * Issue a reload and check whether the updated value is visible afterwards.

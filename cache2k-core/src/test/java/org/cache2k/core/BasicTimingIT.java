@@ -18,7 +18,7 @@ import static org.cache2k.Cache2kBuilder.of;
  * without any other load.
  */
 @Category(TimingTests.class)
-public class BasicTimingTest {
+public class BasicTimingIT {
 
   /**
    * Test the time to generate the toString() output on a cache that has 1M entries.

@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * @author Jens Wilke
  */
-public class CoalescingBulkLoaderStressTest {
+public class CoalescingBulkLoaderStressIT {
 
   @Test
   public void test() {

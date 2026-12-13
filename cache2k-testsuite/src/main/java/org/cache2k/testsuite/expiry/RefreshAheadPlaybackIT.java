@@ -4,7 +4,7 @@
 package org.cache2k.testsuite.expiry;
 
 import org.cache2k.testing.category.TimingTests;
-import org.cache2k.testsuite.eviction.TimeTracePlaybackTest;
+import org.cache2k.testsuite.eviction.TimeTracePlaybackIT;
 import org.cache2k.testsuite.eviction.Trace;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -18,7 +18,7 @@ import java.util.Map;
  * @author Jens Wilke
  */
 @Category(TimingTests.class)
-public class RefreshAheadPlaybackTest {
+public class RefreshAheadPlaybackIT {
 
   static class Data {
     int loadTime;
@@ -27,7 +27,7 @@ public class RefreshAheadPlaybackTest {
     int accessCount;
   }
 
-  static class ExpiryRefreshSimulation implements TimeTracePlaybackTest.CacheSimulation {
+  static class ExpiryRefreshSimulation implements TimeTracePlaybackIT.CacheSimulation {
 
     Map<Integer, Data> cache = new HashMap<>();
     final int ttl;
@@ -167,8 +167,8 @@ public class RefreshAheadPlaybackTest {
 
   public void expiryOnly(int ttl) {
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
-    TimeTracePlaybackTest.PlaybackResult res =
-      TimeTracePlaybackTest.playback(new ExpiryRefreshSimulation(ttl, -1), trace);
+    TimeTracePlaybackIT.PlaybackResult res =
+      TimeTracePlaybackIT.playback(new ExpiryRefreshSimulation(ttl, -1), trace);
     System.err.println(res.toString());
   }
 
@@ -178,8 +178,8 @@ public class RefreshAheadPlaybackTest {
     final int ttl = 3 * 60;
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
     ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(ttl, i);
-    TimeTracePlaybackTest.PlaybackResult res =
-      TimeTracePlaybackTest.playback(sim, trace);
+    TimeTracePlaybackIT.PlaybackResult res =
+      TimeTracePlaybackIT.playback(sim, trace);
     res.setRefreshCount(sim.getRefreshCount());
     System.err.println("Caffeine " + i + " " + res.toString());
   }
@@ -192,107 +192,107 @@ public class RefreshAheadPlaybackTest {
     expiryOnly(Integer.MAX_VALUE);
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 1);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 0/1 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 0, 1);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2/1 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 0, 1);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2/1 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 2);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 2);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 2 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 50; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 3);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 3 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 96; i <= 99; i++) {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl, ttl * i / 100, 1, 3);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k 3 " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     for (int i = 20; i <= 95; i+=5) {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(ttl, ttl * i / 100);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Caffeine " + i + " " + res.toString());
 //      markdownRow(i, res);
     }
     {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(Integer.MAX_VALUE, ttl);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Caffeine ttl off, refresh = tll, " + res.toString());
     }
     {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(ttl * 110 / 100, ttl);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Caffeine ttl 110%, refresh = tll, " + res.toString());
     }
     {
       ExpiryRefreshSimulation sim = new AccessTriggeredRefreshSimulation(ttl * 2, ttl);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Caffeine ttl 200%, refresh = tll, " + res.toString());
     }
     {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl * 2, ttl * 199 / 100, 0,1);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k ttl 200%, refresh = 199%, min=2/1, " + res.toString());
     }
     {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl * 2, ttl * 199 / 100, 1,2);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k ttl 200%, refresh = 199%, min=2, " + res.toString());
     }
     {
       ExpiryRefreshSimulation sim = new TimerTriggeredRefreshSimulation(ttl * 2, ttl * 199 / 100, 1,3);
-      TimeTracePlaybackTest.PlaybackResult res =
-        TimeTracePlaybackTest.playback(sim, trace);
+      TimeTracePlaybackIT.PlaybackResult res =
+        TimeTracePlaybackIT.playback(sim, trace);
       res.setRefreshCount(sim.getRefreshCount());
       System.err.println("Cache2k ttl 200%, refresh = 199%, min=3, " + res.toString());
     }

@@ -87,7 +87,8 @@
     <junit4.version>4.13.2</junit4.version>
     <junit5.version>5.14.4</junit5.version>
     <assertj.version>3.27.7</assertj.version>
-    <h7e.recycle.test.coverage>jacoco-instrument</h7e.recycle.test.coverage>
+    <!-- default, used for failsafe skipTests binding -->
+    <skipTests>false</skipTests>
   </properties>
 
   <build>
@@ -154,10 +155,37 @@
           </configuration>
         </plugin>
 
+        <!--
+          Integration tests: slow, stress tests and tests depending on the real clock.
+          Test classes are named *IT.
+        -->
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-failsafe-plugin</artifactId>
           <version>3.6.1</version>
+          <configuration>
+            <!-- failsafe 3.6 does not bind -DskipTests anymore, keep skipping unit and integration tests -->
+            <skipTests>${skipTests}</skipTests>
+            <!-- Use the classes and not the jar, like surefire -->
+            <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+            <trimStackTrace>false</trimStackTrace>
+            <excludedGroups>org.cache2k.testing.category.StorageTests,org.cache2k.testing.category.TimingTests,org.cache2k.testing.category.ExclusiveTests</excludedGroups>
+            <!-- Also run tests in inner classes,https://github.com/junit-team/junit5/issues/1377 -->
+            <excludes>
+              <exclude/>
+            </excludes>
+            <runOrder>random</runOrder>
+            <parallel>classes</parallel>
+            <threadCount>4</threadCount>
+            <perCoreThreadCount>true</perCoreThreadCount>
+            <!--
+                 Use a lower safety gap, since some tests will use a time value for expiry higher then
+                 the safety gap.
+            -->
+            <systemPropertyVariables>
+              <org.cache2k.sharpExpirySafetyGapMillis>1234</org.cache2k.sharpExpirySafetyGapMillis>
+            </systemPropertyVariables>
+          </configuration>
         </plugin>
 
         <plugin>
@@ -238,6 +266,41 @@
     </pluginManagement>
 
     <plugins>
+
+      <!-- Coverage is always recorded, target/jacoco.exec for unit tests, target/jacoco-it.exec
+           for integration tests. Merge with: mvn -Pjacoco-merge jacoco:merge jacoco:report -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco-maven-plugin-version}</version>
+        <executions>
+          <execution>
+            <id>default-prepare-agent</id>
+            <goals>
+              <goal>prepare-agent</goal>
+            </goals>
+          </execution>
+          <execution>
+            <id>default-prepare-agent-integration</id>
+            <goals>
+              <goal>prepare-agent-integration</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
 
       <!--
         License header in all own sources, run on demand: mvn spotless:apply
@@ -490,28 +553,6 @@
       </build>
     </profile>
 
-    <!-- enabling the jacoco agent for running the tests. results are written to target/jacoco.exec -->
-    <profile>
-      <id>jacoco-instrument</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.jacoco</groupId>
-            <artifactId>jacoco-maven-plugin</artifactId>
-            <version>${jacoco-maven-plugin-version}</version>
-            <executions>
-              <execution>
-                <id>default-prepare-agent</id>
-                <goals>
-                  <goal>prepare-agent</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
     <!-- profile to merge a report for the total test coverage. use it with
          mvn -Pjacoco-merge jacoco:merge jacoco:report -->
     <profile>
@@ -607,85 +648,6 @@
           </plugin>
         </plugins>
       </reporting>
-    </profile>
-
-    <!-- fast tests are run with coverage -->
-    <profile>
-      <id>fast-tests</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
-            <!-- we only exclude, so TCK tests or unmarked tests run also -->
-            <configuration>
-              <excludedGroups>org.cache2k.testing.category.StorageTests,org.cache2k.testing.category.SlowTests,org.cache2k.testing.category.TimingTests,org.cache2k.testing.category.ExclusiveTests</excludedGroups>
-              <!-- jacoco instrumentation is not working GC debugging....
-              <argLine>-Xmx256m -XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGCDetails</argLine>
-              -->
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
-    <profile>
-      <id>fast-tests-real-clock</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
-            <!-- we only exclude, so TCK tests or unmarked tests run also -->
-            <configuration>
-              <excludedGroups>org.cache2k.testing.category.StorageTests,org.cache2k.testing.category.SlowTests,org.cache2k.testing.category.TimingTests,org.cache2k.testing.category.ExclusiveTests</excludedGroups>
-              <systemPropertyVariables>
-                <disableSimulatedClock>true</disableSimulatedClock>
-              </systemPropertyVariables>
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-
-    <profile>
-      <id>slow-tests</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-surefire-plugin</artifactId>
-            <configuration>
-              <groups>org.cache2k.testing.category.SlowTests</groups>
-              <parallel>classes</parallel>
-              <perCoreThreadCount>true</perCoreThreadCount>
-              <threadCount>4</threadCount>
-              <!-- use forks
-              <forkCount>4C</forkCount>
-              <reuseForks>true</reuseForks>
-              <threadCount>1</threadCount>
-              <perCoreThreadCount>false</perCoreThreadCount>
-              -->
-              <!-- Reduce heap memory to detect leaks. -->
-              <!--
-              <argLine>-Xmx128m -XX:+HeapDumpOnOutOfMemoryError -XX:OnOutOfMemoryError="kill -3 %p"</argLine>
-              -->
-              <!-- make this test more verbose to investigate a VM crash
-              <argLine>-Xmx128m -XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGCDetails -XX:OnOutOfMemoryError="kill -3 %p"</argLine>
-              <argLine>-XX:+HeapDumpOnOutOfMemoryError -XX:+PrintGC -XX:+PrintCompilation</argLine>
-              <argLine>-XX:+PrintGC</argLine>
-              -->
-              <!--
-                   Use a lower safety gap, since some tests will use a time value for expiry higher then
-                   the safety gap.
-              -->
-              <systemPropertyVariables>
-                <org.cache2k.sharpExpirySafetyGapMillis>1234</org.cache2k.sharpExpirySafetyGapMillis>
-              </systemPropertyVariables>
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
     </profile>
 
     <profile>

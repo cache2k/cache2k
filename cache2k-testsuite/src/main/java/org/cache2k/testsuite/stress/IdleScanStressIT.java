@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * @author Jens Wilke
  */
-public class IdleScanStressTest<K, V> extends AbstractCacheTester<K, V> {
+public class IdleScanStressIT<K, V> extends AbstractCacheTester<K, V> {
 
   @Test
   public void putEvictScan() {

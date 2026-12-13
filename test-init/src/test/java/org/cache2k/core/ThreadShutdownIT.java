@@ -14,7 +14,7 @@ import static org.cache2k.Cache2kBuilder.forUnknownTypes;
 /**
  * @author Jens Wilke
  */
-public class ThreadShutdownTest {
+public class ThreadShutdownIT {
 
   /*
    * This needs to be first for the other test

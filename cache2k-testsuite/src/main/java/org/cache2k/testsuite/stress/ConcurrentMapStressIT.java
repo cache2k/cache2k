@@ -25,7 +25,7 @@ import static org.junit.Assert.*;
  * @author Jens Wilke
  */
 @SuppressWarnings({"NullAway", "nullness"})
-public class ConcurrentMapStressTest {
+public class ConcurrentMapStressIT {
 
   public static final Set<Class<? extends MyActorPair>> ACTOR_PAIRS = new HashSet<>();
   public static final Set<Function<? extends Target, ? extends MyActorPair>> PAIRS = new HashSet<>();

@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class ExpiryListenerTest extends TestingBase {
+public class ExpiryListenerIT extends TestingBase {
 
   @Test
   public void simpleAsyncExpiredListenerCalled() {

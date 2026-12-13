@@ -15,13 +15,13 @@ import static org.junit.Assert.assertEquals;
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class IdleScanPlaybackTest {
+public class IdleScanPlaybackIT {
 
   @Test
   public void testUnbounded46() {
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
-    TimeTracePlaybackTest.PlaybackResult res =
-      TimeTracePlaybackTest.runWithCache2k(Long.MAX_VALUE, 46 * 60, trace);
+    TimeTracePlaybackIT.PlaybackResult res =
+      TimeTracePlaybackIT.runWithCache2k(Long.MAX_VALUE, 46 * 60, trace);
     // previous values with scan pauses and 29 mins:
     // assertEquals(47671, res.hitCount);
     // assertEquals(3851, res.maxSize);
@@ -34,8 +34,8 @@ public class IdleScanPlaybackTest {
   @Test
   public void testCap1000() {
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
-    TimeTracePlaybackTest.PlaybackResult res =
-      TimeTracePlaybackTest.runWithCache2k(1000, 46 * 60, trace);
+    TimeTracePlaybackIT.PlaybackResult res =
+      TimeTracePlaybackIT.runWithCache2k(1000, 46 * 60, trace);
     assertEquals(46899, res.hitCount);
     assertEquals(1000, res.maxSize);
     assertEquals(954, res.getAverageSize());
