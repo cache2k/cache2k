@@ -4,7 +4,7 @@
 package org.cache2k.core.eviction;
 
 import org.cache2k.Cache;
-import org.cache2k.test.util.TestingBase;
+import org.cache2k.stress.StressTestingBase;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Test;
@@ -14,13 +14,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static java.lang.Long.MAX_VALUE;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.test.core.TestingParameters.MAX_FINISH_WAIT_MILLIS;
+import static org.cache2k.stress.StressTestingBase.MAX_FINISH_WAIT_MILLIS;
 
 /**
  * @author Jens Wilke
  */
 @Category(SlowTests.class)
-public class WeigherStressIT extends TestingBase {
+public class WeigherStressIT extends StressTestingBase {
 
   /**
    * Insert and remove loop in parallel tasks
@@ -49,6 +49,7 @@ public class WeigherStressIT extends TestingBase {
     };
     ThreadingStressTester tst = new ThreadingStressTester();
     tst.setOneShotMode(true);
+    // takes considerably longer on ARM with low clock speed
     tst.setOneShotTimeoutMillis(MAX_FINISH_WAIT_MILLIS);
     tst.addTask(threads, inserter);
     tst.run();

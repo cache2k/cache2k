@@ -5,10 +5,14 @@ package org.cache2k.addon;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.io.AsyncBulkCacheLoader;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static java.util.Arrays.asList;
@@ -21,8 +25,7 @@ public class CoalescingBulkLoaderStressIT {
 
   @Test
   public void test() {
-    CoalescingBulkLoaderTest.IdentBulkLoader ibl =
-      new CoalescingBulkLoaderTest.IdentBulkLoader();
+    IdentBulkLoader ibl = new IdentBulkLoader();
     Cache<Integer, Integer> c =
       Cache2kBuilder.of(Integer.class, Integer.class)
         .bulkLoader((keys, context, callback) -> {
@@ -56,4 +59,20 @@ public class CoalescingBulkLoaderStressIT {
     tst.run();
     c.close();
   }
+
+  /**
+   * Identity bulk loader, copy of {@code CoalescingBulkLoaderTest.IdentBulkLoader} in cache2k-addon.
+   */
+  static class IdentBulkLoader implements AsyncBulkCacheLoader<Integer, Integer> {
+    @Override
+    public void loadAll(Set<Integer> keys, BulkLoadContext<Integer, Integer> context,
+                        BulkCallback<Integer, Integer> callback) {
+      Map<Integer, Integer> result = new HashMap<>();
+      for (int k : keys) {
+        result.put(k, k);
+      }
+      callback.onLoadSuccess(result);
+    }
+  }
+
 }
