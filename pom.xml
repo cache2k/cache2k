@@ -87,8 +87,15 @@
     <junit4.version>4.13.2</junit4.version>
     <junit5.version>5.14.4</junit5.version>
     <assertj.version>3.27.7</assertj.version>
-    <!-- default, used for failsafe skipTests binding -->
+    <!-- failsafe 3.6 does not bind -DskipTests anymore, keep skipping unit and integration tests -->
     <skipTests>false</skipTests>
+    <skipITs>${skipTests}</skipITs>
+    <!-- Threads for parallel test classes. Since surefire 3.6 the JUnit platform uses a fixed pool,
+         there is no per core count anymore. Unit tests: more threads don't help, the runtime is
+         dominated by a few tests with fixed duration. Integration tests: 8 threads are
+         substantially faster than 4, beyond that no gain. -->
+    <test.threadCount>4</test.threadCount>
+    <it.threadCount>8</it.threadCount>
   </properties>
 
   <build>
@@ -147,8 +154,7 @@
             <runOrder>random</runOrder>
             <!-- some tests are waiting for timer events, more threads per core is useful -->
             <parallel>classes</parallel>
-            <threadCount>2</threadCount>
-            <perCoreThreadCount>true</perCoreThreadCount>
+            <threadCount>${test.threadCount}</threadCount>
             <systemPropertyVariables>
               <org.cache2k.sharpExpirySafetyGapMillis>7654</org.cache2k.sharpExpirySafetyGapMillis>
             </systemPropertyVariables>
@@ -164,8 +170,6 @@
           <artifactId>maven-failsafe-plugin</artifactId>
           <version>3.6.1</version>
           <configuration>
-            <!-- failsafe 3.6 does not bind -DskipTests anymore, keep skipping unit and integration tests -->
-            <skipTests>${skipTests}</skipTests>
             <!-- Use the classes and not the jar, like surefire -->
             <classesDirectory>${project.build.outputDirectory}</classesDirectory>
             <trimStackTrace>false</trimStackTrace>
@@ -176,8 +180,7 @@
             </excludes>
             <runOrder>random</runOrder>
             <parallel>classes</parallel>
-            <threadCount>4</threadCount>
-            <perCoreThreadCount>true</perCoreThreadCount>
+            <threadCount>${it.threadCount}</threadCount>
             <!--
                  Use a lower safety gap, since some tests will use a time value for expiry higher then
                  the safety gap.
@@ -268,7 +271,7 @@
     <plugins>
 
       <!-- Coverage is always recorded, target/jacoco.exec for unit tests, target/jacoco-it.exec
-           for integration tests. Merge with: mvn -Pjacoco-merge jacoco:merge jacoco:report -->
+           for integration tests. Aggregated report: cache2k-coverage -->
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
@@ -553,42 +556,6 @@
       </build>
     </profile>
 
-    <!-- profile to merge a report for the total test coverage. use it with
-         mvn -Pjacoco-merge jacoco:merge jacoco:report -->
-    <profile>
-      <id>jacoco-merge</id>
-      <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.jacoco</groupId>
-                <artifactId>jacoco-maven-plugin</artifactId>
-                <version>${jacoco-maven-plugin-version}</version>
-                <configuration>
-                  <excludes>
-                    <exclude>org/cache2k/testsuite/**/*</exclude>
-                  </excludes>
-                    <fileSets>
-                        <fileSet>
-                            <directory>${project.basedir}</directory>
-                            <includes>
-                                <include>**/*.exec</include>
-                            </includes>
-                        </fileSet>
-                    </fileSets>
-                    <destFile>${project.build.directory}/jacoco.exec</destFile>
-                </configuration>
-            </plugin>
-        </plugins>
-      </build>
-    </profile>
-
     <!--
          profile for doing static analysis, normal reports are switched off
          run with: mvn -Pstatic-analysis site
@@ -648,6 +615,20 @@
           </plugin>
         </plugins>
       </reporting>
+    </profile>
+
+    <!-- Aggregated coverage report, not needed when tests are skipped, e.g. for releases.
+         The module is always the last in the reactor, since it depends on all others. -->
+    <profile>
+      <id>coverage</id>
+      <activation>
+        <property>
+          <name>!skipTests</name>
+        </property>
+      </activation>
+      <modules>
+        <module>cache2k-coverage</module>
+      </modules>
     </profile>
 
     <profile>

@@ -69,7 +69,6 @@
             <include>**/*Test.java</include>
           </includes>
           <!-- disable the standard parallelism configuration from the parent -->
-          <perCoreThreadCount>false</perCoreThreadCount>
           <threadCount>1</threadCount>
           <!-- same safety gap as for the unit tests, as before the move to failsafe -->
           <systemPropertyVariables>

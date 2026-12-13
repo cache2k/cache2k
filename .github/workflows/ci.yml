@@ -1,0 +1,138 @@
+name: CI
+
+# Build, unit and integration tests, coverage summary and the coverage badges for the README.
+# The workflows are maintained in the internal repository and copied to cache2k/cache2k by
+# copyToPublic.sh; every job runs only there.
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+# A new push cancels the run of the previous one on the same branch or pull request, so a series
+# of pushes builds only the last. GitHub-hosted runners are free for public repositories.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'cache2k/cache2k'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up JDK 25
+      uses: actions/setup-java@v6
+      with:
+        java-version: 25
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Build, test and check
+      run: ./mvnw -B clean verify
+
+    # line and branch coverage of unit and integration tests of all modules, from the aggregated
+    # JaCoCo report of the module cache2k-coverage
+    - name: Coverage summary
+      if: always() && hashFiles('cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv') != ''
+      run: |
+        awk -F, 'NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
+          END {
+            print "### Coverage\n"
+            print "| Counter | Covered |"
+            print "|---|---|"
+            printf "| Lines | %.1f %% (%d of %d) |\n", 100 * lc / (lm + lc), lc, lm + lc
+            printf "| Branches | %.1f %% (%d of %d) |\n", 100 * bc / (bm + bc), bc, bm + bc
+          }' cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload build reports
+      uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: build-reports
+        path: |
+          **/target/surefire-reports/
+          **/target/failsafe-reports/
+          cache2k-coverage/target/site/jacoco-aggregate/
+        retention-days: 7
+
+    - name: Upload coverage for the badges
+      uses: actions/upload-artifact@v7
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      with:
+        name: jacoco-csv
+        path: cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv
+        retention-days: 1
+
+  # Coverage badges for the README, kept on the branch "badges" so master gets no generated commits.
+  # The only job with write access to the repository, and only for pushes to master.
+  badges:
+    needs: build
+    if: github.repository == 'cache2k/cache2k' && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Download coverage
+      uses: actions/download-artifact@v8
+      with:
+        name: jacoco-csv
+        path: coverage-csv
+
+    # a Docker action, it sees only the workspace: paths are relative to it, not in runner.temp
+    - name: Generate badges
+      uses: cicirello/jacoco-badge-generator@v2
+      with:
+        jacoco-csv-file: coverage-csv/jacoco.csv
+        badges-directory: generated-badges
+        generate-branches-badge: true
+        generate-workflow-summary: false
+
+    - name: Publish badges
+      run: |
+        # copy, the container wrote the files as root; out of the workspace before the switch
+        mkdir -p "$RUNNER_TEMP/badges"
+        cp generated-badges/*.svg "$RUNNER_TEMP/badges/"
+        # The branch "badges" holds only the badges, it never shares history with master.
+        # ls-remote exits with 2 if the branch does not exist; any other error stops the job,
+        # so a failed lookup never starts the branch anew.
+        status=0
+        git ls-remote --exit-code --heads origin badges > /dev/null || status=$?
+        if [ "$status" -eq 0 ]; then
+          git fetch --depth 1 origin badges
+          git checkout -B badges FETCH_HEAD
+        elif [ "$status" -eq 2 ]; then
+          # first run: an empty branch without parent, no files from master
+          git switch --orphan badges
+        else
+          exit "$status"
+        fi
+        mkdir -p badges
+        cp "$RUNNER_TEMP"/badges/*.svg badges/
+        git add badges
+        if git diff --cached --quiet; then
+          echo "badges unchanged"
+          exit 0
+        fi
+        git -c user.name='github-actions[bot]' \
+          -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -q -m "coverage badges for $GITHUB_SHA"
+        # guard: the commit contains the directory badges and nothing else
+        if [ "$(git ls-tree --name-only HEAD)" != "badges" ]; then
+          echo "::error::branch badges contains other files: $(git ls-tree --name-only HEAD | xargs)"
+          exit 1
+        fi
+        git push origin badges

@@ -1,7 +1,10 @@
 [![License](https://x.h7e.eu/badges/txt/license/apache)](https://www.apache.org/licenses/LICENSE-2.0.html)
 [![Stack Overflow](https://x.h7e.eu/badges/txt/stackoverflow/cache2k)](https://stackoverflow.com/questions/tagged/cache2k)
 [![Maven Central](https://maven-badges.herokuapp.com/maven-central/org.cache2k/cache2k-core/badge.svg)](https://maven-badges.herokuapp.com/maven-central/org.cache2k/cache2k-core)
-[![CircleCI](https://circleci.com/gh/cache2k/cache2k/tree/master.svg?style=shield)](https://circleci.com/gh/cache2k/cache2k/tree/master)
+[![CI](https://github.com/cache2k/cache2k/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/cache2k/cache2k/actions/workflows/ci.yml)
+[![Flaky tests](https://github.com/cache2k/cache2k/actions/workflows/flaky-tests.yml/badge.svg)](https://github.com/cache2k/cache2k/actions/workflows/flaky-tests.yml)
+[![Line coverage](https://raw.githubusercontent.com/cache2k/cache2k/badges/badges/jacoco.svg)](https://github.com/cache2k/cache2k/actions/workflows/ci.yml?query=branch%3Amaster)
+[![Branch coverage](https://raw.githubusercontent.com/cache2k/cache2k/badges/badges/branches.svg)](https://github.com/cache2k/cache2k/actions/workflows/ci.yml?query=branch%3Amaster)
 
 # cache2k Java Caching
 
