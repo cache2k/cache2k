@@ -65,10 +65,13 @@ public class CacheTypeCapture<T> implements CacheType<T> {
     return descriptor.isArray();
   }
 
+  /**
+   * Equal to a capture or a descriptor of the same type. A capture compares as its descriptor.
+   */
   @SuppressWarnings("EqualsWhichDoesntCheckParameterClass")
   @Override
-  public boolean equals(Object o) {
-    return descriptor.equals(o);
+  public boolean equals(@Nullable Object o) {
+    return descriptor.equals(unwrapCapture(o));
   }
 
   @Override
@@ -79,6 +82,17 @@ public class CacheTypeCapture<T> implements CacheType<T> {
   @Override
   public String toString() {
     return descriptor.toString();
+  }
+
+  /**
+   * The descriptor of a capture, otherwise the object itself. Used in the equality checks, so
+   * that captures and descriptors of the same type are equal in both directions.
+   */
+  private static @Nullable Object unwrapCapture(@Nullable Object o) {
+    if (o instanceof CacheTypeCapture) {
+      return ((CacheTypeCapture<?>) o).descriptor;
+    }
+    return o;
   }
 
   private abstract static class BaseType<@Nullable T> implements CacheType<T> {
@@ -148,7 +162,8 @@ public class CacheTypeCapture<T> implements CacheType<T> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object other) {
+      Object o = unwrapCapture(other);
       if (this == o) {
         return true;
       }
@@ -223,7 +238,8 @@ public class CacheTypeCapture<T> implements CacheType<T> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object other) {
+      Object o = unwrapCapture(other);
       if (this == o) { return true; }
       if (o == null || getClass() != o.getClass()) { return false; }
       OfArray arrayType = (OfArray) o;
@@ -271,7 +287,8 @@ public class CacheTypeCapture<T> implements CacheType<T> {
     }
 
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(@Nullable Object other) {
+      Object o = unwrapCapture(other);
       if (this == o) return true;
       if (o == null || getClass() != o.getClass()) {
         return false;
