@@ -37,6 +37,7 @@ public class CacheConfigProviderImpl
 
   private static final Map<String, String> VERSION_1_2_SECTION_TYPES =
     new HashMap<String, String>() {{
+      // the names bean and section are reserved!
       put("jcache", "org.cache2k.jcache.JCacheConfig");
       put("byClassName", CustomizationSupplierByClassName.class.getName());
       put("resilience", "org.cache2k.addon.UniversalResilienceConfig");
@@ -83,6 +84,7 @@ public class CacheConfigProviderImpl
     if (!ctx.isConfigurationPresent()) {
       return;
     }
+    assert ctx.getClassLoader() == mgr.getClassLoader();
     String cacheName = cfg.getName();
     if (cacheName == null) {
       if (ctx.getManagerConfiguration().isIgnoreAnonymousCache()) {
@@ -92,6 +94,10 @@ public class CacheConfigProviderImpl
         "Cache name missing, cannot apply XML configuration. " +
         "Consider parameter: ignoreAnonymousCache");
     }
+    // MAYBE: we can save the parsed configuration structure in the context. however this
+    // is not a significant speedup tests that the fast test suite needs about 139 readManager
+    // calls total test runtime is 9.9s about the same with storing the structure. better not
+    // store and save the memory, since after startup it is not needed any more.
     ParsedConfiguration parsedTop =
       readManagerConfigurationWithExceptionHandling(mgr.getClassLoader(), getFileName(mgr));
     ParsedConfiguration section = extractCachesSection(parsedTop);
@@ -116,6 +122,7 @@ public class CacheConfigProviderImpl
     if (!ctx.isConfigurationPresent()) {
       return Collections.emptyList();
     }
+    assert ctx.getClassLoader() == mgr.getClassLoader();
     ParsedConfiguration parsedTop =
       readManagerConfigurationWithExceptionHandling(mgr.getClassLoader(), getFileName(mgr));
     ParsedConfiguration section = extractCachesSection(parsedTop);

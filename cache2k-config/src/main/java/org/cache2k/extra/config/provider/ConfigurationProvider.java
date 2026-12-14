@@ -68,6 +68,8 @@ public class ConfigurationProvider {
     ConfigWithSections configurationWithSections = (ConfigWithSections) cfg;
     for (ParsedConfiguration parsedSection : parsedCfg.getSections()) {
       String sectionType = ctx.getPredefinedSectionTypes().get(parsedSection.getName());
+      // the standard section type is the effective type, since this would be included in
+      // the XML schema
       if (sectionType == null) {
         sectionType = parsedSection.getType();
       }

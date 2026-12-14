@@ -12,6 +12,7 @@ public class ConfigurationParser {
     ParsedConfiguration c = new ParsedConfiguration(parser.getSource(), parser.getLineNumber());
     parseTopLevelSections(parser, c);
     ConfigurationTokenizer.Item item = parser.next();
+    assert item == null;
     return c;
   }
 
@@ -93,6 +94,7 @@ public class ConfigurationParser {
         nestedContainer.setName(sectionStart.getSectionName());
         parseSections(
           ((ConfigurationTokenizer.Nest) item).getSectionName(), parser, nestedContainer);
+        // if it only contains one section with properties, use it directly.
         if (nestedContainer.getPropertyMap().isEmpty() &&
           nestedContainer.getSections().size() == 1 &&
           nestedContainer.getSections().get(0).getContainer().equals("#DIRECT")) {

@@ -18,14 +18,17 @@ public class StandardPropertyParser implements PropertyParser {
   private final Map<Class<?>, ValueConverter> type2parser = new HashMap<Class<?>, ValueConverter>();
 
   private static final Map<String, Long> UNIT2LONG = new HashMap<String, Long>() {{
+    // IEC 60027-2 digital information suffixes, https://en.wikipedia.org/wiki/Kibibyte
     put("KiB", 1024L);
     put("MiB", 1024L * 1024);
     put("GiB", 1024L * 1024 * 1024);
     put("TiB", 1024L * 1024 * 1024 * 1024);
+    // standard SI suffixes, https://en.wikipedia.org/wiki/Metric_prefix
     put("k", 1000L);
     put("M", 1000L * 1000);
     put("G", 1000L * 1000 * 1000);
     put("T", 1000L * 1000 * 1000 * 1000);
+    // time duration suffixes
     put("s", 1000L);
     put("m", 1000L * 60);
     put("h", 1000L * 60 * 60);
@@ -87,6 +90,7 @@ public class StandardPropertyParser implements PropertyParser {
         return v;
       }
     });
+    // supports only simple class for now
     addParser(CacheType.class, new ValueConverter<CacheType>() {
       @Override
       public CacheType parse(String v) throws Exception {
