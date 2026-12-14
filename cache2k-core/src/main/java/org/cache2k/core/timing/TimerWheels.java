@@ -69,6 +69,7 @@ public class TimerWheels implements TimerStructure {
 
     /**
      * Called when we reach noon to reset the index hand.
+     * 
      * @param time positive value representing time. {@value Long#MAX_VALUE} is illegal
      *             this would mean eternal / no expiry.
      */

@@ -9,6 +9,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.assertj.core.api.Condition;
 import org.cache2k.operation.TimeReference;
+import org.cache2k.core.timing.TimerTask.Sentinel;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;
@@ -160,6 +161,26 @@ public class TimerTest {
     init(startTime, 10, 10);
     MyTimerTask t = schedule(startTime).get(0);
     assertThat(t.executed).isTrue();
+  }
+
+  /**
+   * A delayed scheduler event may carry an older timestamp after another
+   * event has advanced the hand. Leave a task in the current slot, poll one
+   * tick before its execution time, then verify the next wakeup and delivery.
+   */
+  @Test
+  public void earlierPollLeavesTaskInCurrentSlot() {
+    TimerStructure wheel = new TimerWheels(101, 10, 4);
+    MyTimerTask first = new MyTimerTask();
+    MyTimerTask second = new MyTimerTask();
+    assertThat(wheel.schedule(first, 111)).isEqualTo(120);
+    assertThat(wheel.removeNextToRun(120)).isSameAs(first);
+    assertThat(wheel.schedule(second, 119)).isEqualTo(120);
+
+    assertThat(wheel.removeNextToRun(119)).isNull();
+    assertThat(wheel.nextRun()).isEqualTo(120);
+    assertThat(wheel.removeNextToRun(120)).isSameAs(second);
+    assertThat(wheel.nextRun()).isEqualTo(MAX_VALUE);
   }
 
   @Test
