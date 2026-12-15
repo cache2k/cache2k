@@ -160,7 +160,7 @@ public class ExpiryPolicyExampleTest {
     cache.close();
   }
 
-  // TODO: what happens if sharp time is requested and expireAfterWrite is specified?
+  // TODO: add an example for sharp expiry together with expireAfterWrite
 
   /**
    * The interface {@link ValueWithExpiryTime} is provided by the cache API as a standard

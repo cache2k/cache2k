@@ -51,7 +51,6 @@ public class BeanPropertyMutator implements TargetPropertyMutator {
   /**
    * Don't have a setter for a class, but use the cache type.
    * {@code Cache2kConfiguration.setKeyType()}
-   * TODO: generic setter preference?
    */
   private static boolean preferCacheTypeAndNotClass(Class<?> c) {
     return !Class.class.equals(c);

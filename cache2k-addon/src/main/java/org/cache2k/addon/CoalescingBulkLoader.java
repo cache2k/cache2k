@@ -21,6 +21,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -46,15 +47,21 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public class CoalescingBulkLoader<K, V> implements AsyncBulkCacheLoader<K, V>, AutoCloseable {
 
-  // TODO: Uses one thread exclusively. Use cache scheduler?
-  // TODO: Extra thread should have a proper name
 
   private final long maxDelayMillis;
   private final int maxBatchSize;
   private final boolean refreshOnly;
   private final AsyncBulkCacheLoader<K, V> forwardingLoader;
   private final TimeReference timeReference;
-  private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+  private static final AtomicInteger TIMER_THREAD_COUNT = new AtomicInteger();
+  // each instance has a timer thread of its own, use the scheduler of the cache instead?
+  private final ScheduledExecutorService timer =
+    Executors.newSingleThreadScheduledExecutor(runnable -> {
+      Thread thread = new Thread(runnable,
+        "cache2k-coalescing-loader-" + TIMER_THREAD_COUNT.incrementAndGet());
+      thread.setDaemon(true);
+      return thread;
+    });
   private final AtomicLong queueSize = new AtomicLong();
   private final Queue<Request<K, V>> pending = new ConcurrentLinkedQueue<>();
 

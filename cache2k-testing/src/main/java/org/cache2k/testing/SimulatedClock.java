@@ -390,7 +390,6 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
           }
         });
       } catch (RejectedExecutionException ex) {
-        // TODO: test missing!
         taskFinished();
         throw new RejectedExecutionException(ex);
       }

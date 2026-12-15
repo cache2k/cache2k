@@ -90,8 +90,6 @@ public class Cache2kCacheMetrics extends CacheMeterBinder {
   /**
    * Sum up everything which removes an entry no matter the cause.
    * This is probably most similar to the behavior of other caches.
-   *
-   * <p>TODO: have separate metric for expired entries
    */
   @Override
   protected Long evictionCount() {
@@ -113,8 +111,6 @@ public class Cache2kCacheMetrics extends CacheMeterBinder {
 
   /**
    * Returns additional metrics similar to Caffeine and Guava.
-   *
-   * <p>TODO: loads/refresh, evicted/expired
    */
   @Override
   protected void bindImplementationSpecificMetrics(MeterRegistry registry) {

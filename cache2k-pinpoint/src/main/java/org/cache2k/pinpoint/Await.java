@@ -25,7 +25,8 @@ public class Await {
    * loop. For testing with real clocks the {@code sleep(0)} waits and hopefully gives
    * some CPU time to other tasks.
    */
-  // FIXME: timeout should use the sim clock also, because we want to know whether it happened in the time span
+  // FIXME: measure the timeout with the simulated clock too: the question is whether the
+  //   condition became true within the time span of the clock under test
   public void await(String description, Duration timeoutDuration, Supplier<Boolean> c) {
     long t = System.currentTimeMillis() + timeoutDuration.toMillis();
     try {

@@ -42,7 +42,6 @@ public class JCacheManagerAdapter implements CacheManager {
    * All caches. Currently closed caches stay in the map.
    * Guarded by getLockObject().
    */
-  // TODO: memory hog, keeps adapter objects, register event on closed caches?
   private final Map<String, Cache> name2adapter = new HashMap<String, Cache>();
 
   /**

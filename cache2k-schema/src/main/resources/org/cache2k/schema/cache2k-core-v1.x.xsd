@@ -228,7 +228,7 @@
       <xs:choice maxOccurs="unbounded">
         <xs:element name="section" type="t:typeInlcudeParameters">
         </xs:element>
-        <!-- TODO: actually jcache may appear only once. -->
+        <!-- jcache may appear only once, XSD 1.0 cannot express that within an unbounded choice. -->
         <xs:element name="jcache" type="t:sectionJCache"/>
       </xs:choice>
     </xs:sequence>

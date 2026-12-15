@@ -4,10 +4,8 @@
 
   <!--
        configuration that should contains almost every configuration value available to check
-       whether the XSD covers everything correctly.
-
-       TODO: run through an XML validator
-       TODO: correct dummy configuration values, so its actually applicable.
+       whether the XSD covers everything correctly. XmlConfigurationTest validates it against
+       the XSD and builds a cache from it.
   -->
 
   <version>1.0</version>

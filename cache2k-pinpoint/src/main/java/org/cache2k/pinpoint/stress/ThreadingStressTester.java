@@ -21,8 +21,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * @author Jens Wilke
  */
-// TODO: fluent config
-// TODO: strip down
 public class ThreadingStressTester {
 
   static final AtomicInteger threadCounter = new AtomicInteger();

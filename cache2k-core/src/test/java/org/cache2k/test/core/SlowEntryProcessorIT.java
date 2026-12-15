@@ -37,7 +37,7 @@ public class SlowEntryProcessorIT {
    * Modification timestamp should be set to the time just before the processor
    * was invoked. Needs some reorganization in the time handling of entry action.
    */
-  @Test @Ignore("TODO: SlowEntryProcessorIT.modificationTime_reference_before_invoke")
+  @Test @Ignore("modification time is not taken before the invoke, see TODO.md")
   public void modificationTime_reference_before_invoke() {
     Cache<Integer, Integer> c = target.cache();
     long t0 = currentTimeMillis();

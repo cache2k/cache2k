@@ -3,6 +3,8 @@
 
 package org.cache2k.jcache.provider.event;
 
+import org.cache2k.core.log.Log;
+
 import javax.cache.configuration.CacheEntryListenerConfiguration;
 import javax.cache.event.EventType;
 import java.util.ArrayList;
@@ -34,6 +36,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * @author Jens Wilke
  */
 public class AsyncDispatcher<K, V> {
+
+  private static final Log LOG = Log.getLog(AsyncDispatcher.class);
 
   private static final int KEY_LOCKS_MASK =
     2 << (31 - Integer.numberOfLeadingZeros(Runtime.getRuntime().availableProcessors())) - 1;
@@ -137,8 +141,8 @@ public class AsyncDispatcher<K, V> {
           try {
             l.fire(event);
           } catch (Throwable t) {
-            // TODO: any better way to propagate exceptions here?
-            t.printStackTrace();
+            // nobody to propagate to, the operation causing the event has finished
+            LOG.warn("Exception in asynchronous listener " + l, t);
           }
           int done = countDown.decrementAndGet();
           if (done == 0) {

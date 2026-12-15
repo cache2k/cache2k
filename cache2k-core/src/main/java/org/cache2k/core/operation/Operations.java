@@ -487,8 +487,6 @@ public class Operations<K, V> {
       /**
        * Update expiry time and/or start a refresh if entry is fresh.
        *
-       * <p>TODO: makes refreshed entry visible without hit, add refresh hit?
-       *
        * <p>If the entry is expired and the parameter is NOW or REFRESH nothing happens at
        * the moment. An option might be that NOW removes the entry from the cache and
        * REFRESH starts a refresh. Keep it simple for now until we see client code that

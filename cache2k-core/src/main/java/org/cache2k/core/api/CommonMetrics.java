@@ -162,6 +162,13 @@ public interface CommonMetrics {
 
     void refreshRejected();
 
+    /**
+     * The entry was removed while waiting to get the mutation lock, the operation retries
+     * with a new entry. A high count means a lot of contention on the same keys together with
+     * removal or eviction.
+     *
+     * @see CommonMetrics#getGoneSpinCount()
+     */
     void goneSpin();
 
   }

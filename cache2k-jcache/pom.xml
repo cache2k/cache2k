@@ -32,10 +32,8 @@
       <artifactId>cache2k-core</artifactId>
       <version>${project.version}</version>
       <!--
-      TODO 2.x: cache2k-jcache just on public API?
-      ideally JCache uses just the public API and no internals.
-      this adds cache2k-core transitively to the compile scope of
-      JCache projects. Not nice.
+      Ideally JCache uses only the public API and no internals, then the scope could
+      be runtime. Now cache2k-core is in the compile scope of JCache projects.
       <scope>runtime</scope>
       -->
     </dependency>

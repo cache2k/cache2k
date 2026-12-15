@@ -63,8 +63,4 @@ public class CacheClosedTest {
     cache.peekAndReplace(KEY, VALUE);
   }
 
-  /*
-   * TODO-B: add tests for remaining methods.
-   */
-
 }

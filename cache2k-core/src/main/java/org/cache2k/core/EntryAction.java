@@ -512,6 +512,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * <p>In case the expiry time is positive, no time checks are carried out when accessing the
    * entry and the expiry would only happen on the expiry event. In this case, we can continue
    * without action, since no expiry happened before.
+   * 
+   * <p>Improments potential: do this before the reexamination? Saves one cycle of the 
+   * entry processor, but an abort would need to remove the entry
    */
   public void checkExpiryBeforeMutation() {
     if (entryExpiredListeners() == null) {
@@ -598,11 +601,6 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
         asyncLoader.load(key, this, this);
       } catch (Throwable ouch) {
         onLoadFailure(ouch);
-        /*
-        Don't propagate exception to the direct caller here via exceptionToPropagate.
-        The exception might be temporarily e.g. no execution reject and masked
-        by the resilience.
-         */
         return;
       }
       asyncExecutionStartedWaitIfSynchronousCall();

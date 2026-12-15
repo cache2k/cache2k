@@ -24,7 +24,6 @@ This example might be outdated. Please give feedback if a different setting work
 ----
 # mandatory proguard rules for cache2k to keep the core implementation
 -dontwarn org.slf4j.**
-# TODO: the following -dontwarn are probably not needed any more
 -dontwarn javax.cache.**
 -dontwarn javax.management.**
 -dontwarn javax.naming.**
