@@ -8,8 +8,7 @@ import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ExceptionPropagator;
-
-import java.time.Instant;
+import org.cache2k.operation.TimeReference;
 
 /**
  * Standard behavior of the exception propagator.
@@ -19,9 +18,25 @@ import java.time.Instant;
 public final class DefaultExceptionPropagator<K, V> implements ExceptionPropagator<K, V> {
 
   public static final DefaultExceptionPropagator<Object, Object> SINGLETON =
-    new DefaultExceptionPropagator<>();
+    new DefaultExceptionPropagator<>(TimeReference.DEFAULT);
 
-  private DefaultExceptionPropagator() { }
+  /**
+   * Propagator that formats the expiry time in the message with the time reference of the
+   * cache.
+   */
+  @SuppressWarnings("unchecked")
+  public static <K, V> DefaultExceptionPropagator<K, V> of(TimeReference timeReference) {
+    if (timeReference == TimeReference.DEFAULT) {
+      return (DefaultExceptionPropagator<K, V>) SINGLETON;
+    }
+    return new DefaultExceptionPropagator<>(timeReference);
+  }
+
+  private final TimeReference timeReference;
+
+  private DefaultExceptionPropagator(TimeReference timeReference) {
+    this.timeReference = timeReference;
+  }
 
   @Override
   public RuntimeException propagateException(LoadExceptionInfo<K, V> loadExceptionInfo) {
@@ -31,8 +46,7 @@ public final class DefaultExceptionPropagator<K, V> implements ExceptionPropagat
       if (expiry == ExpiryTimeValues.ETERNAL) {
         txt = "expiry=ETERNAL, cause: ";
       } else {
-        Instant t = Instant.ofEpochMilli(expiry);
-        txt = "expiry=" + Util.formatTime(t) + ", cause: ";
+        txt = "expiry=" + Util.formatTime(timeReference.ticksToInstant(expiry)) + ", cause: ";
       }
     }
     return new CacheLoaderException(txt + loadExceptionInfo.getException(),

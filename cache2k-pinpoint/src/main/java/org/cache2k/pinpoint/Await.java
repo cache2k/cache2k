@@ -24,9 +24,12 @@ public class Await {
    * has happened, so the loop execution is efficient, also it looks like a busy waiting
    * loop. For testing with real clocks the {@code sleep(0)} waits and hopefully gives
    * some CPU time to other tasks.
+   *
+   * <p>The timeout is measured with the wall clock, also when the test runs with a
+   * simulated clock. It only stops a test that hangs: the simulated clock jumps to the
+   * next event, so a condition may become true far ahead in simulated time. To check that
+   * something happens within a time span of the clock under test, use {@link TimeBox}.
    */
-  // FIXME: measure the timeout with the simulated clock too: the question is whether the
-  //   condition became true within the time span of the clock under test
   public void await(String description, Duration timeoutDuration, Supplier<Boolean> c) {
     long t = System.currentTimeMillis() + timeoutDuration.toMillis();
     try {

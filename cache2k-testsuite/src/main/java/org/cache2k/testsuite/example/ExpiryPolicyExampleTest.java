@@ -160,7 +160,31 @@ public class ExpiryPolicyExampleTest {
     cache.close();
   }
 
-  // TODO: add an example for sharp expiry together with expireAfterWrite
+  /**
+   * Sharp expiry together with {@link Cache2kBuilder#expireAfterWrite(long, TimeUnit)}:
+   * the time span is the maximum time a value is kept, the expiry policy can only
+   * shorten it. Sharp expiry applies to the point in time returned by the policy, not to
+   * the time span.
+   *
+   * <p>If the point in time is after the time span, the entry expires after the time span,
+   * with the usual lag. If the point in time is before, the entry expires sharp at the
+   * point in time. If both are close together, the entry expires earlier to keep enough
+   * distance to the sharp point in time, see {@link Expiry#mixTimeSpanAndPointInTime}.
+   */
+  @Test
+  public void pointInTimeAndExpireAfterWriteExample() {
+    Cache<Key, DataWithPointInTime> cache = new Cache2kBuilder<Key, DataWithPointInTime>() { }
+      .loader(k -> new DataWithPointInTime())
+      .expireAfterWrite(5, TimeUnit.MINUTES)
+      .sharpExpiry(true)
+      .expiryPolicy((key, value, startTime, currentEntry) -> {
+        ZonedDateTime time = value.getValidBefore();
+        return time != null ? time.toInstant().toEpochMilli() : Expiry.ETERNAL;
+      })
+      .build();
+    // ...
+    cache.close();
+  }
 
   /**
    * The interface {@link ValueWithExpiryTime} is provided by the cache API as a standard

@@ -245,7 +245,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       loader = null;
     }
     exceptionPropagator =
-      ctx.createCustomization(cfg.getExceptionPropagator(), DefaultExceptionPropagator.SINGLETON);
+      ctx.createCustomization(cfg.getExceptionPropagator(), DefaultExceptionPropagator.of(clock));
     metrics = ctx.createCustomization(ctx.internalConfig().getCommonMetrics());
     threadFactoryProvider =
       ctx.createCustomization(
