@@ -7,7 +7,9 @@ import static java.lang.Long.MAX_VALUE;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.assertj.core.api.Condition;
+import org.cache2k.CacheClosedException;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.core.timing.TimerTask.Sentinel;
 import org.cache2k.operation.Scheduler;
@@ -22,6 +24,7 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.RejectedExecutionException;
 
 import static org.assertj.core.api.Assertions.fail;
 import static org.cache2k.Cache2kBuilder.forUnknownTypes;
@@ -181,6 +184,23 @@ public class TimerTest {
     assertThat(wheel.nextRun()).isEqualTo(120);
     assertThat(wheel.removeNextToRun(120)).isSameAs(second);
     assertThat(wheel.nextRun()).isEqualTo(MAX_VALUE);
+  }
+
+  /**
+   * The scheduler of a closed cache rejects new tasks, the timer reports the closed cache.
+   * Otherwise only reached by a race between scheduling and closing the cache.
+   */
+  @Test
+  public void rejectedScheduleThrowsCacheClosed() {
+    MyClock clock = new MyClock(100) {
+      @Override
+      public void schedule(Runnable runnable, long delayMillis) {
+        throw new RejectedExecutionException();
+      }
+    };
+    Timer st = new DefaultTimer(clock, clock, 10);
+    assertThatThrownBy(() -> st.schedule(new MyTimerTask(), 1000))
+      .isInstanceOf(CacheClosedException.class);
   }
 
   @Test

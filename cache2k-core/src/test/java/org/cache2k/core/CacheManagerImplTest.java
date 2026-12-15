@@ -4,6 +4,7 @@
 package org.cache2k.core;
 
 import org.cache2k.CacheException;
+import org.cache2k.CacheManager;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -11,7 +12,9 @@ import org.junit.experimental.categories.Category;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.cache2k.core.CacheManagerImpl.eventuallyThrowException;
 
@@ -58,6 +61,34 @@ public class CacheManagerImplTest {
     li.add(new LinkageError());
     eventuallyThrowException(li);
     fail("exception expected");
+  }
+
+  /**
+   * A manager created by another thread between the unsynchronized lookup and the lock is
+   * returned, not created twice. Concurrent tests get there only by chance.
+   */
+  @Test
+  public void getManagerCreatedConcurrently() throws Exception {
+    Cache2kCoreProviderImpl provider = (Cache2kCoreProviderImpl) CacheManager.PROVIDER;
+    ClassLoader cl = getClass().getClassLoader();
+    String name = getClass().getSimpleName() + "-concurrent";
+    AtomicReference<CacheManager> result = new AtomicReference<>();
+    Thread thread = new Thread(() -> result.set(provider.getManager(cl, name, false)));
+    CacheManager created;
+    synchronized (provider.getLockObject()) {
+      thread.start();
+      while (thread.getState() != Thread.State.BLOCKED) {
+        assertThat(thread.isAlive()).isTrue();
+        Thread.yield();
+      }
+      created = provider.getManager(cl, name, false);
+    }
+    thread.join();
+    try {
+      assertThat(result.get()).isSameAs(created);
+    } finally {
+      created.close();
+    }
   }
 
 }

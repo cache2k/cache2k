@@ -4,7 +4,8 @@
 Reads one directory per run, each holding the JUnit XML reports of Surefire and Failsafe
 (`TEST-*.xml`), a file `exit-code` with the exit code of Maven and, if coverage was measured, the
 JaCoCo report `jacoco.xml`. Writes a Markdown report: the tests that failed, how often and in
-which runs, then an overview per run with its line and branch coverage.
+which runs, an overview per run with its line and branch coverage, and the lines whose coverage
+differs between runs: a test path that depends on timing, a defect like a flaky test.
 
 Usage: flaky_report.py RUNS_DIR [REPORT_FILE]
 Exit code 1 if any test failed or any run ended with a build error, so the workflow fails.
@@ -27,10 +28,13 @@ def main():
     runs = sorted((d for d in runs_dir.iterdir() if d.is_dir()), key=run_number)
     failures = defaultdict(list)  # test id -> [(run, message)]
     overview = []
+    line_coverage = []  # per run with a coverage report: {(source file, line): (ci, cb, total b)}
     for run in runs:
         totals = read_run(run, failures)
         overview.append((run.name, totals, read_exit_code(run), read_coverage(run)))
-    report = render(len(runs), failures, overview)
+        if (run / "jacoco.xml").exists():
+            line_coverage.append(read_line_coverage(run / "jacoco.xml"))
+    report = render(len(runs), failures, overview) + render_varying(varying_lines(line_coverage))
     if report_file:
         report_file.write_text(report)
     print(report)
@@ -96,6 +100,50 @@ def read_coverage(run):
         return None
     totals = read_totals(path)
     return {counter: totals.get(counter, (0, 0)) for counter in ("LINE", "BRANCH")}
+
+
+def read_line_coverage(path):
+    """Covered instructions and branches and the branch count per line of every source file."""
+    lines = {}
+    for package in ET.parse(path).getroot().iter("package"):
+        for source in package.findall("sourcefile"):
+            name = f"{package.get('name')}/{source.get('name')}"
+            for line in source.findall("line"):
+                cb = int(line.get("cb"))
+                lines[(name, int(line.get("nr")))] = (int(line.get("ci")), cb, cb + int(line.get("mb")))
+    return lines
+
+
+def varying_lines(line_coverage):
+    """Lines whose covered instructions or branches differ between runs, sorted by file and line:
+    `(source file, line, runs with the line covered, run count, min and max covered branches,
+    branches)`. Empty with fewer than two coverage reports."""
+    if len(line_coverage) < 2:
+        return []
+    keys = set().union(*line_coverage)
+    result = []
+    for key in sorted(keys):
+        states = [run.get(key, (0, 0, 0)) for run in line_coverage]
+        if len({(ci, cb) for ci, cb, _ in states}) > 1:
+            covered_runs = sum(1 for ci, _, _ in states if ci > 0)
+            branches = [cb for _, cb, _ in states]
+            total = max(b for _, _, b in states)
+            result.append((key[0], key[1], covered_runs, len(states), min(branches), max(branches),
+                           total))
+    return result
+
+
+def render_varying(varying):
+    if not varying:
+        return ""
+    lines = ["", "### Coverage that differs between runs", "",
+             "A test path that depends on timing; cover it deterministically.", "",
+             "| Source file | Line | Covered in runs | Branches covered |", "|---|---|---|---|"]
+    for name, nr, covered_runs, runs, low, high, total in varying:
+        branches = (f"{low} of {total}" if low == high else f"{low} to {high} of {total}") \
+            if total else "-"
+        lines.append(f"| `{name}` | {nr} | {covered_runs} of {runs} | {branches} |")
+    return "\n".join(lines) + "\n"
 
 
 def coverage_cells(coverage, counter):

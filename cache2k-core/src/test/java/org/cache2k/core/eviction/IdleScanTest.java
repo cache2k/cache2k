@@ -66,12 +66,16 @@ public class IdleScanTest {
     assertThat(calculateWakeupIntervalTicks(1000, 10_000)).isEqualTo(5);
   }
 
+  /**
+   * An empty cache stays idle. The wakeups run on the simulated clock, so they happen in every run.
+   */
   @Test
   public void stayIdle() throws InterruptedException {
     SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
     Cache<Integer, Integer> cache =
       Cache2kBuilder.of(Integer.class, Integer.class)
         .timeReference(clock)
+        .scheduler(clock)
         .executor(clock.wrapExecutor(Runnable::run))
         .idleScanTime(1_000, TimeUnit.MILLISECONDS)
         .strictEviction(true)
@@ -80,6 +84,31 @@ public class IdleScanTest {
     for (int i = 0; i < 5; i++) {
       assertThat(cache.toString()).contains("IDLE");
       clock.sleep(500);
+    }
+    cache.close();
+  }
+
+  /**
+   * Eviction scans enough entries between two wakeups, so no idle scan round starts.
+   */
+  @Test
+  public void stayIdleWithEvictionActivity() throws InterruptedException {
+    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
+    Cache<Integer, Integer> cache =
+      Cache2kBuilder.of(Integer.class, Integer.class)
+        .timeReference(clock)
+        .scheduler(clock)
+        .executor(clock.wrapExecutor(Runnable::run))
+        .idleScanTime(1_000, TimeUnit.MILLISECONDS)
+        .entryCapacity(10)
+        .strictEviction(true)
+        .build();
+    for (int i = 0; i < 5; i++) {
+      for (int k = 0; k < 100; k++) {
+        cache.put(i * 100 + k, k);
+      }
+      clock.sleep(500);
+      assertThat(cache.toString()).contains("IDLE");
     }
     cache.close();
   }

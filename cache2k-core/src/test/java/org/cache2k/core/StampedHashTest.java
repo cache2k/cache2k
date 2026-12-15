@@ -4,15 +4,22 @@
 package org.cache2k.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.cache2k.Cache;
+import org.cache2k.Cache2kBuilder;
+import org.cache2k.CacheClosedException;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.StampedLock;
+
 /**
  * @author Jens Wilke
  */
-@SuppressWarnings("rawtypes")
+@SuppressWarnings({"rawtypes", "unchecked"})
 @Category(FastTests.class)
 public class StampedHashTest {
 
@@ -32,5 +39,89 @@ public class StampedHashTest {
       assertThat(ht.getSegmentMaxFill() >= 0).isTrue();
     }
   }
+
+  /**
+   * Keys with the same hash code share a bucket. Which keys of a test collide depends on the
+   * table size, so cover the chain deterministically.
+   */
+  @Test
+  public void collisionChain() {
+    StampedHash<String, Object> ht = new StampedHash<>(null);
+    Entry<String, Object> a = new Entry<>("a", HASH);
+    Entry<String, Object> b = new Entry<>("b", HASH);
+    Entry<String, Object> c = new Entry<>("c", HASH);
+    for (Entry<String, Object> e : new Entry[]{a, b, c}) {
+      assertThat(ht.insertWithinLock(e, HASH, HASH)).isSameAs(e);
+    }
+    assertThat(ht.insertWithinLock(new Entry<>(new String("a"), HASH), HASH, HASH)).isSameAs(a);
+    assertThat(ht.lookup(new String("a"), HASH, HASH)).isSameAs(a);
+    assertThat(ht.removeWithinLock(b, HASH)).isTrue();
+    assertThat(ht.removeWithinLock(b, HASH)).isFalse();
+    assertThat(ht.remove(a)).isTrue();
+    assertThat(ht.remove(a)).isFalse();
+    assertThat(ht.removeWithinLock(c, HASH)).isTrue();
+    assertThat(ht.calcEntryCount()).isEqualTo(0);
+  }
+
+  /**
+   * A remove after close, e.g. by an expiry that races with closing the cache.
+   */
+  @Test
+  public void removeAfterClose() {
+    Cache<Object, Object> cache = Cache2kBuilder.forUnknownTypes().build();
+    try {
+      StampedHash<String, Object> ht = new StampedHash<>(cache);
+      Entry<String, Object> a = new Entry<>("a", HASH);
+      ht.insertWithinLock(a, HASH, HASH);
+      ht.close();
+      assertThatThrownBy(() -> ht.remove(a))
+        .isInstanceOf(CacheClosedException.class)
+        .hasMessageContaining(cache.getName());
+    } finally {
+      cache.close();
+    }
+  }
+
+  /**
+   * A lookup that misses while another thread inserts the key cannot validate its optimistic
+   * read; it takes the read lock and finds the entry. Concurrent tests get there only by chance.
+   */
+  @Test
+  public void lookupWithReadLockDuringInsert() throws Exception {
+    StampedHash<String, Object> ht = new StampedHash<>(null);
+    Entry<String, Object> b = new Entry<>("b", HASH);
+    Entry<String, Object> a = new Entry<>("a", HASH);
+    ht.insertWithinLock(b, HASH, HASH);
+    assertThat(lookupWhileWriteLocked(ht, "a", () -> ht.insertWithinLock(a, HASH, HASH)))
+      .isSameAs(a);
+    assertThat(lookupWhileWriteLocked(ht, "x", () -> { })).isNull();
+  }
+
+  /**
+   * Hold the write lock of the segment until a lookup in another thread waits for the read lock,
+   * so its optimistic read is invalid for sure, then run the update and release the lock.
+   */
+  private static Entry<String, Object> lookupWhileWriteLocked(StampedHash<String, Object> ht,
+                                                              String key, Runnable update)
+    throws Exception {
+    StampedLock lock = ht.getSegmentLock(HASH);
+    long stamp = lock.writeLock();
+    AtomicReference<Entry<String, Object>> result = new AtomicReference<>();
+    Thread thread = new Thread(() -> result.set(ht.lookup(key, HASH, HASH)));
+    try {
+      thread.start();
+      while (thread.getState() != Thread.State.WAITING) {
+        assertThat(thread.isAlive()).isTrue();
+        Thread.yield();
+      }
+      update.run();
+    } finally {
+      lock.unlockWrite(stamp);
+    }
+    thread.join();
+    return result.get();
+  }
+
+  private static final int HASH = 4711;
 
 }

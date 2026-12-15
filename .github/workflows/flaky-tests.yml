@@ -3,8 +3,9 @@ name: Flaky tests
 # Runs the full gate many times on the same commit to find flaky tests, several runs at the same
 # time to overload the CPU, which makes timing dependent tests fail more often
 # (`.github/scripts/flaky_runs.sh`). A test that fails in some runs and passes in others is flaky;
-# the report in the run summary lists each failed test with the number of runs it failed in, and
-# an overview per run with its line and branch coverage. The job fails if any test failed, so
+# the report in the run summary lists each failed test with the number of runs it failed in, an
+# overview per run with its line and branch coverage, and the lines whose coverage differs
+# between runs (a test path that depends on timing). The job fails if any test failed, so
 # GitHub notifies. The reports and logs of every run are kept as an artifact.
 #
 # Maintained in the internal repository and copied to cache2k/cache2k by copyToPublic.sh; the job
