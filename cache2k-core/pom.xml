@@ -162,8 +162,9 @@
         Tests are patched into the org.cache2k.core module. Surefire and failsafe only open
         packages that contain a selected test class to JUnit, but not the package of the shared
         base class TestingBase. Running a single test (-Dtest=...) or the integration tests
-        fails without this. @{argLine} keeps the jacoco agent. It is set by jacoco:prepare-agent,
-        so run the tests via the lifecycle (mvn test / mvn verify) and not via a bare surefire:test.
+        fails without this. @{argLine} keeps the jacoco agent. It is set by jacoco:prepare-agent
+        (empty default in the root pom, for -Dfast), so run the tests via the lifecycle
+        (mvn test / mvn verify) and not via a bare surefire:test.
       -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

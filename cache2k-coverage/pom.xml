@@ -15,6 +15,8 @@
   <description>
     Aggregated JaCoCo coverage report of unit and integration tests of all modules, written
     to target/site/jacoco-aggregate on mvn verify. Used for the coverage badges by the CI.
+    Verify fails when the covered ratio of lines or branches drops below the coverage floor set
+    in the properties of this pom.
   </description>
 
   <dependencies>
@@ -127,18 +129,127 @@
     </dependency>
   </dependencies>
 
+  <properties>
+    <!--
+      Coverage floor: verify fails when the unit and integration tests of all modules cover a
+      smaller ratio of the lines or branches than this. A ratio fails both when covered code
+      gets lost and when new code comes without tests. The floor is the lowest covered count
+      measured by repeated `./mvnw clean verify` runs minus a gap of 10 lines and 10 branches,
+      divided by the total and rounded down to 4 decimals; the gap absorbs a test whose path
+      depends on timing, which is a defect to fix at the cause. Raise the floor after every
+      change that raises the coverage. The counts are the totals of the aggregated report: the
+      Total row of target/site/jacoco-aggregate/index.html, the report level counters at the end
+      of jacoco.xml there, or the ratio a check with a too high floor reports, e.g.
+      `./mvnw clean verify -Dcoverage.floor.lines=1.0000` (printed with the decimals of the
+      floor). Not the sums of the rows of jacoco.csv: these count a line shared by several
+      classes of one source file once per class. Lower the floor only for a change that removes
+      well covered code on purpose.
+      Measured 2026-12-15, two runs on 2 cores: lines 8889 and 8903 of 9385, branches 3229 and
+      3231 of 3796; floor 8879 lines (0.9460), 3219 branches (0.8479).
+    -->
+    <coverage.floor.lines>0.9460</coverage.floor.lines>
+    <coverage.floor.branches>0.8479</coverage.floor.branches>
+    <coverage.merged.exec>${project.build.directory}/jacoco-merged.exec</coverage.merged.exec>
+  </properties>
+
   <build>
     <plugins>
+      <!--
+        jacoco:check analyses only the classes of its own project and one data file, while
+        report-aggregate reads the modules. So the classes of the modules in the report (the
+        dependencies above without scope test) are copied to target/classes, each module in its
+        own directory so equal file names do not overwrite each other, and the execution data of
+        all modules is merged to one file. Keep the list in sync with the dependencies.
+      -->
+      <plugin>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>coverage-classes</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <!-- not needed without coverage, e.g. with -Dfast -->
+              <skip>${jacoco.skip}</skip>
+              <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/..</directory>
+                  <includes>
+                    <include>cache2k-api/target/classes/**/*.class</include>
+                    <include>cache2k-core/target/classes/**/*.class</include>
+                    <include>cache2k-jmx/target/classes/**/*.class</include>
+                    <include>cache2k-config/target/classes/**/*.class</include>
+                    <include>cache2k-schema/target/classes/**/*.class</include>
+                    <include>cache2k-addon/target/classes/**/*.class</include>
+                    <include>cache2k-jcache/target/classes/**/*.class</include>
+                    <include>cache2k-micrometer/target/classes/**/*.class</include>
+                    <include>cache2k-spring/target/classes/**/*.class</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <executions>
+          <execution>
+            <id>coverage-merge</id>
+            <phase>prepare-package</phase>
+            <goals>
+              <goal>merge</goal>
+            </goals>
+            <configuration>
+              <fileSets>
+                <fileSet>
+                  <directory>${project.basedir}/..</directory>
+                  <includes>
+                    <include>*/target/jacoco.exec</include>
+                    <include>*/target/jacoco-it.exec</include>
+                  </includes>
+                </fileSet>
+              </fileSets>
+              <destFile>${coverage.merged.exec}</destFile>
+            </configuration>
+          </execution>
           <execution>
             <id>report-aggregate</id>
             <phase>verify</phase>
             <goals>
               <goal>report-aggregate</goal>
             </goals>
+          </execution>
+          <execution>
+            <id>coverage-floor</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
+            </goals>
+            <configuration>
+              <dataFile>${coverage.merged.exec}</dataFile>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${coverage.floor.lines}</minimum>
+                    </limit>
+                    <limit>
+                      <counter>BRANCH</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>${coverage.floor.branches}</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
           </execution>
         </executions>
       </plugin>

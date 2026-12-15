@@ -43,16 +43,10 @@ jobs:
     # line and branch coverage of unit and integration tests of all modules, from the aggregated
     # JaCoCo report of the module cache2k-coverage
     - name: Coverage summary
-      if: always() && hashFiles('cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv') != ''
+      if: always() && hashFiles('cache2k-coverage/target/site/jacoco-aggregate/jacoco.xml') != ''
       run: |
-        awk -F, 'NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
-          END {
-            print "### Coverage\n"
-            print "| Counter | Covered |"
-            print "|---|---|"
-            printf "| Lines | %.1f %% (%d of %d) |\n", 100 * lc / (lm + lc), lc, lm + lc
-            printf "| Branches | %.1f %% (%d of %d) |\n", 100 * bc / (bm + bc), bc, bm + bc
-          }' cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+        python3 .github/scripts/coverage_summary.py \
+          cache2k-coverage/target/site/jacoco-aggregate/jacoco.xml >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload build reports
       uses: actions/upload-artifact@v7

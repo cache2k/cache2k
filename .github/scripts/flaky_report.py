@@ -3,18 +3,19 @@
 
 Reads one directory per run, each holding the JUnit XML reports of Surefire and Failsafe
 (`TEST-*.xml`), a file `exit-code` with the exit code of Maven and, if coverage was measured, the
-JaCoCo summary `jacoco.csv`. Writes a Markdown report: the tests that failed, how often and in
+JaCoCo report `jacoco.xml`. Writes a Markdown report: the tests that failed, how often and in
 which runs, then an overview per run with its line and branch coverage.
 
 Usage: flaky_report.py RUNS_DIR [REPORT_FILE]
 Exit code 1 if any test failed or any run ended with a build error, so the workflow fails.
 """
 
-import csv
 import sys
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
+
+from coverage_summary import read_totals
 
 FAILURE_TAGS = ("failure", "error")
 MESSAGE_LIMIT = 160
@@ -90,18 +91,11 @@ def read_exit_code(run):
 
 def read_coverage(run):
     """Covered and total lines and branches of the whole bundle, `None` without a report."""
-    path = run / "jacoco.csv"
+    path = run / "jacoco.xml"
     if not path.exists():
         return None
-    sums = defaultdict(int)
-    with path.open(newline="") as f:
-        for row in csv.DictReader(f):
-            for counter in ("LINE", "BRANCH"):
-                sums[f"{counter}_COVERED"] += int(row[f"{counter}_COVERED"])
-                sums[f"{counter}_MISSED"] += int(row[f"{counter}_MISSED"])
-    return {counter: (sums[f"{counter}_COVERED"],
-                      sums[f"{counter}_COVERED"] + sums[f"{counter}_MISSED"])
-            for counter in ("LINE", "BRANCH")}
+    totals = read_totals(path)
+    return {counter: totals.get(counter, (0, 0)) for counter in ("LINE", "BRANCH")}
 
 
 def coverage_cells(coverage, counter):

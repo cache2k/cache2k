@@ -97,6 +97,11 @@
          substantially faster than 4, beyond that no gain. -->
     <test.threadCount>4</test.threadCount>
     <it.threadCount>8</it.threadCount>
+    <!-- coverage is on unless -Dfast or -Djacoco.skip -->
+    <jacoco.skip>false</jacoco.skip>
+    <!-- Empty default for @{argLine} in the surefire and failsafe configuration of cache2k-core:
+         jacoco:prepare-agent prepends its agent, but sets nothing when the agent is skipped -->
+    <argLine></argLine>
   </properties>
 
   <build>
@@ -271,12 +276,19 @@
 
     <plugins>
 
-      <!-- Coverage is always recorded, target/jacoco.exec for unit tests, target/jacoco-it.exec
-           for integration tests. Aggregated report: cache2k-coverage -->
+      <!-- Coverage is recorded unless -Dfast, target/jacoco.exec for unit tests,
+           target/jacoco-it.exec for integration tests. Aggregated report: cache2k-coverage.
+           The data files are written fresh by each run (append=false), so a verify without
+           clean reports and checks the coverage of this run only. This needs one test JVM per
+           module and plugin: the agent truncates the file when a JVM starts, a second fork
+           (forkCount, reuseForks=false, another execution) would overwrite the first. -->
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <version>${jacoco-maven-plugin-version}</version>
+        <configuration>
+          <append>false</append>
+        </configuration>
         <executions>
           <execution>
             <id>default-prepare-agent</id>
@@ -616,6 +628,23 @@
           </plugin>
         </plugins>
       </reporting>
+    </profile>
+
+    <!-- ./mvnw test -Dfast: runs the tests as fast as possible, without coverage (JaCoCo agent,
+         aggregated report and coverage floor). With verify also without the javadoc and source
+         jars. For the inner loop only, the full gate before a commit is ./mvnw verify. -->
+    <profile>
+      <id>fast</id>
+      <activation>
+        <property>
+          <name>fast</name>
+        </property>
+      </activation>
+      <properties>
+        <jacoco.skip>true</jacoco.skip>
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+        <maven.source.skip>true</maven.source.skip>
+      </properties>
     </profile>
 
     <!-- Aggregated coverage report, not needed when tests are skipped, e.g. for releases.

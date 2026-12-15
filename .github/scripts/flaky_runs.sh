@@ -12,8 +12,8 @@
 # A failed test does not stop a run and a failed run does not stop the others. Each run writes to
 # RUNS_DIR/run-N (numbered 1 to ROUNDS * PARALLEL): `maven.log`, `exit-code`, the Surefire and
 # Failsafe reports of every module (RUNS_DIR/run-N/MODULE/surefire-reports) and the aggregated
-# JaCoCo coverage summary `jacoco.csv` of the module cache2k-coverage, the input of
-# `flaky_report.py`.
+# JaCoCo coverage report of the module cache2k-coverage: `jacoco.xml`, the input of
+# `flaky_report.py`, and `jacoco.csv`, the coverage per class to compare runs.
 #
 # Usage: flaky_runs.sh RUNS_DIR [MAVEN_ARG...]
 #   extra arguments are passed to every Maven run, e.g. `-o` to run offline
@@ -74,9 +74,11 @@ run() {
       cp -r "$copy/$reports" "$dir/$module/"
     done
   # missing when the build failed before the report
-  if [ -f "$copy/cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv" ]; then
-    cp "$copy/cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv" "$dir/"
-  fi
+  for report in jacoco.xml jacoco.csv; do
+    if [ -f "$copy/cache2k-coverage/target/site/jacoco-aggregate/$report" ]; then
+      cp "$copy/cache2k-coverage/target/site/jacoco-aggregate/$report" "$dir/"
+    fi
+  done
   echo "run $number: maven exit $code"
 }
 
