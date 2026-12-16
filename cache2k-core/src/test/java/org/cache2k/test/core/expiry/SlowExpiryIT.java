@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Expiry tests that work with some larger durations. Slow when tested in real time.
@@ -609,7 +610,7 @@ public class SlowExpiryIT extends TestingBase {
       .loader(key1 -> {
         int v = counter.getAndIncrement();
         if (v == 1) {
-          latch.await();
+          awaitLatch(latch);
         }
         return v;
       })

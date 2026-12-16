@@ -3,6 +3,8 @@
 
 package org.cache2k.pinpoint.stress.pairwise;
 
+import org.cache2k.pinpoint.Await;
+
 import java.lang.reflect.Method;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -16,6 +18,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * @author Jens Wilke
  */
 class OneShotPairRunner<R1, R2> {
+
+  /** Spins without yielding, the actors run on the other cores */
+  private static final Await BUSY_WAIT = new Await(() -> { });
 
   private final ActorPair<R1, R2> actorPair;
   private final AtomicReference<R1> result1 = new AtomicReference<>();
@@ -39,7 +44,7 @@ class OneShotPairRunner<R1, R2> {
     Runnable r1 = () -> {
       try {
         startLatch.countDown();
-        startLatch.await();
+        Await.awaitLatch(startLatch);
         result1.set(actorPair.actor1());
       } catch (Throwable t) {
         exception1.set(t);
@@ -50,7 +55,7 @@ class OneShotPairRunner<R1, R2> {
     Runnable r2 = () -> {
       try {
         startLatch.countDown();
-        startLatch.await();
+        Await.awaitLatch(startLatch);
         result2.set(actorPair.actor2());
       } catch (Throwable t) {
         exception2.set(t);
@@ -62,7 +67,7 @@ class OneShotPairRunner<R1, R2> {
       Runnable r3 = () -> {
         try {
           startLatch.countDown();
-          startLatch.await();
+          Await.awaitLatch(startLatch);
           actorPair.observe();
         } catch (Throwable t) {
           observerException.set(t);
@@ -79,7 +84,7 @@ class OneShotPairRunner<R1, R2> {
     executor.execute(r1);
     executor.execute(r2);
     // busy wait until actors finish. we don't want that the CPU is scheduled away.
-    while(finishLatch.get() > 0) { }
+    BUSY_WAIT.await("actors finished", () -> finishLatch.get() == 0);
     if (exception1.get() != null) {
       throw new ActorException(exception1.get());
     }

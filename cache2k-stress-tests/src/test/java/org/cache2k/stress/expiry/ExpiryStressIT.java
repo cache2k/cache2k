@@ -22,6 +22,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * @author Jens Wilke
@@ -128,7 +129,7 @@ public class ExpiryStressIT extends StressTestingBase {
       }
       loadsInitiated.addAndGet(cnt);
       try {
-        countDown.await();
+        awaitLatch(countDown);
         // System.out.println("cycle");
       } catch (InterruptedException ignore) {
         Thread.currentThread().interrupt();

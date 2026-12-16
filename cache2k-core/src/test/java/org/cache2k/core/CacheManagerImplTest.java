@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.cache2k.core.CacheManagerImpl.eventuallyThrowException;
+import static org.cache2k.pinpoint.Await.waitFor;
+import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * @author Jens Wilke
@@ -77,13 +79,13 @@ public class CacheManagerImplTest {
     CacheManager created;
     synchronized (provider.getLockObject()) {
       thread.start();
-      while (thread.getState() != Thread.State.BLOCKED) {
+      waitFor("thread blocked on provider lock", () -> {
         assertThat(thread.isAlive()).isTrue();
-        Thread.yield();
-      }
+        return thread.getState() == Thread.State.BLOCKED;
+      });
       created = provider.getManager(cl, name, false);
     }
-    thread.join();
+    joinThread(thread);
     try {
       assertThat(result.get()).isSameAs(created);
     } finally {

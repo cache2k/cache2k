@@ -3,6 +3,8 @@
 
 package org.cache2k.pinpoint.stress;
 
+import org.cache2k.pinpoint.Await;
+
 import org.cache2k.pinpoint.CaughtInterruptedExceptionError;
 import org.cache2k.pinpoint.PinpointParameters;
 
@@ -276,7 +278,7 @@ public class ThreadingStressTester {
       pool.execute(r);
     }
     try {
-      allRunningLatch.await();
+      Await.awaitLatch(allRunningLatch);
       startTime = System.currentTimeMillis();
       boolean allStopped;
       boolean timeout = false;
@@ -391,7 +393,7 @@ public class ThreadingStressTester {
       try {
         threads.add(Thread.currentThread());
         startSyncLatch.countDown();
-        startSyncLatch.await();
+        Await.awaitLatch(startSyncLatch);
         allRunningLatch.countDown();
         runWrapped();
       } catch (Throwable t) {

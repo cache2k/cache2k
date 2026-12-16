@@ -19,7 +19,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.cache2k.pinpoint.Await.waitFor;
 import static org.cache2k.test.core.StaticUtil.enforceWiredCache;
+import static org.cache2k.pinpoint.Await.awaitLatch;
+import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * A bulk operation meets entries that other threads are loading. It starts the other entries,
@@ -37,7 +40,7 @@ public class BulkWithProcessingEntriesTest extends TestingBase {
       .bulkLoader((BulkCacheLoader<Integer, Integer>) keys -> {
         if (!keys.contains(2)) {
           blockedLoads.incrementAndGet();
-          release.await();
+          awaitLatch(release);
         }
         Map<Integer, Integer> map = new HashMap<>();
         keys.forEach(key -> map.put(key, key * 10));
@@ -47,18 +50,16 @@ public class BulkWithProcessingEntriesTest extends TestingBase {
     try {
       CompletableFuture<Integer> load1 = CompletableFuture.supplyAsync(() -> c.get(1));
       CompletableFuture<Integer> load3 = CompletableFuture.supplyAsync(() -> c.get(3));
-      while (blockedLoads.get() < 2) {
-        Thread.yield();
-      }
+      waitFor("loads of 1 and 3 started", () -> blockedLoads.get() == 2);
       AtomicReference<Map<Integer, Integer>> result = new AtomicReference<>();
       Thread bulk = new Thread(() -> result.set(c.getAll(Arrays.asList(1, 2, 3))));
       bulk.start();
-      while (bulk.getState() != Thread.State.WAITING) {
+      waitFor("bulk waits for busy entry", () -> {
         assertThat(bulk.isAlive()).isTrue();
-        Thread.yield();
-      }
+        return bulk.getState() == Thread.State.WAITING;
+      });
       release.countDown();
-      bulk.join();
+      joinThread(bulk);
       assertThat(load1.get()).isEqualTo(10);
       assertThat(load3.get()).isEqualTo(30);
       assertThat(result.get()).containsEntry(1, 10).containsEntry(2, 20).containsEntry(3, 30);

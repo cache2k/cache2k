@@ -24,6 +24,7 @@ import org.junit.experimental.categories.Category;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * More thorough expiry events.
@@ -249,7 +250,7 @@ public class ExpiryListenerIT extends TestingBase {
         assertThat((long) entry.getValue()).isEqualTo(123);
         gotCreated.countDown();
         try {
-          waitInCreated.await();
+          awaitLatch(waitInCreated);
         } catch (InterruptedException ex) {
           currentThread().interrupt();
         }
@@ -264,7 +265,7 @@ public class ExpiryListenerIT extends TestingBase {
       } catch (CacheClosedException ignore) {
       }
     });
-    gotCreated.await();
+    awaitLatch(gotCreated);
     assertThat(c.containsKey(anyKey))
       .as("entry is not visible")
       .isFalse();

@@ -18,7 +18,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.cache2k.pinpoint.Await.waitFor;
 import static org.cache2k.test.core.StaticUtil.enforceWiredCache;
+import static org.cache2k.pinpoint.Await.awaitLatch;
+import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * A get waits for the load of another thread, and the loaded value expires immediately, so the
@@ -54,7 +57,7 @@ public class EntryGoneWhileWaitingTest extends TestingBase {
     Cache<String, Integer> c = builder
       .loader(key -> {
         if (loads.getAndIncrement() == 0) {
-          release.await();
+          awaitLatch(release);
           return 0;
         }
         return 1;
@@ -64,19 +67,17 @@ public class EntryGoneWhileWaitingTest extends TestingBase {
       .build();
     try {
       CompletableFuture<Integer> first = CompletableFuture.supplyAsync(() -> c.get(KEY));
-      while (loads.get() == 0) {
-        Thread.yield();
-      }
+      waitFor("first load started", () -> loads.get() > 0);
       AtomicReference<Integer> second = new AtomicReference<>();
       Thread waiting = new Thread(() -> second.set(waitingGet.apply(c)));
       waiting.start();
-      while (waiting.getState() != Thread.State.WAITING) {
+      waitFor("get waits for load", () -> {
         assertThat(waiting.isAlive()).isTrue();
-        Thread.yield();
-      }
+        return waiting.getState() == Thread.State.WAITING;
+      });
       release.countDown();
       assertThat(first.get()).isEqualTo(0);
-      waiting.join();
+      joinThread(waiting);
       assertThat(second.get()).isEqualTo(1);
       assertThat(loads.get()).isEqualTo(2);
     } finally {

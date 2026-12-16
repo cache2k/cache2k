@@ -3,6 +3,11 @@
 
 package org.cache2k.pinpoint.stress.pairwise;
 
+import org.cache2k.pinpoint.Await;
+import org.cache2k.pinpoint.PinpointParameters;
+
+
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -103,7 +108,12 @@ public class ActorPairSuite {
       executor.execute(() -> runLoop());
     }
     try {
-      finishLatch.await();
+      if (runMillis == Long.MAX_VALUE) {
+        finishLatch.await();
+      } else {
+        Await.awaitLatch(finishLatch,
+          Duration.ofMillis(runMillis).plus(PinpointParameters.TIMEOUT));
+      }
     } catch (InterruptedException ignore) { }
     checkForExceptions();
   }

@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.cache2k.Cache2kBuilder.of;
 import static org.cache2k.operation.TimeReference.DEFAULT;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Tests for coalescing bulk loader
@@ -285,7 +286,7 @@ public class CoalescingBulkLoaderTest {
       // wait for callback after close
       context.getExecutor().execute(() -> {
         try {
-          release.await();
+          awaitLatch(release);
         } catch (InterruptedException e) { }
         for (Integer key : keys) {
           callback.onLoadSuccess(key, key);

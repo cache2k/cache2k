@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Tests that all variants of listeners get called, except tests for expiry listener
@@ -181,7 +182,7 @@ public class ListenerTest {
     CountDownLatch fire = new CountDownLatch(1);
     Cache<Integer, Integer> c = target.cache(b -> b.addAsyncListener((CacheEntryCreatedListener<Integer, Integer>) (c1, e) -> {
       try {
-        fire.await();
+        awaitLatch(fire);
       } catch (InterruptedException ignore) {
       }
       callCount.incrementAndGet();
@@ -205,7 +206,7 @@ public class ListenerTest {
     CountDownLatch fire = new CountDownLatch(1);
     Cache<Integer, Integer> c = target.cache(b -> b.addAsyncListener((CacheEntryUpdatedListener<Integer, Integer>) (cache, currentEntry, newEntry) -> {
       try {
-        fire.await();
+        awaitLatch(fire);
       } catch (InterruptedException ignore) {
       }
       callCount.incrementAndGet();
@@ -227,7 +228,7 @@ public class ListenerTest {
     CountDownLatch fire = new CountDownLatch(1);
     Cache<Integer, Integer> c = target.cache(b -> b.addAsyncListener((CacheEntryRemovedListener<Integer, Integer>) (c1, e) -> {
       try {
-        fire.await();
+        awaitLatch(fire);
       } catch (InterruptedException ignore) {
       }
       callCount.incrementAndGet();
@@ -251,7 +252,7 @@ public class ListenerTest {
     CountDownLatch block = new CountDownLatch(1);
     Cache<Integer, Integer> c = target.cache(b -> b.addAsyncListener((CacheEntryEvictedListener<Integer, Integer>) (c1, e) -> {
         try {
-          block.await();
+          awaitLatch(block);
         } catch (InterruptedException ignore) {
         }
         callCount.incrementAndGet();
@@ -278,7 +279,7 @@ public class ListenerTest {
       b -> b.addListener((CacheEntryEvictedListener<Integer, Integer>) (c1, e) -> {
           callCount.incrementAndGet();
           try {
-            block.await();
+            awaitLatch(block);
           } catch (InterruptedException ignore) {
           }
         })

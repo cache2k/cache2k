@@ -63,6 +63,7 @@ import static org.cache2k.expiry.ExpiryTimeValues.NOW;
 import static org.cache2k.expiry.ExpiryTimeValues.REFRESH;
 import static org.cache2k.test.core.TestingParameters.MAX_FINISH_WAIT_MILLIS;
 import static org.cache2k.test.core.expiry.ExpiryTest.EnableExceptionCaching;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Test the cache loader.
@@ -319,13 +320,13 @@ public class CacheLoaderTest extends TestingBase {
       b.loaderExecutor(pool);
       b.loader(key -> {
         inLoader.countDown();
-        releaseLoader.await();
+        awaitLatch(releaseLoader);
         return key * 2;
       });
     });
     c.loadAll(asList(1));
     c.loadAll(asList(2));
-    inLoader.await();
+    awaitLatch(inLoader);
     assertThat(pool.getTaskCount()).isEqualTo(2);
     assertThat(pool.getActiveCount()).isEqualTo(2);
     assertThat(pool.getLargestPoolSize()).isEqualTo(2);
@@ -359,13 +360,13 @@ public class CacheLoaderTest extends TestingBase {
         if (callingThread != currentThread()) {
           asyncCount.incrementAndGet();
           inLoader.countDown();
-          releaseLoader.await();
+          awaitLatch(releaseLoader);
         }
         return key * 2;
       }));
     c.loadAll(asList(1));
     c.loadAll(asList(2));
-    inLoader.await();
+    awaitLatch(inLoader);
     assertThat(pool.getTaskCount())
       .as("only one load is separate thread")
       .isEqualTo(1);
@@ -428,7 +429,7 @@ public class CacheLoaderTest extends TestingBase {
         loaderCallCount.incrementAndGet();
         context.getLoaderExecutor().execute(() -> {
           try {
-            releaseLoader.await();
+            awaitLatch(releaseLoader);
           } catch (InterruptedException ex) {
             ex.printStackTrace();
           }
@@ -438,7 +439,7 @@ public class CacheLoaderTest extends TestingBase {
     } else {
       b.loader(key -> {
         loaderCallCount.incrementAndGet();
-        releaseLoader.await();
+        awaitLatch(releaseLoader);
         return 123;
       });
     }
@@ -557,7 +558,7 @@ public class CacheLoaderTest extends TestingBase {
         loaderCalled.incrementAndGet();
         ctx.getLoaderExecutor().execute(() -> {
           try {
-            releaseLoader.await();
+            awaitLatch(releaseLoader);
           } catch (InterruptedException ex) {
             ex.printStackTrace();
           }
@@ -650,7 +651,7 @@ public class CacheLoaderTest extends TestingBase {
     Integer v = c.get(1);
     c.loadAll(asList(1, 2, 3, 4, 5)).get();
     c.invokeAll(asList(2, 3, 4), e -> e.setExpiryTime(ExpiryTimeValues.REFRESH));
-    waitForRefresh.await();
+    awaitLatch(waitForRefresh);
   }
 
   @Test
@@ -799,7 +800,7 @@ public class CacheLoaderTest extends TestingBase {
       ctx.getExecutor().execute(() -> {
         if (key == 1) {
           guardianOnSuccess.executeGuarded(() -> {
-            waitForCloseLatch.await();
+            awaitLatch(waitForCloseLatch);
             assertThatCode(() ->
               callback.onLoadSuccess(123))
               .as("onSuccess()")
@@ -807,7 +808,7 @@ public class CacheLoaderTest extends TestingBase {
           });
         } else {
           guardianOnFailure.executeGuarded(() -> {
-            waitForCloseLatch.await();
+            awaitLatch(waitForCloseLatch);
             assertThatCode(() ->
               callback.onLoadFailure(new RuntimeException()))
               .as("onLoadFailure()")

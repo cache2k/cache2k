@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Copy of the generic spring framework cache test. This should be kept in sync with the
@@ -220,7 +221,7 @@ public abstract class AbstractCacheTests<T extends Cache> {
     for (int i = 0; i < 10; i++) {
       new Thread(run).start();
     }
-    latch.await();
+    awaitLatch(latch);
 
     assertThat(results.size()).isEqualTo(10);
     results.forEach(r -> Assertions.assertEquals(1, r)); // Only one method got invoked

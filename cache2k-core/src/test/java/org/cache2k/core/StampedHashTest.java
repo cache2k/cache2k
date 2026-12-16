@@ -5,6 +5,7 @@ package org.cache2k.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.cache2k.pinpoint.Await.waitFor;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
@@ -15,6 +16,7 @@ import org.junit.experimental.categories.Category;
 
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.StampedLock;
+import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * @author Jens Wilke
@@ -110,15 +112,15 @@ public class StampedHashTest {
     Thread thread = new Thread(() -> result.set(ht.lookup(key, HASH, HASH)));
     try {
       thread.start();
-      while (thread.getState() != Thread.State.WAITING) {
+      waitFor("lookup waits for segment lock", () -> {
         assertThat(thread.isAlive()).isTrue();
-        Thread.yield();
-      }
+        return thread.getState() == Thread.State.WAITING;
+      });
       update.run();
     } finally {
       lock.unlockWrite(stamp);
     }
-    thread.join();
+    joinThread(thread);
     return result.get();
   }
 

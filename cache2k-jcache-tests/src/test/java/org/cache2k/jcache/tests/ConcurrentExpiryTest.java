@@ -6,6 +6,7 @@ package org.cache2k.jcache.tests;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.jsr107.tck.testutil.ExcludeListExcluder;
+import static org.cache2k.pinpoint.Await.waitFor;
 import static org.junit.Assert.*;
 import org.junit.Rule;
 import org.junit.Test;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Test whether expiry listener is called if an entry expires during an
@@ -69,7 +71,7 @@ public class ConcurrentExpiryTest extends AdditionalTestSupport<Integer, String>
       listenerCallBeforeOp.set(expireListenerCalled.get());
       loaderCalled.countDown();
       try {
-        releaseLoader.await();
+        awaitLatch(releaseLoader);
       } catch (InterruptedException ex) {
         throw new RuntimeException(ex);
       }
@@ -113,9 +115,9 @@ public class ConcurrentExpiryTest extends AdditionalTestSupport<Integer, String>
   @Test
   public void testLoaderCalled() throws Exception {
     cache.loadAll(keys(1), false, null);
-    loaderCalled.await();
+    awaitLatch(loaderCalled);
     releaseLoader.countDown();
-    while (expireListenerCalled.get() == 0) { }
+    waitFor("expiry listener called", () -> expireListenerCalled.get() > 0);
   }
 
   /**
@@ -131,19 +133,19 @@ public class ConcurrentExpiryTest extends AdditionalTestSupport<Integer, String>
     cache.loadAll(keys(1), false, null);
     cache.loadAll(keys(1), false, null);
     cache.loadAll(keys(1), false, null);
-    loaderCalled.await();
+    awaitLatch(loaderCalled);
     releaseLoader.countDown();
-    loaderCalled.await();
+    awaitLatch(loaderCalled);
     releaseLoader.countDown();
-    loaderCalled.await();
+    awaitLatch(loaderCalled);
     releaseLoader.countDown();
   }
 
   @Test
   public void testExpireListenerCalled() {
     cache.put(1, "hello");
-    while (cache.containsKey(1)) { }
-    while (expireListenerCalled.get() == 0) { }
+    waitFor("entry expired", () -> !cache.containsKey(1));
+    waitFor("expiry listener called", () -> expireListenerCalled.get() > 0);
   }
 
   /**
@@ -154,8 +156,8 @@ public class ConcurrentExpiryTest extends AdditionalTestSupport<Integer, String>
   public void testExpireWhileLoadNoEvent() throws Exception {
     cache.put(1, "hello");
     cache.loadAll(keys(1), true, null);
-    while(cache.containsKey(1)) {}
-    loaderCalled.await();
+    waitFor("entry expired", () -> !cache.containsKey(1));
+    awaitLatch(loaderCalled);
     releaseLoader.countDown();
     // events are lagging since V1.6
     // assertTrue("entry finally expires after the last load", deltaListenerCall() == 1);
@@ -170,7 +172,7 @@ public class ConcurrentExpiryTest extends AdditionalTestSupport<Integer, String>
     cache.put(1, "hello");
     cache.invoke(1, (entry, arguments) -> {
       entry.getValue();
-      while (expireListenerCalled.get() > 0);
+      waitFor("expiry listener called during invoke", () -> expireListenerCalled.get() > 0);
       return null;
     });
   }

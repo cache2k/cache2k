@@ -49,6 +49,7 @@ import static org.cache2k.test.core.BasicCacheTest.OccasionalExceptionSource;
 import static org.cache2k.test.core.Constants.resilienceCacheAndSuppressExceptions;
 import static org.cache2k.test.core.Constants.resilienceCacheExceptions;
 import static org.cache2k.test.core.TestingParameters.MINIMAL_TICK_MILLIS;
+import static org.cache2k.pinpoint.Await.acquirePermit;
 
 /**
  * @author Jens Wilke
@@ -1134,7 +1135,7 @@ public class ExpiryTest extends TestingBase {
     }
 
     protected Integer waitForSemaphoreAndLoad() throws Exception {
-      sem.acquire(); sem.release();
+      acquirePermit(sem); sem.release();
       count.incrementAndGet();
       return 4711;
     }
@@ -1185,7 +1186,7 @@ public class ExpiryTest extends TestingBase {
       @Override
       void test() throws Exception {
         cache.put(1, 2);
-        sem.acquire();
+        acquirePermit(sem);
         cache.expireAt(1, timeValuePotentiallyCollidingWithInternalStates);
         likeRefreshImmediately();
       }
@@ -1202,7 +1203,7 @@ public class ExpiryTest extends TestingBase {
       @Override
       void test() throws Exception {
         cache.put(1, 2);
-        sem.acquire();
+        acquirePermit(sem);
         cache.mutate(1, entry -> entry.setExpiryTime(1234));
         likeRefreshImmediately();
       }
@@ -1233,7 +1234,7 @@ public class ExpiryTest extends TestingBase {
       @Override
       void test() throws Exception {
         cache.put(1, 2);
-        sem.acquire();
+        acquirePermit(sem);
         cache.expireAt(1, ExpiryTimeValues.REFRESH);
         likeRefreshImmediately();
       }
@@ -1246,7 +1247,7 @@ public class ExpiryTest extends TestingBase {
       @Override
       void test() throws Exception {
         cache.put(1, 2);
-        sem.acquire();
+        acquirePermit(sem);
         cache.expireAt(1, 12345);
         likeRefreshImmediately();
       }

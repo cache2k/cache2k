@@ -25,6 +25,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExternalResource;
 import org.junit.rules.RuleChain;
+import org.junit.rules.Timeout;
 import org.junit.rules.TestRule;
 import org.junit.runner.Description;
 import org.junit.runners.model.Statement;
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Base class for most of the cache tests. Provides a separate cache for
@@ -133,7 +135,18 @@ public class TestingBase {
                };
              }
            }
-    );
+    ).around(timeoutRule());
+
+  /**
+   * Timeout per test, set by the system property {@code org.cache2k.test.timeoutSeconds}, see the
+   * root pom. Innermost rule: on a timeout the outer rules print the cache state and clean up.
+   */
+  public static Timeout timeoutRule() {
+    return Timeout.builder()
+      .withTimeout(Long.getLong("org.cache2k.test.timeoutSeconds", 60), TimeUnit.SECONDS)
+      .withLookingForStuckThread(true)
+      .build();
+  }
 
   protected String cacheName;
   protected Cache cache;
@@ -486,7 +499,7 @@ public class TestingBase {
     public Integer load(Integer key) throws Exception {
       CountDownLatch latch = this.latch;
       if (latch != null) {
-        latch.await();
+        awaitLatch(latch);
       }  else {
         this.latch = new CountDownLatch(1);
       }

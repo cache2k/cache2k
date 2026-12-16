@@ -4,6 +4,9 @@
 package org.cache2k.pinpoint;
 
 import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
@@ -15,6 +18,14 @@ public class Await {
 
   public Await(YieldCpu yieldCpu) {
     this.yieldCpu = yieldCpu;
+  }
+
+  /**
+   * Waits with {@link Thread#yield()}, for tests with the real clock that wait for another
+   * thread to reach a state.
+   */
+  public Await() {
+    this(Thread::yield);
   }
 
   /**
@@ -57,6 +68,62 @@ public class Await {
    */
   public void await(Supplier<Boolean> c) {
     await(null, c);
+  }
+
+  /**
+   * Busy wait with {@link Thread#yield()} until the condition is true. Fails with a
+   * {@link TimeoutError} after the maximum test time, instead of hanging the build.
+   */
+  public static void waitFor(String description, Supplier<Boolean> c) {
+    new Await().await(description, c);
+  }
+
+  /**
+   * Busy wait with {@link Thread#yield()} until the condition is true, see
+   * {@link #waitFor(String, Supplier)}.
+   */
+  public static void waitFor(Supplier<Boolean> c) {
+    waitFor(null, c);
+  }
+
+  /**
+   * {@link CountDownLatch#await()} that fails with a {@link TimeoutError} after the
+   * maximum test time, instead of hanging the build.
+   */
+  public static void awaitLatch(CountDownLatch latch) throws InterruptedException {
+    awaitLatch(latch, PinpointParameters.TIMEOUT);
+  }
+
+  public static void awaitLatch(CountDownLatch latch, Duration timeout)
+    throws InterruptedException {
+    if (!latch.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+      throw new TimeoutError("Latch count " + latch.getCount(), timeout);
+    }
+  }
+
+  /**
+   * {@link Thread#join()} that fails with a {@link TimeoutError} after the
+   * maximum test time, instead of hanging the build.
+   */
+  public static void joinThread(Thread thread) throws InterruptedException {
+    joinThread(thread, PinpointParameters.TIMEOUT);
+  }
+
+  public static void joinThread(Thread thread, Duration timeout) throws InterruptedException {
+    thread.join(timeout.toMillis());
+    if (thread.isAlive()) {
+      throw new TimeoutError("Thread " + thread.getName() + " still running", timeout);
+    }
+  }
+
+  /**
+   * {@link Semaphore#acquire()} that fails with a {@link TimeoutError} after the
+   * maximum test time, instead of hanging the build.
+   */
+  public static void acquirePermit(Semaphore semaphore) throws InterruptedException {
+    if (!semaphore.tryAcquire(PinpointParameters.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+      throw new TimeoutError("Semaphore permit", PinpointParameters.TIMEOUT);
+    }
   }
 
   public interface YieldCpu {

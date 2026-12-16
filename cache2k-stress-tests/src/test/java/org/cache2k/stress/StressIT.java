@@ -28,6 +28,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.cache2k.stress.Operations.*;
+import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * @author Jens Wilke; created: 2014-10-12
@@ -134,7 +135,7 @@ public class StressIT extends StressTestingBase {
       }
       try {
         for (int j = 0; j < pars.threadCount; j++) {
-          ta[j].join();
+          joinThread(ta[j]);
           if (ta[j].error != null) {
             AssertionError _assertionError = new AssertionError("no thread exception", ta[j].error);
             throw _assertionError;

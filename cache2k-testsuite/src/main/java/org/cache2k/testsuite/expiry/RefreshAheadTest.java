@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.cache2k.pinpoint.Await.acquirePermit;
 
 /**
  * @author Jens Wilke
@@ -178,8 +179,8 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     );
     t0.set(now());
     get(k0);
-    semaphore.acquire();
-    semaphore.acquire();
+    acquirePermit(semaphore);
+    acquirePermit(semaphore);
     collector.assertNoException();
   }
 
@@ -226,8 +227,8 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     t0.set(now());
     get(k0);
     sleep(refreshInterval * 3);
-    semaphore.acquire();
-    semaphore.acquire();
+    acquirePermit(semaphore);
+    acquirePermit(semaphore);
     collector.assertNoException();
   }
 
@@ -280,7 +281,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
       .getRootCause().isInstanceOf(ExpectedException.class);
     sleep(refreshInterval * 3);
     if (exceptionCached) {
-      semaphore.acquire();
+      acquirePermit(semaphore);
     }
     collector.assertNoException();
   }
@@ -339,8 +340,8 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     get(k0);
     reloadAll(Arrays.asList(k0));
     sleep(refreshInterval * 3);
-    semaphore.acquire();
-    semaphore.acquire();
+    acquirePermit(semaphore);
+    acquirePermit(semaphore);
     assertThat(loadCount.get()).isEqualTo(2);
     collector.assertNoException();
   }
@@ -393,7 +394,7 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     // make sure that peek was called before we do the refresh
     if (now() - t0 < refreshInterval) {
       sleep(refreshInterval * 3);
-      semaphore.acquire();
+      acquirePermit(semaphore);
       assertThat(wasAccessed.get()).isTrue();
     }
   }

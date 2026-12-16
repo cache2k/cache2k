@@ -97,6 +97,14 @@
          substantially faster than 4, beyond that no gain. -->
     <test.threadCount>4</test.threadCount>
     <it.threadCount>8</it.threadCount>
+    <!-- Timeout per test, for JUnit 5 via the default timeout, for JUnit 4 via the Timeout rule
+         of TestingBase and StressTestingBase, which read the system property
+         org.cache2k.test.timeoutSeconds -->
+    <test.timeoutSeconds>60</test.timeoutSeconds>
+    <it.timeoutSeconds>120</it.timeoutSeconds>
+    <!-- Backstop: kills the test JVM of a module, for hangs the timeouts per test do not cover:
+         JUnit 4 tests without the rule, class setup and teardown -->
+    <test.forkTimeoutSeconds>300</test.forkTimeoutSeconds>
     <!-- coverage is on unless -Dfast or -Djacoco.skip -->
     <jacoco.skip>false</jacoco.skip>
     <!-- Empty default for @{argLine} in the surefire and failsafe configuration of cache2k-core:
@@ -161,8 +169,16 @@
             <!-- some tests are waiting for timer events, more threads per core is useful -->
             <parallel>classes</parallel>
             <threadCount>${test.threadCount}</threadCount>
+            <forkedProcessTimeoutInSeconds>${test.forkTimeoutSeconds}</forkedProcessTimeoutInSeconds>
+            <properties>
+              <configurationParameters>
+                junit.jupiter.execution.timeout.default = ${test.timeoutSeconds} s
+                junit.jupiter.execution.timeout.thread.mode.default = SEPARATE_THREAD
+              </configurationParameters>
+            </properties>
             <systemPropertyVariables>
               <org.cache2k.sharpExpirySafetyGapMillis>7654</org.cache2k.sharpExpirySafetyGapMillis>
+              <org.cache2k.test.timeoutSeconds>${test.timeoutSeconds}</org.cache2k.test.timeoutSeconds>
             </systemPropertyVariables>
           </configuration>
         </plugin>
@@ -187,12 +203,20 @@
             <runOrder>random</runOrder>
             <parallel>classes</parallel>
             <threadCount>${it.threadCount}</threadCount>
+            <forkedProcessTimeoutInSeconds>${test.forkTimeoutSeconds}</forkedProcessTimeoutInSeconds>
+            <properties>
+              <configurationParameters>
+                junit.jupiter.execution.timeout.default = ${it.timeoutSeconds} s
+                junit.jupiter.execution.timeout.thread.mode.default = SEPARATE_THREAD
+              </configurationParameters>
+            </properties>
             <!--
                  Use a lower safety gap, since some tests will use a time value for expiry higher then
                  the safety gap.
             -->
             <systemPropertyVariables>
               <org.cache2k.sharpExpirySafetyGapMillis>1234</org.cache2k.sharpExpirySafetyGapMillis>
+              <org.cache2k.test.timeoutSeconds>${it.timeoutSeconds}</org.cache2k.test.timeoutSeconds>
             </systemPropertyVariables>
           </configuration>
         </plugin>

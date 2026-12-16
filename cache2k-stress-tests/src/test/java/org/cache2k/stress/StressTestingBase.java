@@ -13,6 +13,8 @@ import org.cache2k.io.CacheLoader;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.pinpoint.TimeoutError;
 import org.junit.After;
+import org.junit.Rule;
+import org.junit.rules.Timeout;
 
 import java.time.Duration;
 import java.util.concurrent.Executor;
@@ -36,6 +38,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Jens Wilke
  */
 public class StressTestingBase {
+
+  /**
+   * Timeout per test, set by the system property {@code org.cache2k.test.timeoutSeconds},
+   * see the root pom.
+   */
+  @Rule
+  public Timeout timeout = Timeout.builder()
+    .withTimeout(Long.getLong("org.cache2k.test.timeoutSeconds", 120), TimeUnit.SECONDS)
+    .withLookingForStuckThread(true)
+    .build();
 
   public static final int DEFAULT_MAX_SIZE = 200;
 
