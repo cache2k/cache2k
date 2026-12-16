@@ -1770,6 +1770,11 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   }
 
+  /** For assertions and tests */
+  public boolean bigLockHold() {
+    return Thread.holdsLock(lock);
+  }
+
   public final long getTotalEntryCount() {
     return hash.getSize();
   }

@@ -250,6 +250,12 @@ class CacheBaseInfo implements InternalCacheInfo {
       .append("evictionScanCount=").append(evictionMetrics.getScanCount()).append(", ")
       .append("internalException=").append(getInternalExceptionCount()).append(", ")
       .append("version=").append(cm.getProvider().getVersion());
+    sb.append(", hitCnt=").append(heapHitCnt)
+      .append(", peekMissCount=").append(metrics.getPeekMissCount())
+      .append(", peekHitNotFresh=").append(metrics.getPeekHitNotFreshCount())
+      .append(", readThroughCount=").append(metrics.getReadThroughCount())
+      .append(", heapHitButNoReadCount=").append(metrics.getHeapHitButNoReadCount())
+      .append(", expiredKeptCount=").append(metrics.getExpiredKeptCount());
     if (evictionToString != null && !evictionToString.isEmpty()) {
       sb.append(", ");
       sb.append(evictionToString);

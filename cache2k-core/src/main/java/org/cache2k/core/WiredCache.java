@@ -402,7 +402,6 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     return heapCache.lookupEntry(key);
   }
 
-
   @Override
   public @Nullable V get(K key) {
     Entry<K, V> e = lookupQuick(key);

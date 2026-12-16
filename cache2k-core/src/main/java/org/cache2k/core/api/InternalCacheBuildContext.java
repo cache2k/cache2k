@@ -63,7 +63,6 @@ public interface InternalCacheBuildContext<K, V> extends CacheBuildContext<K, V>
     return createCustomization(supplier);
   }
 
-
   InternalConfig INTERNAL_CONFIG_DEFAULT = new InternalConfig();
 
   /**

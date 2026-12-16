@@ -382,10 +382,13 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
       tasksWaitingForExecution.incrementAndGet();
       try {
         executor.execute(() -> {
+          // restore, the executor may run the task in the calling thread, e.g. the test thread
+          boolean previous = EXECUTOR_CONTEXT.get();
           EXECUTOR_CONTEXT.set(true);
           try {
             r.run();
           } finally {
+            EXECUTOR_CONTEXT.set(previous);
             taskFinished();
           }
         });

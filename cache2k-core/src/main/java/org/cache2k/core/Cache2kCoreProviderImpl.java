@@ -14,9 +14,7 @@ import org.cache2k.spi.Cache2kCoreProvider;
 
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Map;
-import java.util.ServiceLoader;
 import java.util.WeakHashMap;
 
 /**
@@ -44,6 +42,9 @@ public class Cache2kCoreProviderImpl implements Cache2kCoreProvider {
     sb.append("cache2k starting. ");
     sb.append("version=");
     sb.append(version);
+    boolean assertionsEnabled = false;
+    sb.append(", assertions=");
+    sb.append(assertionsEnabled);
     log.info(sb.toString());
   }
 

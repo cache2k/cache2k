@@ -433,7 +433,6 @@ public class ClockProPlusEviction extends AbstractEviction {
     ghosts = newTab;
   }
 
-
   private boolean removeGhost(Ghost g, int hash) {
     Ghost[] tab = ghosts;
     int n = tab.length;

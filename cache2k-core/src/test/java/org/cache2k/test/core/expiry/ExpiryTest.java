@@ -496,7 +496,6 @@ public class ExpiryTest extends TestingBase {
     assertThat(g.getLoaderCalledCount() > 0).isTrue();
   }
 
-
   @Test
   public void testValueExpireExceptionsEternal() {
     IntCountingCacheSource g = new IntCountingCacheSource() {

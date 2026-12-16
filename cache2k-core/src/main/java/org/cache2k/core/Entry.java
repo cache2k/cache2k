@@ -549,7 +549,6 @@ public class Entry<K, V> extends CompactEntry<K, V>
     return rawExpiry < 0;
   }
 
-
   public boolean isHot() { return hotAndWeight < 0; }
 
   public void setHot(boolean f) {
@@ -812,7 +811,6 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * **************************************** LRU list operation ********************************
    */
 
-
   public static <E extends Entry> E insertIntoTailCyclicList(E head, E e) {
     if (head == null) {
       return (E) e.shortCircuit();
@@ -823,7 +821,6 @@ public class Entry<K, V> extends CompactEntry<K, V>
     e.prev.next = e;
     return head;
   }
-
 
   public static <E extends Entry> E removeFromCyclicList(E head, E e) {
     if (e.next == e) {

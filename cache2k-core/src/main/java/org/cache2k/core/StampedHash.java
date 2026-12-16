@@ -151,8 +151,6 @@ public class StampedHash<K, V> {
     return (ek = e.getKeyObj()) == key || (ek.equals(key));
   }
 
-
-
   /**
    * Insert an entry. Checks if an entry already exists.
    */
@@ -259,7 +257,6 @@ public class StampedHash<K, V> {
     }
     return false;
   }
-
 
   /**
    * Acquire all segment locks and rehash, if really needed.

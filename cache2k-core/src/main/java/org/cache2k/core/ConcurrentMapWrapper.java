@@ -292,7 +292,6 @@ public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements Con
         return ConcurrentMapWrapper.this.size();
       }
 
-
       @Override
       public boolean contains(Object o) {
         if (!(o instanceof Entry)) {

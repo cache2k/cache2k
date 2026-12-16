@@ -3,7 +3,6 @@
 
 package org.cache2k.test.core.expiry;
 
-import org.cache2k.core.timing.TimingUnitTest;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.Cache;
 import org.cache2k.test.core.TestingParameters;
@@ -79,7 +78,6 @@ public class AllMutatorsExpireIT extends TestingBase {
   Pars pars;
 
   public AllMutatorsExpireIT(Pars p) { pars = p; }
-
 
   @Test
   public void test() {

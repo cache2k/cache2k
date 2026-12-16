@@ -13,7 +13,6 @@ import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.api.InternalCacheInfo;
 import org.cache2k.core.WiredCache;
 import org.cache2k.core.concurrency.ThreadFactoryProvider;
-import org.cache2k.core.timing.TimingUnitTest;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.pinpoint.TimeBox;
@@ -138,7 +137,6 @@ public class TestingBase {
 
   protected String cacheName;
   protected Cache cache;
-
 
   public void setClock(TimeReference c) {
     if (clock != TimeReference.DEFAULT) {

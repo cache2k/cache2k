@@ -1116,8 +1116,6 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     expiredImmediatelyAndRemove();
   }
 
-
-
   public void expiredImmediatelyKeepData() {
     expiredImmediately = true;
     mutationMayStore();

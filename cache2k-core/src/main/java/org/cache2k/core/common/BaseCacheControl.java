@@ -89,7 +89,6 @@ public class BaseCacheControl implements CacheControl {
     return getInfo().getClearedTime();
   }
 
-
   @Override
   public String getImplementation() {
     return getInfo().getImplementation();

@@ -147,6 +147,21 @@ public class SimulatedClockTest {
     assertThat(specialClock.now.get()).isEqualTo(100003);
   }
 
+  /**
+   * A wrapped executor that runs the task in the calling thread must not leave the
+   * thread in executor context, otherwise sleep no longer advances the time.
+   */
+  @Test
+  public void sleepAdvancesAfterTaskInCallingThread() throws InterruptedException {
+    Executor executor = clock.wrapExecutor(Runnable::run);
+    AtomicBoolean inExecutor = new AtomicBoolean();
+    executor.execute(() -> inExecutor.set(SimulatedClock.EXECUTOR_CONTEXT.get()));
+    assertThat(inExecutor.get()).isTrue();
+    long t0 = clock.ticks();
+    clock.sleep(1000);
+    assertThat(clock.ticks()).isGreaterThanOrEqualTo(t0 + 1000);
+  }
+
   @Test
   public void wrappedExecutorCornerCases() {
     Executor executor = clock.wrapExecutor(command -> {
