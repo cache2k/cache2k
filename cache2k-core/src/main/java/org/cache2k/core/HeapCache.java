@@ -138,14 +138,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   private class LazyLoaderExecutor implements Executor {
     @Override
     public void execute(Runnable command) {
+      Executor ex;
       synchronized (lock) {
         checkClosed();
         if (loaderExecutor == this) {
           int threadCount = Runtime.getRuntime().availableProcessors();
           loaderExecutor = provideDefaultLoaderExecutor(threadCount);
         }
-        loaderExecutor.execute(command);
+        ex = loaderExecutor;
       }
+      ex.execute(command);
     }
   }
 
@@ -157,11 +159,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   private class LazyRefreshExecutor implements Executor {
     @Override
     public void execute(Runnable command) {
+      Executor ex;
       synchronized (lock) {
         checkClosed();
-        loaderExecutor.execute(command);
-        refreshExecutor = loaderExecutor;
+        ex = loaderExecutor;
+        refreshExecutor = ex;
       }
+      ex.execute(command);
     }
   }
 
@@ -1578,10 +1582,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     metrics.timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
-      try {
-        refreshExecutor.execute(createFireAndForgetAction(e, Operations.SINGLETON.refresh));
-      } catch (RejectedExecutionException ex) {
-        metrics.refreshRejected();
+    }
+    try {
+      refreshExecutor.execute(createFireAndForgetAction(e, Operations.SINGLETON.refresh));
+    } catch (RejectedExecutionException ex) {
+      metrics.refreshRejected();
+      synchronized (e) {
+        if (e.getTask() != task) { return; }
         if (!rescheduleExpiryAfterRejectedRefresh(e)) {
           expireEntry(e);
         }

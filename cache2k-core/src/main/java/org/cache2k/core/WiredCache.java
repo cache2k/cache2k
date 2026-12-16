@@ -791,17 +791,22 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     metrics().timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
-      if (asyncLoader != null) {
-        enqueueTimerAction(e, ops.refresh);
-        return;
+    }
+    if (asyncLoader != null) {
+      enqueueTimerAction(e, ops.refresh);
+      return;
+    }
+    try {
+      heapCache.getRefreshExecutor().execute(createFireAndForgetAction(e, ops.refresh));
+    } catch (RejectedExecutionException ex) {
+      metrics().refreshRejected();
+      boolean expire;
+      synchronized (e) {
+        if (e.getTask() != task) { return; }
+        expire = !heapCache.rescheduleExpiryAfterRejectedRefresh(e);
       }
-      try {
-        heapCache.getRefreshExecutor().execute(createFireAndForgetAction(e, ops.refresh));
-      } catch (RejectedExecutionException ex) {
-        metrics().refreshRejected();
-        if (!heapCache.rescheduleExpiryAfterRejectedRefresh(e)) {
-          enqueueTimerAction(e, ops.expireEvent);
-        }
+      if (expire) {
+        enqueueTimerAction(e, ops.expireEvent);
       }
     }
   }

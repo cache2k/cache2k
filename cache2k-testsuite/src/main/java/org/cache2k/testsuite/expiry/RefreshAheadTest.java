@@ -111,6 +111,25 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
       });
   }
 
+  /**
+   * A refresh executor may run the refresh in the calling thread, here the timer thread.
+   * The timer event must not submit the refresh holding the entry lock, otherwise the load
+   * runs under the lock and an assertion in {@code EntryAction.completeProcessCallbacks} fails.
+   */
+  @Test
+  public void refreshExecutorRunsInCallingThread() {
+    init(b -> setupTimerLag0(b)
+      .refreshExecutor(Runnable::run)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
+    get(k0);
+    sleep(refreshInterval);
+    await("initial load and refresh", () -> loadRequests.get() == 2);
+    get(k0);
+    assertThat(loadRequests.get())
+      .as("refreshed value is a hit")
+      .isEqualTo(2);
+  }
+
   @Test
   public void checkLegacyPolicyWithDifferentSetup() {
     init(b -> simpleSetup(b).refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
