@@ -4,6 +4,7 @@
 package org.cache2k.core;
 
 import org.cache2k.Cache;
+import org.cache2k.CacheClosedException;
 import org.cache2k.CacheEntry;
 import org.cache2k.core.api.InternalCache;
 import org.cache2k.processor.EntryProcessingException;
@@ -83,6 +84,9 @@ public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements Con
 
   @Override
   public int size() {
+    if (cache.isClosed()) {
+      throw new CacheClosedException(cache);
+    }
     return (int) ((InternalCache<?, ?>) cache).getTotalEntryCount();
   }
 

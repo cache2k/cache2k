@@ -81,9 +81,20 @@ public abstract class BaseCache<K, V> implements InternalCache<K, V> {
 
       @Override
       public int size() {
+        checkClosed();
         return (int) getTotalEntryCount();
       }
     };
+  }
+
+  /**
+   * Throws {@link CacheClosedException} if the cache is closed. Needed by operations that do not
+   * reach the closed check of the heap cache, or that would catch it per entry.
+   */
+  public void checkClosed() {
+    if (isClosed()) {
+      throw new CacheClosedException(this);
+    }
   }
 
   @Override
@@ -101,6 +112,7 @@ public abstract class BaseCache<K, V> implements InternalCache<K, V> {
   @SuppressWarnings("unchecked")
   @Override
   public <X> X requestInterface(Class<X> type) {
+    checkClosed();
     if (type.equals(ConcurrentMap.class) ||
       type.equals(Map.class)) {
       return (X) asMap();
@@ -137,6 +149,7 @@ public abstract class BaseCache<K, V> implements InternalCache<K, V> {
   @Override
   public <@Nullable R> Map<K, EntryProcessingResult<R>> invokeAll(Iterable<? extends K> keys,
                                                         EntryProcessor<K, V, R> entryProcessor) {
+    checkClosed();
     Map<K, EntryProcessingResult<R>> m = new HashMap<>();
     for (K k : keys) {
       try {

@@ -310,6 +310,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     closing = false;
   }
 
+  @Override
   public void checkClosed() {
     if (closing) {
       throw new CacheClosedException(this);
