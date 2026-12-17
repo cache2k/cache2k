@@ -14,11 +14,55 @@ import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.LoadExceptionInfo;
 
 /**
- * Separate with relevant fields for read access only for optimizing the object layout.
+ * The cache entry. This is a combined hash table entry with hashCode and
+ * and collision list (other field) and it contains a double linked list
+ * (next and previous) for the eviction algorithm.
+ *
+ * <p>When an entry is present and its value is updated, the entry objects
+ * stays the same. The entry object is used for locking and coordination of
+ * all concurrent accesses to it.
+ *
+ * <p>The entry is only used as {@link CacheEntry} directly and handed to the
+ * application when it is locked and the values are stable, that is for example
+ * when the loader is called.
  *
  * @author Jens Wilke
  */
-class CompactEntry<K, V> implements CacheEntry<K, V> {
+@SuppressWarnings("unchecked")
+public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
+
+  /**
+   * A value greater as this means it is a time value.
+   */
+  public static final int EXPIRY_TIME_MIN = 32;
+
+  {
+    assert EXPIRY_TIME_MIN <= TimeReference.MINIMUM_TICKS;
+  }
+
+  /**
+   * bigger or equal means entry has / contains valid data
+   */
+  public static final int DATA_VALID = 16;
+
+  /** @see #isVirgin() */
+  public static final int VIRGIN = 0;
+
+  /** @see #isExpiredState() */
+  public static final int EXPIRED = 4;
+
+  /** Expired, but protect entry from removal, since refresh is started. */
+  public static final int EXPIRED_REFRESH_PENDING = 5;
+
+  /**
+   * Content of {@link #misc} after the entry was removed from the hash table.
+   *
+   * @see #isGone()
+   */
+  private static final Object GONE = new Object() {
+    @Override
+    public String toString() { return "GONE"; }
+  };
 
   private final K key;
 
@@ -30,7 +74,7 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
    * never visible outside, see {@link #getValueOrWrapper()}. A {@code null} value is never
    * valid: it is rejected or, with immediate expiry, kept in an {@link ExpiredWrapper}.
    */
-  protected volatile Object valueOrWrapper;
+  private volatile Object valueOrWrapper;
 
   /**
    * Either the spreaded hash code or the integer key in case keys are integers.
@@ -59,15 +103,38 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
    */
   public long hitCnt;
 
-  CompactEntry(K key, int hashCode) {
+  /**
+   * Usually this contains the reference to the timer task. In some cases, like when exceptions
+   * happen we will link to the PiggyBack object to add more information as needed. While
+   * processing, the owner of the processing is the head of the chain.
+   *
+   * <p>Guarded by the entry lock: written only with the entry lock held. Read with the entry
+   * lock held, or without it by the owner of the processing, which reads its own piggy backs
+   * and state (e.g. {@link #getRefreshAheadPolicyData()}); the owner took the entry lock to
+   * start the processing, so it sees at least that state.
+   */
+  private Object misc;
+
+  /** Lru list: pointer to next element or list head */
+  public Entry next;
+
+  /** Lru list: pointer to previous element or list head */
+  public Entry prev;
+
+  /** Marker for Clock-PRO clock */
+  private int hotAndWeight;
+
+  public Entry(K key, int hashCode) {
     this.key = key;
     this.hashCode = hashCode;
   }
 
+  public Entry() { this(null, 0); }
+
   /**
    * Replace the value and keep the state, e.g. when an {@link AccessWrapper} is removed.
    * Setting a value together with a new state is done by
-   * {@link Entry#setValueAndRawExpiry(Object, long)}.
+   * {@link #setValueAndRawExpiry(Object, long)}.
    */
   public void setValueOrWrapper(Object valueOrWrapper) {
     assert Thread.holdsLock(this);
@@ -223,87 +290,6 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
   public K getKeyObj() {
     return key;
   }
-
-}
-
-/**
- * The cache entry. This is a combined hash table entry with hashCode and
- * and collision list (other field) and it contains a double linked list
- * (next and previous) for the eviction algorithm.
- *
- * <p>When an entry is present and its value is updated, the entry objects
- * stays the same. The entry object is used for locking and coordination of
- * all concurrent accesses to it.
- *
- * <p>The entry is only used as {@link CacheEntry} directly and handed to the
- * application when it is locked and the values are stable, that is for example
- * when the loader is called.
- *
- * @author Jens Wilke
- */
-@SuppressWarnings("unchecked")
-public class Entry<K, V> extends CompactEntry<K, V>
-  implements ExaminationEntry<K, V> {
-
-  /**
-   * A value greater as this means it is a time value.
-   */
-  public static final int EXPIRY_TIME_MIN = 32;
-
-  {
-    assert EXPIRY_TIME_MIN <= TimeReference.MINIMUM_TICKS;
-  }
-
-  /**
-   * bigger or equal means entry has / contains valid data
-   */
-  public static final int DATA_VALID = 16;
-
-  /** @see #isVirgin() */
-  public static final int VIRGIN = 0;
-
-  /** @see #isExpiredState() */
-  public static final int EXPIRED = 4;
-
-  /** Expired, but protect entry from removal, since refresh is started. */
-  public static final int EXPIRED_REFRESH_PENDING = 5;
-
-  /**
-   * Content of {@link #misc} after the entry was removed from the hash table.
-   *
-   * @see #isGone()
-   */
-  private static final Object GONE = new Object() {
-    @Override
-    public String toString() { return "GONE"; }
-  };
-
-  /**
-   * Usually this contains the reference to the timer task. In some cases, like when exceptions
-   * happen we will link to the PiggyBack object to add more information as needed. While
-   * processing, the owner of the processing is the head of the chain.
-   *
-   * <p>Guarded by the entry lock: written only with the entry lock held. Read with the entry
-   * lock held, or without it by the owner of the processing, which reads its own piggy backs
-   * and state (e.g. {@link #getRefreshAheadPolicyData()}); the owner took the entry lock to
-   * start the processing, so it sees at least that state.
-   */
-  private Object misc;
-
-  /** Lru list: pointer to next element or list head */
-  public Entry next;
-
-  /** Lru list: pointer to previous element or list head */
-  public Entry prev;
-
-  /** Marker for Clock-PRO clock */
-  private int hotAndWeight;
-
-  public Entry(K key, int hashCode) {
-    super(key, hashCode);
-  }
-
-  public Entry() { this(null, 0); }
 
   /**
    * Provide cache entry for inspection by policies, e.g. the expiry policy.
