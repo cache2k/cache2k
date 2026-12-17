@@ -67,6 +67,44 @@
       </loader>
     </cache>
     <cache>
+      <name>unknownContainer</name>
+      <bla>
+        <type>java.util.Date</type>
+      </bla>
+    </cache>
+    <cache>
+      <name>numberParseError</name>
+      <entryCapacity>many</entryCapacity>
+    </cache>
+    <cache>
+      <name>valueRejected</name>
+      <idleScanTime>0</idleScanTime>
+    </cache>
+    <cache>
+      <name>beanNoDefaultConstructor</name>
+      <loader>
+        <bean>
+          <type>org.cache2k.config.CustomizationReferenceSupplier</type>
+        </bean>
+      </loader>
+    </cache>
+    <cache>
+      <name>beanValidationError</name>
+      <loader>
+        <bean>
+          <type>org.cache2k.config.CustomizationSupplierByClassName</type>
+        </bean>
+      </loader>
+    </cache>
+    <cache>
+      <name>sectionNoDefaultConstructor</name>
+      <sections>
+        <bla>
+          <type>org.cache2k.extra.config.test.NoDefaultConstructorSection</type>
+        </bla>
+      </sections>
+    </cache>
+    <cache>
       <name>withFeature</name>
       <features>
         <feature>

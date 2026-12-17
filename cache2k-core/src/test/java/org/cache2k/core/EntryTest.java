@@ -108,6 +108,11 @@ public class EntryTest {
     assertThat(num2processingStateText(NOTIFY)).isEqualTo("NOTIFY");
     assertThat(num2processingStateText(PINNED)).isEqualTo("PINNED");
     assertThat(num2processingStateText(LAST)).isEqualTo("LAST");
+    assertThat(num2processingStateText(LOAD_COMPLETE)).isEqualTo("LOAD_COMPLETE");
+    assertThat(num2processingStateText(EVICT)).isEqualTo("EVICT");
+    assertThat(num2processingStateText(LOAD_ASYNC)).isEqualTo("LOAD_ASYNC");
+    assertThat(num2processingStateText(WRITE_ASYNC)).isEqualTo("WRITE_ASYNC");
+    assertThat(num2processingStateText(-1)).isEqualTo("UNKNOWN");
   }
 
   @Test

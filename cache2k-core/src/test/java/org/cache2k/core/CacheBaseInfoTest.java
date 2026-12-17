@@ -3,6 +3,10 @@
 
 package org.cache2k.core;
 
+import org.cache2k.Cache;
+import org.cache2k.Cache2kBuilder;
+import org.cache2k.core.api.InternalCache;
+import org.cache2k.core.api.InternalCacheInfo;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -22,6 +26,28 @@ public class CacheBaseInfoTest {
     assertThat(formatMillisPerLoad(v)).isEqualTo("2.346");
     v = 0.04;
     assertThat(formatMillisPerLoad(v)).isEqualTo("0.04");
+  }
+
+  /**
+   * Info of a cache with a weigher shows the weight instead of the capacity.
+   */
+  @Test
+  public void infoWithWeigher() {
+    Cache<Integer, Integer> c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .name(CacheBaseInfoTest.class, "infoWithWeigher")
+      .weigher((key, value) -> value)
+      .maximumWeight(100)
+      .build();
+    c.put(1, 7);
+    InternalCacheInfo info = c.requestInterface(InternalCache.class).getConsistentInfo();
+    assertThat(info.getName()).isEqualTo(c.getName());
+    assertThat(info.getScanCount()).isGreaterThanOrEqualTo(0);
+    assertThat(info.isIntegrityFailure()).isFalse();
+    assertThat(info.getFailedIntegrityChecks()).isEmpty();
+    assertThat(info.toString())
+      .contains("maximumWeight=100, ")
+      .contains("currentWeight=7, ");
+    c.close();
   }
 
 }

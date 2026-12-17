@@ -257,6 +257,46 @@ public class IntegrationTest {
 
 
   @Test
+  public void unknownContainer() {
+    assertConfigurationException("unknownContainer", "Unknown property");
+  }
+
+  @Test
+  public void numberParseError() {
+    assertConfigurationException("numberParseError", "Cannot parse number: 'many'");
+  }
+
+  @Test
+  public void valueRejected() {
+    assertConfigurationException("valueRejected", "Value '0' rejected: idleScanTime must be greater than 0");
+  }
+
+  @Test
+  public void beanNoDefaultConstructor() {
+    assertConfigurationException("beanNoDefaultConstructor", "Cannot instantiate bean");
+  }
+
+  @Test
+  public void beanValidationError() {
+    assertConfigurationException("beanValidationError", "Validation error 'CustomizationSupplierByClassName'");
+  }
+
+  @Test
+  public void sectionNoDefaultConstructor() {
+    assertConfigurationException("sectionNoDefaultConstructor", "Cannot instantiate section class");
+  }
+
+  private static void assertConfigurationException(String cacheName, String message) {
+    assertThatCode(() ->
+      new Cache2kBuilder<String, String>() { }
+        .manager(getInstance("specialCases"))
+        .name(cacheName)
+        .build().close())
+      .isInstanceOf(ConfigurationException.class)
+      .hasMessageContaining(message);
+  }
+
+  @Test
   public void featureEnabled() {
     Cache c =
       new Cache2kBuilder<String, String>() { }

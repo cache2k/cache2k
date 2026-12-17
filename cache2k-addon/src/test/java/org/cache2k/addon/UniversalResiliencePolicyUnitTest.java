@@ -18,6 +18,7 @@ import java.util.concurrent.TimeUnit;
 
 import static java.util.concurrent.TimeUnit.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * Unit test without cache for default resilience policy.
@@ -259,6 +260,43 @@ public class UniversalResiliencePolicyUnitTest {
     b.setLoadTime(0);
     t = p.retryLoadAfter("key", b);
     assertThat(t).isEqualTo(500);
+  }
+
+  /**
+   * Retry interval is constant, not more than the maximum retry interval.
+   */
+  @Test
+  public void constructWithResilienceDurationAndRetryInterval() {
+    UniversalResiliencePolicy p = new UniversalResiliencePolicy(10_000, 1_000);
+    assertThat(p.getRetryInterval()).isEqualTo(1_000);
+    assertThat(p.getMaxRetryInterval()).isEqualTo(1_000);
+    InfoBean b = new InfoBean();
+    b.setLoadTime(100);
+    assertThat(p.retryLoadAfter("key", b)).isEqualTo(1_100);
+    b.incrementRetryCount();
+    assertThat(p.retryLoadAfter("key", b)).isEqualTo(1_100);
+  }
+
+  @Test
+  public void multiplierBelowOneRejected() {
+    assertThatCode(() -> new UniversalResiliencePolicy(10_000, 1_000, 1_000, 0.5))
+      .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  /**
+   * A resilience duration or retry interval of 0 or {@code Long.MAX_VALUE} is returned
+   * as is, which means no suppression or retry, or forever.
+   */
+  @Test
+  public void noResilienceAndNoRetry() {
+    InfoBean b = new InfoBean();
+    b.setLoadTime(100);
+    UniversalResiliencePolicy p = new UniversalResiliencePolicy(0, 0);
+    assertThat(p.suppressExceptionUntil("key", b, DUMMY_ENTRY)).isEqualTo(0);
+    assertThat(p.retryLoadAfter("key", b)).isEqualTo(0);
+    p = new UniversalResiliencePolicy(Long.MAX_VALUE, Long.MAX_VALUE);
+    assertThat(p.suppressExceptionUntil("key", b, DUMMY_ENTRY)).isEqualTo(Long.MAX_VALUE);
+    assertThat(p.retryLoadAfter("key", b)).isEqualTo(Long.MAX_VALUE);
   }
 
   @SuppressWarnings("unused")

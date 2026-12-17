@@ -240,7 +240,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     if (cfg.getLoader() != null) {
       Object obj = ctx.createCustomization(cfg.getLoader());
       CacheLoader<K, V> simpleLoader = (CacheLoader) obj;
-      loader = (key, startTime, currentEntry) -> simpleLoader.load(key);
+      loader = simpleLoader instanceof AutoCloseable ?
+        new ClosingLoaderAdapter<>(simpleLoader) :
+        (key, startTime, currentEntry) -> simpleLoader.load(key);
     } else if (cfg.getAdvancedLoader() != null) {
       AdvancedCacheLoader<K, V> advanceLoader = ctx.createCustomization(cfg.getAdvancedLoader());
       loader =
@@ -1955,6 +1957,31 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * created from the hashCode field.
    */
   public K keyObjFromEntry(Entry<K, V> e) { return e.getKeyObj(); }
+
+  /**
+   * Adapts a {@link CacheLoader} that implements {@link AutoCloseable}, so it is closed
+   * with the cache.
+   */
+  static final class ClosingLoaderAdapter<K, V> implements AdvancedCacheLoader<K, V>, AutoCloseable {
+
+    private final CacheLoader<K, V> loader;
+
+    ClosingLoaderAdapter(CacheLoader<K, V> loader) {
+      this.loader = loader;
+    }
+
+    @Override
+    public V load(K key, long startTime, @Nullable CacheEntry<K, V> currentEntry)
+      throws Exception {
+      return loader.load(key);
+    }
+
+    @Override
+    public void close() throws Exception {
+      ((AutoCloseable) loader).close();
+    }
+
+  }
 
   public StampedHash<K, V> createHashTable() {
     return new StampedHash<>(this);

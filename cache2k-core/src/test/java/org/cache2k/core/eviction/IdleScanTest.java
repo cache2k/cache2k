@@ -5,6 +5,7 @@ package org.cache2k.core.eviction;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.core.api.InternalConfig;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -136,6 +137,38 @@ public class IdleScanTest {
     clock.sleep(500);
     assertThat(cache.asMap().size()).isEqualTo(0);
     assertThat(cache.toString()).contains("idleScanRoundCompleted=1");
+    cache.close();
+  }
+
+  /**
+   * Idle scan with a segmented eviction, see {@link org.cache2k.core.SegmentedEviction}:
+   * scan rounds start and scan in all segments.
+   */
+  @Test
+  public void idleScanSegmented() throws InterruptedException, ExecutionException {
+    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
+    Cache<Integer, Integer> cache =
+      of(Integer.class, Integer.class)
+        .timeReference(clock)
+        .scheduler(clock)
+        .executor(clock.wrapExecutor(Runnable::run))
+        .idleScanTime(1_000, MILLISECONDS)
+        .with(InternalConfig.class, b -> b.evictionSegmentCount(2))
+        .loader(k -> k)
+        .build();
+    assertThat(cache.toString()).contains("eviction1=");
+    cache.loadAll(range(1_000, 10)).get();
+    clock.sleep(500);
+    cache.loadAll(range(2_000, 10)).get();
+    clock.sleep(500);
+    assertThat(cache.asMap().size()).isEqualTo(20);
+    clock.sleep(1_000);
+    assertThat(cache.asMap().size())
+      .as("first entries are evicted after one idle scan round")
+      .isLessThanOrEqualTo(10);
+    clock.sleep(2_000);
+    assertThat(cache.asMap().size()).isEqualTo(0);
+    assertThat(cache.toString()).contains("idleScanRoundCompleted=");
     cache.close();
   }
 

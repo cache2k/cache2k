@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -129,6 +130,66 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     assertThat(loadRequests.get())
       .as("refreshed value is a hit")
       .isEqualTo(2);
+  }
+
+  final AtomicInteger rejectedRefreshes = new AtomicInteger();
+
+  void rejectRefresh(Runnable command) {
+    rejectedRefreshes.incrementAndGet();
+    throw new RejectedExecutionException();
+  }
+
+  /**
+   * The refresh executor rejects the refresh at the expiry time, the entry expires.
+   */
+  @Test
+  public void refreshRejectedAtExpiryTimeExpires() {
+    init(b -> setupTimerLag0(b)
+      .refreshExecutor(this::rejectRefresh)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
+    get(k0);
+    sleep(refreshInterval);
+    await("is expired and removed from cache", () -> asMap().size() == 0);
+    assertThat(rejectedRefreshes.get()).isEqualTo(1);
+    assertThat(loadRequests.get())
+      .as("only the initial load")
+      .isEqualTo(1);
+  }
+
+  /**
+   * The refresh is due before the expiry time and the refresh executor rejects it. The entry
+   * stays until its expiry time.
+   */
+  @Test
+  public void refreshRejectedBeforeExpiryTimeKeepsEntryUntilExpiry() {
+    long refreshAhead = refreshInterval / 2;
+    init(b -> setupTimerLag0(b)
+      .refreshExecutor(this::rejectRefresh)
+      .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
+        @Override
+        public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
+          return ctx.getExpiryTime() - refreshAhead;
+        }
+
+        @Override
+        public int minimumAccessCount(RefreshContext<K, V, Object> ctx, long refreshTime) {
+          return 0;
+        }
+      }));
+    long t0 = now();
+    get(k0);
+    sleep(refreshAhead + 1);
+    if (now() < t0 + refreshInterval) {
+      assertThat(containsKey(k0))
+        .as("not expired after the rejected refresh")
+        .isTrue();
+    }
+    sleep(refreshInterval);
+    await("is expired and removed from cache", () -> asMap().size() == 0);
+    assertThat(rejectedRefreshes.get()).isEqualTo(1);
+    assertThat(loadRequests.get())
+      .as("only the initial load")
+      .isEqualTo(1);
   }
 
   @Test

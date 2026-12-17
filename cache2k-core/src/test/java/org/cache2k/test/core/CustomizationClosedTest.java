@@ -3,9 +3,12 @@
 
 package org.cache2k.test.core;
 
+import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.CacheException;
 import org.cache2k.CacheEntry;
 import org.cache2k.expiry.ExpiryPolicy;
+import org.cache2k.io.CacheLoader;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;
 import org.cache2k.operation.Scheduler;
@@ -20,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 /**
  * @author Jens Wilke
@@ -60,6 +64,36 @@ public class CustomizationClosedTest extends TestingBase {
       .timeReference(new MyTimeReference()));
   }
 
+  @Test
+  public void loader() {
+    check(builder().loader(new MyLoader()));
+  }
+
+  /**
+   * An exception from {@code close()} of a customization is propagated by the cache close.
+   */
+  @Test
+  public void closeException() {
+    Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
+      .loader(new ThrowingCloseLoader())
+      .build();
+    assertThatCode(c::close)
+      .isInstanceOf(CacheException.class)
+      .hasMessageContaining("loader.close() exception");
+  }
+
+  static class ThrowingCloseLoader implements CacheLoader<Integer, Integer>, AutoCloseable {
+    @Override
+    public Integer load(Integer key) {
+      return key;
+    }
+
+    @Override
+    public void close() throws Exception {
+      throw new Exception("ouch");
+    }
+  }
+
   void check(Cache2kBuilder b) {
     b.build().close();
     assertThat(unclosed.get())
@@ -84,6 +118,13 @@ public class CustomizationClosedTest extends TestingBase {
     @Override
     public long retryLoadAfter(Object key, LoadExceptionInfo loadExceptionInfo) {
       return 0;
+    }
+  }
+
+  class MyLoader extends Common implements CacheLoader {
+    @Override
+    public Object load(Object key) {
+      return key;
     }
   }
 

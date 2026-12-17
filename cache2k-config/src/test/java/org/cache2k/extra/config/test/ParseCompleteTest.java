@@ -12,7 +12,9 @@ import org.cache2k.extra.config.generic.StaxConfigTokenizer;
 import org.cache2k.extra.config.generic.VariableExpander;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -85,6 +87,46 @@ public class ParseCompleteTest {
       VariableExpander expander = new StandardVariableExpander();
       expander.expand(cfg);
     }).isInstanceOf(ConfigurationException.class);
+  }
+
+  /**
+   * The tokens and the parsed configuration print their content, used in error messages and
+   * for debugging.
+   */
+  @Test
+  public void tokensToString() throws Exception {
+    ConfigurationTokenizer pp = tokenizer(
+      "<cache2k><version>1.0</version><caches><cache><name>c</name></cache></caches></cache2k>");
+    List<String> tokens = new ArrayList<>();
+    ConfigurationTokenizer.Item item;
+    while ((item = pp.next()) != null) {
+      tokens.add(item.toString());
+    }
+    assertThat(tokens).contains(
+      "Nest{sectionName='cache2k'}",
+      "Property{name='version', value='1.0'}",
+      "Unnest");
+    ParsedConfiguration cfg = ConfigurationParser.parse(tokenizer(
+      "<cache2k><caches><cache><name>c</name></cache></caches></cache2k>"));
+    ParsedConfiguration cache = cfg.getSection("caches").getSection("c");
+    cache.setType("type");
+    assertThat(cache.toString()).isEqualTo("ParsedSection{container=caches, name=c, type=type");
+  }
+
+  /**
+   * A property after a section, in a container of sections.
+   */
+  @Test
+  public void sectionStartExpected() {
+    assertThatCode(() -> ConfigurationParser.parse(tokenizer(
+      "<cache2k><caches><cache><name>c</name></cache><bla>x</bla></caches></cache2k>")))
+      .isInstanceOf(ConfigurationException.class)
+      .hasMessageContaining("section start expected");
+  }
+
+  private static ConfigurationTokenizer tokenizer(String xml) throws Exception {
+    return new StaxConfigTokenizer("test",
+      new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), null);
   }
 
   @Test

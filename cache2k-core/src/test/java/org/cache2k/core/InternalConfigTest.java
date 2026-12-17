@@ -17,6 +17,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.cache2k.test.core.StaticUtil.enforceWiredCache;
 
 /**
  * Explicit tests for internal config options
@@ -40,6 +41,31 @@ public class InternalConfigTest {
             b.evictionSegmentCount(32))
         .build();
     assertThat(cache.toString()).contains("eviction31=");
+    cache.close();
+  }
+
+  /**
+   * A weight update in a wired cache runs the eviction of all segments, see
+   * {@link SegmentedEviction#evictEventually()}.
+   */
+  @Test
+  public void segmentedEvictionWeightUpdateWiredCache() {
+    long maximumWeight = 2_000;
+    Cache<Integer, Integer> cache = enforceWiredCache(
+      Cache2kBuilder.of(Integer.class, Integer.class)
+        .with(InternalConfig.class, b -> b.evictionSegmentCount(2))
+        .weigher((key, value) -> value)
+        .maximumWeight(maximumWeight))
+        .build();
+    assertThat(cache.toString()).contains("eviction1=");
+    for (int i = 0; i < 1_000; i++) {
+      cache.put(i, 1);
+    }
+    for (int i = 0; i < 1_000; i++) {
+      cache.put(i, 10);
+    }
+    assertThat(CacheControl.of(cache).getTotalWeight())
+      .isLessThanOrEqualTo(maximumWeight);
     cache.close();
   }
 
