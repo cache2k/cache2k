@@ -44,6 +44,7 @@ public class OperationCompletion<K> {
       BULK_OP_EXCEPTION.compareAndSet(this, null, exception);
     }
     int i = BULK_OP_COUNT.decrementAndGet(this);
+    assert i >= 0;
     if (i == 0) { allCompleted(); }
   }
 

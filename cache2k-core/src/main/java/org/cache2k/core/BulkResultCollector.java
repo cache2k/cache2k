@@ -32,6 +32,7 @@ public class BulkResultCollector<K, V> {
    * Return result map or throw exception if every map entry has an exception.
    */
   public Map<K, V> mapOrThrowIfAllFaulty() {
+    assert exceptionCount <= map.size();
     if (exceptionCount > 0 && exceptionCount == map.size()) {
       throw getAnyLoaderException();
     }
@@ -57,6 +58,8 @@ public class BulkResultCollector<K, V> {
 
   public static CacheLoaderException createBulkLoaderException(
     int exceptionCount, int operationCount, Throwable example) {
+    assert example != null;
+    assert exceptionCount > 0;
     if (exceptionCount > 1) {
       String txt =
         exceptionCount + " out of " + operationCount + " requests" +

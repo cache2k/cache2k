@@ -48,8 +48,7 @@ class DynamicTiming<K, V> extends StaticTiming<K, V> {
   }
 
   public long calculateExpiry(Entry<K, V> entry, V value, long loadTime) {
-    if (entry.isDataAvailable() || entry.isExpiredState()
-      || entry.getRawExpiry() == Entry.EXPIRED_REFRESH_PENDING) {
+    if (!entry.isVirgin()) {
       return calcExpiry(entry.getKey(), value, loadTime,
         entry.getInspectionEntry());
     } else {

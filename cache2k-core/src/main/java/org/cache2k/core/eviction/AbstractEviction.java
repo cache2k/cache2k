@@ -120,13 +120,18 @@ public abstract class AbstractEviction implements Eviction {
    @Override
   public boolean submitWithoutTriggeringEviction(Entry e) {
     synchronized (lock) {
-      if (e.isNotYetInsertedInReplacementList()) {
-        insertIntoReplacementList(e);
-        newEntryCounter++;
-      } else {
-        removeEventually(e);
-      }
+      assert e.isNotYetInsertedInReplacementList();
+      insertIntoReplacementList(e);
+      assert !e.isRemovedFromReplacementList();
+      newEntryCounter++;
       return isEvictionNeeded(1);
+    }
+  }
+
+  @Override
+  public void removeWithoutTriggeringEviction(Entry e, int reason) {
+    synchronized (lock) {
+      removeEventually(e, reason);
     }
   }
 
@@ -159,6 +164,7 @@ public abstract class AbstractEviction implements Eviction {
    * Called upon eviction or deletion
    */
   protected void updateTotalWeightForRemove(Entry e) {
+    assert Thread.holdsLock(lock);
     if (!isWeigherPresent()) {
       return;
     }
@@ -168,6 +174,7 @@ public abstract class AbstractEviction implements Eviction {
   }
 
   private int getWeightFromEntry(Entry e) {
+    assert Thread.holdsLock(lock);
     return decompressWeight(e.getCompressedWeight());
   }
 
@@ -189,6 +196,7 @@ public abstract class AbstractEviction implements Eviction {
    * weigher for deletion again, which may cause wrong counts.
    */
   protected void updateAccumulatedWeightInLock(Entry e) {
+    assert Thread.holdsLock(lock);
     Object v = e.getValueOrException();
     int requestedCompressedWeight = compressWeight(calculateWeight(e, v));
     if (e.getCompressedWeight() != requestedCompressedWeight) {
@@ -212,14 +220,13 @@ public abstract class AbstractEviction implements Eviction {
    * An entry may be removed already if we race with {@link #removeAll}
    * which is triggered by {@link org.cache2k.Cache#clear}
    */
-  private void removeEventually(Entry e) {
+  private void removeEventually(Entry e, int reason) {
     if (!e.isRemovedFromReplacementList()) {
       removeFromReplacementList(e);
       updateTotalWeightForRemove(e);
-      long nrt = e.getRawExpiry();
-      if (nrt == (Entry.GONE + Entry.EXPIRED)) {
+      if (reason == REMOVED_EXPIRED) {
         expiredRemovedCnt++;
-      } else if (nrt == (Entry.GONE + Entry.VIRGIN)) {
+      } else if (reason == REMOVED_VIRGIN) {
         virginRemovedCnt++;
       } else {
         removedCnt++;
@@ -285,6 +292,7 @@ public abstract class AbstractEviction implements Eviction {
   }
 
   private Entry[] fillEvictionChunk(int spaceNeeded) {
+    assert Thread.holdsLock(lock);
     if (!isEvictionNeeded(spaceNeeded)) {
       return null;
     }
@@ -299,11 +307,13 @@ public abstract class AbstractEviction implements Eviction {
     evictionRunningCount += chunk.length;
     for (int i = 0; i < chunk.length; i++) {
       chunk[i] = findEvictionCandidate();
+      assert !chunk[i].isRemovedFromReplacementList();
     }
     return chunk;
   }
 
   private int evictChunk(Entry[] chunk, int spaceNeeded) {
+    assert !Thread.holdsLock(lock);
     if (chunk == null) { return 0; }
     int processCount = removeFromHash(chunk);
     synchronized (lock) {
@@ -337,6 +347,8 @@ public abstract class AbstractEviction implements Eviction {
    }
 
   private Entry[] fillEvictChunkWithIdlers(int maxScan) {
+    assert maxScan > 0;
+    assert Thread.holdsLock(lock);
     Entry[] chunk = evictChunkReuse;
     evictChunkReuse = null;
     if (chunk == null) { chunk = new Entry[chunkSize]; }
@@ -344,6 +356,7 @@ public abstract class AbstractEviction implements Eviction {
     long stopScanCount = getScanCount() + maxScan;
     while (i < chunk.length && getScanCount() < stopScanCount) {
       chunk[i] = findIdleCandidate((int) (stopScanCount - getScanCount()));
+      assert chunk[i] == null || !chunk[i].isRemovedFromReplacementList();
       if (chunk[i] == null) { break; }
       i++;
     }
@@ -411,15 +424,16 @@ public abstract class AbstractEviction implements Eviction {
     int processCount = 0;
     for (int i = 0; i < chunk.length; i++) {
       Entry e = chunk[i];
+      Entry.ProcessingOwner owner;
       synchronized (e) {
         if (e.isGone() || e.isProcessing()) {
           chunk[i] = null; continue;
         }
-        e.startProcessing(Entry.ProcessingState.EVICT, null);
+        owner = e.startProcessing(Entry.PROCESSING_EVICT);
       }
       listener.onEvictionFromHeap(e);
       synchronized (e) {
-        e.processingDone();
+        e.processingDone(owner);
         heapCache.removeEntryForEviction(e);
       }
       processCount++;
@@ -543,8 +557,10 @@ public abstract class AbstractEviction implements Eviction {
 
   @Override
   public final long removeAll() {
+    assert Thread.holdsLock(lock);
     long removedCount = removeAllFromReplacementList();
     totalWeight = 0;
+    assert getSize() == 0;
     return removedCount;
   }
 

@@ -220,6 +220,7 @@ public class WiredCache<K, V> extends BaseCache<K, V>
 
   private CompletableFuture<Void> executeSyncBulkOp(Semantic operation, Set<K> keys,
                                                     boolean propagateLoadException) {
+    assert propagateLoadException; // always true in our case. simplify?
     CompletableFuture<Void> future = new CompletableFuture<>();
     Runnable runnable = () -> {
       Throwable t;
@@ -247,6 +248,7 @@ public class WiredCache<K, V> extends BaseCache<K, V>
    * Expects bulk loader is available.
    */
   private <R> BulkAction<K, V, R> syncBulkOp(Semantic<K, V, R> op, Set<K> keys) {
+    assert bulkCacheLoader != null;
     AsyncBulkCacheLoader<K, V> myLoader = (keySet, contexts, callback) -> {
       try {
         callback.onLoadSuccess(bulkCacheLoader.loadAll(keySet));
@@ -284,6 +286,7 @@ public class WiredCache<K, V> extends BaseCache<K, V>
    */
   private <R> CompletableFuture<BulkAction<K, V, R>> asyncBulkOp(
     Semantic<K, V, R> op, Set<K> keys, boolean completeExceptionally) {
+    assert keys.size() > 0;
     CompletableFuture<BulkAction<K, V, R>> future = new CompletableFuture<>();
     BulkAction<?, ?, ?> action =
       new BulkAction<K, V, R>(heapCache, this, asyncLoader, keys) {
@@ -395,10 +398,6 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     return HeapCache.returnValue(v);
   }
 
-  V returnValue(Entry<K, V> e) {
-    return returnValue(e.getValueOrException());
-  }
-
   Entry<K, V> lookupQuick(K key) {
     return heapCache.lookupEntry(key);
   }
@@ -406,8 +405,15 @@ public class WiredCache<K, V> extends BaseCache<K, V>
   @Override
   public @Nullable V get(K key) {
     Entry<K, V> e = lookupQuick(key);
-    if (e != null && e.hasFreshData(getClock())) {
-      return returnValue(e);
+    if (e != null) {
+      Object v = e.getRawValueOrWrapper();
+      if (v != null && !(v instanceof ValueWrapper)) {
+        return (V) v;
+      }
+      v = Entry.freshValueOrWrapper(v, getClock());
+      if (v != null) {
+        return returnValue(v);
+      }
     }
     return returnValue(execute(key, e, ops.get(key)));
    }
@@ -510,8 +516,11 @@ public class WiredCache<K, V> extends BaseCache<K, V>
       if (processedKeys.contains(key)) { continue; }
       Entry<K, V> e = lookupQuick(key);
       if (e != null) {
-        if (e.hasFreshData(getClock())) {
-          collect.put(key, e.getValueOrException());
+        Object v = e.getRawValueOrWrapper();
+        if (v != null && !(v instanceof ValueWrapper)) {
+          collect.put(key, v);
+        } else if ((v = Entry.freshValueOrWrapper(v, getClock())) != null) {
+          collect.put(key, Entry.toValueOrException(v));
         } else {
           metrics().heapHitButNoRead();
           missingKeys.add(key);
@@ -634,8 +643,15 @@ public class WiredCache<K, V> extends BaseCache<K, V>
   @Override
   public @Nullable V peek(K key) {
     Entry<K, V> e = lookupQuick(key);
-    if (e != null && e.hasFreshData(getClock())) {
-      return returnValue(e);
+    if (e != null) {
+      Object v = e.getRawValueOrWrapper();
+      if (v != null && !(v instanceof ValueWrapper)) {
+        return (V) v;
+      }
+      v = Entry.freshValueOrWrapper(v, getClock());
+      if (v != null) {
+        return returnValue(v);
+      }
     }
     return returnValue(execute(key, ops.peek(key)));
   }
@@ -788,6 +804,9 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     metrics().timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
+      assert !e.isGone();
+      assert !e.isExpiredState();
+      assert heapCache.clock.ticks() >= Math.abs(e.getRawExpiry());
     }
     enqueueTimerAction(e, ops.expireEvent);
   }
@@ -807,6 +826,7 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     metrics().timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
+      assert !e.isGone();
     }
     if (asyncLoader != null) {
       enqueueTimerAction(e, ops.refresh);

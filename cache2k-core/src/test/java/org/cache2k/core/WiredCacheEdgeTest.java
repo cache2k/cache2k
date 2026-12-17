@@ -7,6 +7,7 @@ import org.cache2k.Cache;
 import org.cache2k.CacheEntry;
 import org.cache2k.CacheException;
 import org.cache2k.event.CacheEntryCreatedListener;
+import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.CacheWriter;
 import org.cache2k.io.LoadExceptionInfo;
@@ -144,6 +145,134 @@ public class WiredCacheEdgeTest extends TestingBase {
     } finally {
       Thread.interrupted();
     }
+  }
+
+  /**
+   * An explicit remove of an expired entry that is kept counts as remove, not as
+   * expiry. The expiry is counted once, when the entry expired.
+   */
+  @Test
+  public void removeExpiredKeptEntryCountsAsRemove() {
+    Cache<Integer, Integer> c = builder()
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) -> { })
+      .keepDataAfterExpired(true)
+      .build();
+    c.put(1, 1);
+    c.expireAt(1, ExpiryTimeValues.NOW);
+    assertThat(getInfo().getExpiredCount()).isEqualTo(1);
+    c.invoke(1, entry -> { entry.remove(); return null; });
+    assertThat(getInfo().getRemoveCount()).isEqualTo(1);
+    assertThat(getInfo().getExpiredCount()).isEqualTo(1);
+    assertThat(c.asMap()).isEmpty();
+  }
+
+  /**
+   * A loaded null with immediate expiry is kept expired. A following load exception is not
+   * suppressed, since there is no value to return instead.
+   */
+  @Test
+  public void exceptionNotSuppressedAfterExpiredNullValue() {
+    exceptionNotSuppressedAfterExpiredNullValue(false);
+  }
+
+  @Test
+  public void exceptionNotSuppressedAfterExpiredNullValueWired() {
+    exceptionNotSuppressedAfterExpiredNullValue(true);
+  }
+
+  private void exceptionNotSuppressedAfterExpiredNullValue(boolean wired) {
+    AtomicInteger loads = new AtomicInteger();
+    org.cache2k.Cache2kBuilder<Integer, Integer> b = builder()
+      .keepDataAfterExpired(true)
+      .loader(key -> {
+        if (loads.incrementAndGet() == 1) {
+          return null;
+        }
+        throw new IllegalStateException("load");
+      })
+      .expiryPolicy((key, value, startTime, currentEntry) ->
+        value == null ? ExpiryTimeValues.NOW : ExpiryTimeValues.ETERNAL)
+      .resiliencePolicy(new ResiliencePolicy<Integer, Integer>() {
+        @Override
+        public long suppressExceptionUntil(Integer key,
+                                           LoadExceptionInfo<Integer, Integer> loadExceptionInfo,
+                                           CacheEntry<Integer, Integer> cachedEntry) {
+          return loadExceptionInfo.getLoadTime() + 60_000;
+        }
+
+        @Override
+        public long retryLoadAfter(Integer key,
+                                   LoadExceptionInfo<Integer, Integer> loadExceptionInfo) {
+          return loadExceptionInfo.getLoadTime() + 60_000;
+        }
+      });
+    if (wired) {
+      b.addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) -> { });
+    }
+    Cache<Integer, Integer> c = b.build();
+    assertThat(c.get(1)).isNull();
+    assertThatCode(() -> c.get(1)).isInstanceOf(CacheLoaderException.class);
+    assertThatCode(() -> c.get(1))
+      .as("exception is cached")
+      .isInstanceOf(CacheLoaderException.class);
+    assertThat(loads.get()).isEqualTo(2);
+  }
+
+  /**
+   * A duplicate callback of a completed async load is rejected and does not disturb another
+   * load of the same entry that is in flight.
+   */
+  @Test
+  public void duplicateAsyncCallbackDoesNotDisturbNextLoad() throws Exception {
+    java.util.List<org.cache2k.io.AsyncCacheLoader.Callback<Integer>> callbacks =
+      new java.util.concurrent.CopyOnWriteArrayList<>();
+    Cache<Integer, Integer> c = builder()
+      .loader((org.cache2k.io.AsyncCacheLoader<Integer, Integer>)
+        (key, context, callback) -> callbacks.add(callback))
+      .build();
+    CompletableFuture<Void> first = c.reloadAll(java.util.Collections.singletonList(1));
+    org.cache2k.pinpoint.Await.waitFor("first load started", () -> callbacks.size() == 1);
+    callbacks.get(0).onLoadSuccess(1);
+    first.get(60, java.util.concurrent.TimeUnit.SECONDS);
+    assertThat(c.peek(1)).isEqualTo(1);
+    CompletableFuture<Void> second = c.reloadAll(java.util.Collections.singletonList(1));
+    org.cache2k.pinpoint.Await.waitFor("second load started", () -> callbacks.size() == 2);
+    assertThatCode(() -> callbacks.get(0).onLoadSuccess(99))
+      .as("duplicate callback of the first load")
+      .isInstanceOf(IllegalStateException.class);
+    assertThat(second.isDone()).isFalse();
+    callbacks.get(1).onLoadSuccess(2);
+    second.get(60, java.util.concurrent.TimeUnit.SECONDS);
+    assertThat(c.peek(1)).isEqualTo(2);
+  }
+
+  /**
+   * The entry state shows the action and its step while it processes the entry.
+   */
+  @Test
+  public void entryStateShowsActionStep() throws Exception {
+    java.util.concurrent.CountDownLatch started = new java.util.concurrent.CountDownLatch(1);
+    java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+    Cache<Integer, Integer> c = builder()
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) -> { })
+      .loader(key -> {
+        started.countDown();
+        org.cache2k.pinpoint.Await.awaitLatch(release);
+        return key;
+      })
+      .build();
+    Thread t = new Thread(() -> c.get(1), "entryStateShowsActionStep");
+    t.start();
+    try {
+      org.cache2k.pinpoint.Await.awaitLatch(started);
+      assertThat(((org.cache2k.core.api.InternalCache<Integer, Integer>) c).getEntryState(1))
+        .contains("processing=action:LOAD,");
+    } finally {
+      release.countDown();
+      org.cache2k.pinpoint.Await.joinThread(t);
+    }
+    assertThat(((org.cache2k.core.api.InternalCache<Integer, Integer>) c).getEntryState(1))
+      .doesNotContain("processing=");
   }
 
 }

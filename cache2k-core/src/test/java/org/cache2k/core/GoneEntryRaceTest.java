@@ -68,7 +68,9 @@ public class GoneEntryRaceTest extends TestingBase {
     if (exception.get() != null) {
       throw new AssertionError("operation failed", exception.get());
     }
-    assertThat(e.isGone()).isTrue();
+    synchronized (e) {
+      assertThat(e.isGone()).isTrue();
+    }
     return result.get();
   }
 

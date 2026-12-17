@@ -117,6 +117,7 @@ public interface Semantic<K, V, R> {
     /** No operation. */
     @Override
     public final void mutate(K key, Progress<K, V, R> c, ExaminationEntry<K, V> e) {
+      assert false;
     }
 
   }

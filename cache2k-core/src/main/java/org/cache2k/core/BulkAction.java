@@ -99,6 +99,8 @@ public abstract class BulkAction<K, V, R> implements
    * Waiting for more than one entry might cause a deadlock.
    */
   private void startRemaining() {
+    assert Thread.holdsLock(this);
+    assert toLoad.isEmpty();
     while (!tryStartAllAndProcessPendingIo()) {
       if (startSingleActionWithBlocking()) {
         return;
@@ -114,6 +116,7 @@ public abstract class BulkAction<K, V, R> implements
    * @return true, if callback is expected and actions are running or if completed
    */
   private boolean tryStartAllAndProcessPendingIo() {
+    assert Thread.holdsLock(this);
     if (toStart.size() == 1) { return false; }
     boolean someStarted = false;
     Iterator<EntryAction<K, V, R>> it = toStart.iterator();
@@ -151,6 +154,8 @@ public abstract class BulkAction<K, V, R> implements
    * @return {@code true} if callback is pending or completed
    */
   private boolean startSingleActionWithBlocking() {
+    assert Thread.holdsLock(this);
+    assert !toStart.isEmpty();
     int alreadyCompleted = completedCount;
     for (EntryAction<K, V, R> action : toStart) {
       action.setBulkMode(false);
@@ -173,6 +178,7 @@ public abstract class BulkAction<K, V, R> implements
    * bulk writer.
    */
   private void processPendingIo() {
+    assert Thread.holdsLock(this);
     if (!toLoad.isEmpty()) {
       startLoading();
     }
@@ -185,7 +191,9 @@ public abstract class BulkAction<K, V, R> implements
   @SuppressWarnings({"rawtypes", "ConstantConditions"})
   @Override
   public void load(K key, Context<K, V> context, Callback<V> callback) throws Exception {
+    assert context != null && callback != null && key2action.get(key) == context;
     if (((EntryAction) context).isBulkMode()) {
+      assert Thread.holdsLock(this);
       toLoad.add(key);
     } else {
       loader.load(key, context, callback);
@@ -196,6 +204,8 @@ public abstract class BulkAction<K, V, R> implements
    * Start loading via the available async loader. Use bulk if available.
    */
   private void startLoading() {
+    assert Thread.holdsLock(this);
+    assert toLoad.size() > 0;
     if (loader instanceof AsyncBulkCacheLoader && toLoad.size() > 1) {
       startLoadingBulk();
     } else {
@@ -311,8 +321,10 @@ public abstract class BulkAction<K, V, R> implements
    */
   @Override
   public void entryActionCompleted(EntryAction<K, V, R> ea) {
+    assert !isSyncMode();
     boolean sameThread = Thread.holdsLock(this);
     synchronized (this) {
+      assert key2action.get(ea.getKey()) == ea;
       completedCount++;
       if (sameThread) { return; }
       int startedCount = key2action.size() - toStart.size();
@@ -328,6 +340,8 @@ public abstract class BulkAction<K, V, R> implements
   }
 
   private void triggerComplete() {
+    assert Thread.holdsLock(this);
+    assert !completedCalled;
     completedCalled = true;
     bulkOperationCompleted();
   }
@@ -350,6 +364,7 @@ public abstract class BulkAction<K, V, R> implements
         exceptionCount++;
       }
     }
+    assert !(exceptionToPropagate instanceof CacheLoaderException);
     if (exceptionCount > 1) {
       return new BulkOperationException(exceptionCount, key2action.size(), exceptionToPropagate);
     }

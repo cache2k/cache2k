@@ -43,6 +43,7 @@ public class Cache2kCoreProviderImpl implements Cache2kCoreProvider {
     sb.append("version=");
     sb.append(version);
     boolean assertionsEnabled = false;
+    assert assertionsEnabled = true;
     sb.append(", assertions=");
     sb.append(assertionsEnabled);
     log.info(sb.toString());
@@ -79,6 +80,7 @@ public class Cache2kCoreProviderImpl implements Cache2kCoreProvider {
   }
 
   private void replaceDefaultName(ClassLoader cl, String s) {
+    assert Thread.holdsLock(getLockObject());
     Map<ClassLoader, String> copy = new WeakHashMap<>(loader2defaultName);
     copy.put(cl, s);
     loader2defaultName = copy;
@@ -136,8 +138,10 @@ public class Cache2kCoreProviderImpl implements Cache2kCoreProvider {
   void removeManager(CacheManager cm) {
     synchronized (getLockObject()) {
       Map<String, CacheManager> name2managers = loader2name2manager.get(cm.getClassLoader());
+      assert name2managers != null;
       name2managers = new HashMap<>(name2managers);
       Object removed = name2managers.remove(cm.getName());
+      assert removed != null;
       Map<ClassLoader, Map<String, CacheManager>> copy =
         new WeakHashMap<>(loader2name2manager);
       copy.put(cm.getClassLoader(), name2managers);

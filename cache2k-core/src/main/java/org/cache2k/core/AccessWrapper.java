@@ -38,6 +38,7 @@ public class AccessWrapper<V> extends ValueWrapper<V> {
   }
 
   private AccessWrapper(Entry<?, V> entry, V value, int accessCount) {
+    assert !(value instanceof AccessWrapper);
     this.value = value;
     this.entry = entry;
     this.countDown = accessCount;

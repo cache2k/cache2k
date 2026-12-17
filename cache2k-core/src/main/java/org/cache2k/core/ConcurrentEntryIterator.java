@@ -47,6 +47,7 @@ public class ConcurrentEntryIterator<K, V> implements Iterator<Entry<K, V>> {
 
   @Override
   public Entry<K, V> next() {
+    assert lastEntry == null || seen == null || seen.containsKey(cache.keyObjFromEntry(lastEntry));
     if (nextEntry != null) {
       Entry<K, V> e = nextEntry;
       nextEntry = null;
@@ -130,6 +131,7 @@ public class ConcurrentEntryIterator<K, V> implements Iterator<Entry<K, V>> {
   }
 
   private Entry<K, V> checkIteratedOrNext(Entry<K, V> e) {
+    assert e != null;
     do {
       K key = cache.keyObjFromEntry(e);
       boolean notYetIterated = !seen.containsKey(key);

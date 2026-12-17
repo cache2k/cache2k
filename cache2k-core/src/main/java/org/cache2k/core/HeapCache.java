@@ -226,6 +226,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   @SuppressWarnings("unchecked")
   public HeapCache(InternalCacheBuildContext<K, V> ctx) {
     Cache2kConfig<K, V> cfg = ctx.getConfig();
+    assert cfg.getValueType() != null;
+    assert cfg.getKeyType() != null;
     valueType = cfg.getValueType();
     keyType = cfg.getKeyType();
     name = cfg.getName();
@@ -300,11 +302,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   public CacheType getValueType() { return valueType; }
 
   public void init() {
+    assert manager != null;
     timing.setTarget(this);
     initWithoutTimerHandler();
   }
 
   public void initWithoutTimerHandler() {
+    assert name != null;
+    assert startedTime == 0;
     startedTime = clock.ticks();
     if (isRefreshAhead() && timing instanceof TimeAgnosticTiming) {
       throw new IllegalArgumentException("refresh ahead enabled, but no expiry variant defined");
@@ -327,6 +332,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   public final void clearLocalCache() {
+    assert bigLockHold();
     long removed = eviction.removeAll();
     clearRemovedCnt += removed;
     clearCnt++;
@@ -470,14 +476,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * <p>The hit counter is a dirty counter. In case of multiple CPU cores incrementing the
    * same entry counter, increments will be lost. For the functionality of the eviction algorithm
    * this is not a real loss, since still the most accessed entries will have more counts then the
-   * others. On 32 bit systems word tearing may occur. This will also have no real observable
-   * negative impact on the eviction, so we do not compensate for it.
+   * others. On 32 bit systems word tearing may occur, see {@link Entry#hitCnt}, we do not
+   * compensate for it.
    *
    * <p>The hit count is also used for access statistics. The dirty counting will effect
    * the exact correctness of the access statistics.
    *
-   * <p>Using a 64 bit counter per entry is basically a big waste of memory. When reducing
-   * to a 32 bit value is has approximately a negative performance impact of 30%.
+   * <p>Using a 64 bit counter per entry is basically a big waste of memory. An old measurement
+   * showed approximately 30% less performance with a 32 bit value, see OPEN.md.
    */
   protected void recordHit(Entry e) {
     e.hitCnt++;
@@ -489,26 +495,32 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     int hc = spreadHash(key.hashCode());
     int val = toStoredHashCodeOrKey(key, hc);
     if (loader == null) {
-      Entry<K, V> e = peekEntryInternal(key, hc, val);
-      return e != null ? e.getValue() : null;
+      return peekValue(key, hc, val);
     }
     Entry<K, V> e;
+    Entry.ProcessingOwner owner;
     for (;;) {
       e = lookupOrNewEntry(key, hc, val);
-      if (e.hasFreshData(clock)) {
-        return e.getValue();
+      assert e != null;
+      Object v = e.getRawValueOrWrapper();
+      if (v != null && !(v instanceof ValueWrapper)) {
+        return (V) v;
+      }
+      v = Entry.freshValueOrWrapper(v, clock);
+      if (v != null) {
+        return returnValue(v);
       }
       synchronized (e) {
         e.waitForProcessing();
-        if (e.hasFreshData(clock)) {
-          return e.getValue();
-        }
         if (e.isGone()) {
           metrics.heapHitButNoRead();
           metrics.goneSpin();
           continue;
         }
-        e.startProcessing(Entry.ProcessingState.LOAD, null);
+        if (e.hasFreshData(clock)) {
+          return e.getValue();
+        }
+        owner = e.startProcessing(Entry.PROCESSING_LOAD);
         break;
       }
     }
@@ -518,7 +530,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       loadedValueOrException = load(e);
       finished = true;
     } finally {
-      e.ensureAbort(finished);
+      e.ensureAbort(owner, finished);
     }
     return returnValue(loadedValueOrException);
   }
@@ -603,22 +615,24 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       return peekEntryInternal(key, hc, val);
     }
     Entry<K, V> e;
+    Entry.ProcessingOwner owner;
     for (;;) {
       e = lookupOrNewEntry(key, hc, val);
+      assert e != null;
       if (e.hasFreshData(clock)) {
         return e;
       }
       synchronized (e) {
         e.waitForProcessing();
-        if (e.hasFreshData(clock)) {
-          return e;
-        }
         if (e.isGone()) {
           metrics.heapHitButNoRead();
           metrics.goneSpin();
           continue;
         }
-        e.startProcessing(Entry.ProcessingState.LOAD, null);
+        if (e.hasFreshData(clock)) {
+          return e;
+        }
+        owner = e.startProcessing(Entry.PROCESSING_LOAD);
         break;
       }
     }
@@ -627,7 +641,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       load(e);
       finished = true;
     } finally {
-      e.ensureAbort(finished);
+      e.ensureAbort(owner, finished);
     }
     if (e.getValueOrException() == null) {
       return null;
@@ -635,13 +649,23 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return e;
   }
 
-  protected void finishLoadOrEviction(Entry<K, V> e, long expiryTime, long refreshTime) {
-    restartTimer(e, expiryTime, refreshTime);
+  protected void finishLoadOrEviction(Entry<K, V> e, Object valueOrWrapper,
+                                      long expiryTime, long refreshTime) {
+    assert Thread.holdsLock(e);
+    assert e.isProcessing();
+    assert !e.isGone();
+    assert !isRecordModificationTime() || e.getModificationTime() != 0;
+    setValueAndRestartTimer(e, valueOrWrapper, expiryTime, refreshTime);
     e.processingDone();
   }
 
-  private void restartTimer(Entry<K, V> e, long expiryTime, long refreshTime) {
-    e.setRawExpiry(timing.stopStartTimer(e, expiryTime, refreshTime));
+  /**
+   * Set the value together with its expiry state, after starting the timer.
+   */
+  private void setValueAndRestartTimer(Entry<K, V> e, Object valueOrWrapper,
+                                       long expiryTime, long refreshTime) {
+    assert Thread.holdsLock(e);
+    e.setValueAndRawExpiry(valueOrWrapper, timing.stopStartTimer(e, expiryTime, refreshTime));
     checkIfImmediatelyExpired(e);
   }
 
@@ -656,24 +680,39 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * Remove the entry from the hash and the replacement list.
    * There is a race condition to catch: The eviction may run
    * in a parallel thread and may have already selected this
-   * entry.
+   * entry. The removal is counted as expired or virgin removal by the entry state.
    */
   protected boolean removeEntry(Entry<K, V> e) {
+    int reason = e.isExpiredState() ? Eviction.REMOVED_EXPIRED :
+      e.isVirgin() ? Eviction.REMOVED_VIRGIN : Eviction.REMOVED;
+    return removeEntry(e, reason);
+  }
+
+  /**
+   * Remove the entry from the hash and the replacement list.
+   *
+   * @param reason removal reason for the statistics, see {@link Eviction#REMOVED}
+   */
+  protected boolean removeEntry(Entry<K, V> e, int reason) {
+    assert !bigLockHold();
+    assert Thread.holdsLock(e);
+    assert !e.isGone() : "removed once";
+    timing.cancelExpiryTimer(e);
     int hc = spreadHashFromEntry(e);
     boolean removed;
     StampedLock l = hash.getSegmentLock(hc);
     long stamp = l.writeLock();
     try {
       removed = hash.removeWithinLock(e, hc);
+      assert !(clearedTime == 0) || removed;
       e.setGone();
       if (removed) {
-        eviction.submitWithoutTriggeringEviction(e);
+        eviction.removeWithoutTriggeringEviction(e, reason);
       }
     } finally {
       l.unlockWrite(stamp);
     }
     checkForHashCodeChange(e);
-    timing.cancelExpiryTimer(e);
     return removed;
   }
 
@@ -737,6 +776,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * entry processing we do not need to notify any waiting threads.
    */
   protected final void putValue(Entry<K, V> e, V value) {
+    assert Thread.holdsLock(e);
+    assert !e.isProcessing();
     if (!isModificationTimeNeeded()) {
       insertOrUpdateAndCalculateExpiry(e, value, 0, 0, false);
     } else {
@@ -803,6 +844,29 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return null;
   }
 
+  /**
+   * Same as {@link #peekEntryInternal(Object, int, int)}, but returns the value, read with
+   * the freshness check, or {@code null}.
+   */
+  @SuppressWarnings("unchecked")
+  private @Nullable V peekValue(K key, int hc, int val) {
+    Entry<K, V> e = lookupEntry(key, hc, val);
+    if (e == null) {
+      metrics.peekMiss();
+      return null;
+    }
+    Object v = e.getRawValueOrWrapper();
+    if (v != null && !(v instanceof ValueWrapper)) {
+      return (V) v;
+    }
+    v = Entry.freshValueOrWrapper(v, clock);
+    if (v == null) {
+      metrics.peekHitNotFresh();
+      return null;
+    }
+    return returnValue(v);
+  }
+
   @Override
   public boolean containsKey(K key) {
     Entry e = lookupEntry(key);
@@ -815,11 +879,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public @Nullable V peek(K key) {
-    Entry<K, V> e = peekEntryInternal(key);
-    if (e != null) {
-      return returnValue(e);
-    }
-    return null;
+    int hc = spreadHash(key.hashCode());
+    return peekValue(key, hc, toStoredHashCodeOrKey(key, hc));
   }
 
   @Override
@@ -833,21 +894,28 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   @Override
   public V computeIfAbsent(K key, Function<? super K, ? extends V> function) {
     Entry<K, V> e;
+    Entry.ProcessingOwner owner;
     for (;;) {
       e = lookupOrNewEntry(key);
-      if (e.hasFreshData(clock)) {
-        return returnValue(e);
+      assert e != null;
+      Object v = e.getRawValueOrWrapper();
+      if (v != null && !(v instanceof ValueWrapper)) {
+        return (V) v;
+      }
+      v = Entry.freshValueOrWrapper(v, clock);
+      if (v != null) {
+        return returnValue(v);
       }
       synchronized (e) {
         e.waitForProcessing();
-        if (e.hasFreshData(clock)) {
-          return returnValue(e);
-        }
         if (e.isGone()) {
           metrics.goneSpin();
           continue;
         }
-        e.startProcessing(Entry.ProcessingState.COMPUTE, null);
+        if (e.hasFreshData(clock)) {
+          return returnValue(e);
+        }
+        owner = e.startProcessing(Entry.PROCESSING_COMPUTE);
         break;
       }
     }
@@ -867,11 +935,11 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
       synchronized (e) {
         insertOrUpdateAndCalculateExpiry(e, value, t0, t, false);
-        e.processingDone();
+        e.processingDone(owner);
       }
       finished = true;
     } finally {
-      e.ensureAbort(finished);
+      e.ensureAbort(owner, finished);
     }
     return returnValue(e);
   }
@@ -1097,6 +1165,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   protected Entry<K, V> loadAndReplace(K key) {
     Entry<K, V> e;
+    Entry.ProcessingOwner owner;
     for (;;) {
       e = lookupOrNewEntry(key);
       synchronized (e) {
@@ -1105,7 +1174,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
           metrics.goneSpin();
           continue;
         }
-        e.startProcessing(Entry.ProcessingState.LOAD, null);
+        owner = e.startProcessing(Entry.PROCESSING_LOAD);
         break;
       }
     }
@@ -1114,7 +1183,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       load(e);
       finished = true;
     } finally {
-      e.ensureAbort(finished);
+      e.ensureAbort(owner, finished);
     }
     return e;
   }
@@ -1155,6 +1224,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @SuppressWarnings("unchecked")
   protected V returnValue(Entry<K, V> e) {
+    assert e != null;
     Object v = e.getValueOrWrapper();
     if (v instanceof ValueWrapper) {
       return ((ValueWrapper<V>) v).getValue();
@@ -1192,6 +1262,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   protected Entry<K, V> insertNewEntry(K key, int hc, int val) {
     Entry<K, V> e = new Entry<>(toEntryKey(key), val);
     Entry<K, V> e2;
+    assert e.isVirgin();
     eviction.evictEventuallyBeforeInsertOnSegment(hc);
     StampedLock l = hash.getSegmentLock(hc);
     long stamp = l.writeLock();
@@ -1217,7 +1288,10 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * return the entry contents.
    */
   public void removeEntryForEviction(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    assert !e.isProcessing() &&  !e.isGone();
     boolean f = hash.remove(e);
+    assert !(clearedTime == 0) || f;
     checkForHashCodeChange(e);
     timing.cancelExpiryTimer(e);
     e.setGone();
@@ -1300,7 +1374,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     boolean suppressException = false;
     HeapLoadContext refreshCtx = null;
     try {
-      if (e.isValidOrExpiredAndNoException()) {
+      if (e.isValidOrExpiredAndNoException() && e.getValueOrExceptionNoAccess() != null) {
         expiry = timing.suppressExceptionUntil(e, exceptionWrapper);
       }
       if (expiry > t0) {
@@ -1318,21 +1392,25 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
     Object loadResult;
     synchronized (e) {
+      assert e.isProcessing();
+      assert !e.isGone();
       if (refreshTime > 0 && refreshCtx != null) {
         refreshCtx.storeUserData();
       }
       insertUpdateStats(e, (V) exceptionWrapper, t0, t, true, expiry, suppressException);
+      Object newValueOrWrapper;
       if (suppressException) {
         e.setSuppressedLoadExceptionInformation(exceptionWrapper);
         loadResult = e.getValueOrException();
+        newValueOrWrapper = e.getValueOrWrapper();
       } else {
         if (isRecordModificationTime()) {
           e.setModificationTime(t0);
         }
-        e.setValueOrWrapper(exceptionWrapper);
+        newValueOrWrapper = exceptionWrapper;
         loadResult = exceptionWrapper;
       }
-      finishLoadOrEviction(e, expiry, refreshTime);
+      finishLoadOrEviction(e, newValueOrWrapper, expiry, refreshTime);
     }
     return loadResult;
   }
@@ -1371,6 +1449,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * @return Value v or exception wrapper
    */
   protected final Object insertOrUpdateAndCalculateExpiry(Entry<K, V> e, V v, long t0, long t, boolean load) {
+    assert t0 != 0 || t == 0;
+    assert !(v instanceof ExceptionWrapper);
     long expiry;
     long refreshTime = 0;
     HeapLoadContext refreshCtx = null;
@@ -1433,6 +1513,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
      */
     @Override
     public V getValue() {
+      assert value != null;
       return value;
     }
 
@@ -1503,6 +1584,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
 
     void storeUserData() {
+      assert Thread.holdsLock(e);
       if (userDataSet) {
         e.setRefreshAheadPolicyData(userData);
       }
@@ -1522,6 +1604,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         return loadGotException(e, t0, t, returnNullValueDetectedException());
       }
       synchronized (e) {
+        assert e.isProcessing() && !e.isGone();
         if (isRecordModificationTime()) {
           e.setModificationTime(t0);
         }
@@ -1532,21 +1615,20 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
             AccessWrapper.of(e, (V) valueOrException, refreshCtx.minimumAccessCount);
           refreshCtx.storeUserData();
         }
-        e.setValueOrWrapper(wrappedValue);
         e.resetSuppressedLoadExceptionInformation();
-        finishLoadOrEviction(e, expiry, refreshTime);
+        finishLoadOrEviction(e, wrappedValue, expiry, refreshTime);
       }
     } else {
       if (valueOrException == null) {
         throw returnNullValueDetectedException();
       }
+      assert Thread.holdsLock(e);
       if (isRecordModificationTime()) {
         e.setModificationTime(t0);
       }
-      e.setValueOrWrapper(valueOrException);
       e.resetSuppressedLoadExceptionInformation();
       insertUpdateStats(e, valueOrException, t0, t, load, expiry, false);
-      restartTimer(e, expiry, refreshTime);
+      setValueAndRestartTimer(e, valueOrException, expiry, refreshTime);
     }
     return valueOrException;
   }
@@ -1572,6 +1654,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         metrics.putNewEntry();
       }
     }
+    assert !e.isGone();
   }
 
   @SuppressWarnings("unchecked")
@@ -1580,6 +1663,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     metrics.timerEvent();
     synchronized (e) {
       if (e.getTask() != task) { return; }
+      assert !e.isGone();
     }
     try {
       refreshExecutor.execute(createFireAndForgetAction(e, Operations.SINGLETON.refresh));
@@ -1601,8 +1685,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * @return {@code true} if the expiry was scheduled, {@code false} if the expiry time is reached
    */
   public boolean rescheduleExpiryAfterRejectedRefresh(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
     long rawExpiry = e.getRawExpiry();
-    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || Entry.needsTimeCheck(rawExpiry))
+    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || rawExpiry < 0)
       && Math.abs(rawExpiry) > clock.ticks();
     if (!expiryTimeInFuture) {
       return false;
@@ -1629,6 +1714,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   private void expireEntry(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    assert !e.isGone() && !e.isExpiredState();
+    assert clock.ticks() >= Math.abs(e.getRawExpiry());
     try {
       if (e.isGone() || e.isExpiredState()) {
         return;
@@ -1645,6 +1733,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * @see #expireAndRemoveEventuallyAfterProcessing(Entry)
    */
   private void expireAndRemoveEventually(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    assert e.isExpiredState();
     if (isKeepAfterExpired() || e.isProcessing()) {
       metrics.expiredKept();
     } else {
@@ -1659,6 +1749,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * @see #expireAndRemoveEventually
    */
   private void expireAndRemoveEventuallyAfterProcessing(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    assert e.isExpiredState() || disabled;
     if (isKeepAfterExpired()) {
       metrics.expiredKept();
     } else {
@@ -1782,6 +1874,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   protected IntegrityState getIntegrityState() {
+    assert bigLockHold();
     EvictionMetrics em = eviction.getMetrics();
     IntegrityState is = new IntegrityState()
       .checkEquals("hash.getSize() == hash.calcEntryCount()",

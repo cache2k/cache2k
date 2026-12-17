@@ -144,11 +144,15 @@
       floor). Not the sums of the rows of jacoco.csv: these count a line shared by several
       classes of one source file once per class. Lower the floor only for a change that removes
       well covered code on purpose.
-      Measured 2026-12-16, two runs: lines 9181 and 9181 of 9447, branches 3362 and
-      3362 of 3806; floor 9171 lines (0.9707), 3352 branches (0.8807).
+      Measure with `clean` only: a workspace that was not cleaned keeps classes of deleted
+      sources and execution data of other runs in the target directories, which raises the
+      counts. The floor of 2026-12-16 (0.9707 and 0.8807) was measured that way and was too
+      high, a clean build of that commit covers 9108 of 9399 lines.
+      Measured 2026-12-17, two runs: lines 9206 and 9209 of 9499, branches 3435 and
+      3434 of 3900; floor 9196 lines (0.9681), 3424 branches (0.8779).
     -->
-    <coverage.floor.lines>0.9707</coverage.floor.lines>
-    <coverage.floor.branches>0.8807</coverage.floor.branches>
+    <coverage.floor.lines>0.9681</coverage.floor.lines>
+    <coverage.floor.branches>0.8779</coverage.floor.branches>
     <coverage.merged.exec>${project.build.directory}/jacoco-merged.exec</coverage.merged.exec>
   </properties>
 
@@ -223,6 +227,13 @@
             <goals>
               <goal>report-aggregate</goal>
             </goals>
+            <configuration>
+              <!-- only the data of this build, not any other *.exec left in a target directory -->
+              <dataFileIncludes>
+                <dataFileInclude>target/jacoco.exec</dataFileInclude>
+                <dataFileInclude>target/jacoco-it.exec</dataFileInclude>
+              </dataFileIncludes>
+            </configuration>
           </execution>
           <execution>
             <id>coverage-floor</id>

@@ -6,13 +6,12 @@ package org.cache2k.core;
 import org.cache2k.CacheEntry;
 import org.jspecify.annotations.Nullable;
 import org.cache2k.operation.TimeReference;
+import org.cache2k.core.timing.Tasks;
 import org.cache2k.core.timing.TimerTask;
 import org.cache2k.expiry.ExpiryPolicy;
 import org.cache2k.core.operation.ExaminationEntry;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.LoadExceptionInfo;
-
-import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 
 /**
  * Separate with relevant fields for read access only for optimizing the object layout.
@@ -21,24 +20,17 @@ import java.util.concurrent.atomic.AtomicLongFieldUpdater;
  */
 class CompactEntry<K, V> implements CacheEntry<K, V> {
 
-  private static class InitialValueInEntryNeverReturned { }
-
-  protected static final InitialValueInEntryNeverReturned INITIAL_VALUE =
-    new InitialValueInEntryNeverReturned();
-
-  /**
-   * Contains the next time a refresh has to occur, or if no background refresh is configured,
-   * when the entry will expire. Low values have a special meaning, see defined constants.
-   * Negative values means that we need to check against the wall clock.
-   */
-  protected volatile long rawExpiry;
-
   private final K key;
 
   /**
-   * Holds the associated entry value or an exception via the {@link ExceptionWrapper}
+   * Holds the associated entry value or an exception via the {@link ExceptionWrapper}, and the
+   * state of the entry: {@code null} if virgin, the value wrapped in an
+   * {@link ExpiryWrapper} with sharp expiry, or in an {@link ExpiredWrapper} if expired.
+   * Without a wrapper the value is valid until the timer expires it. The state wrappers are
+   * never visible outside, see {@link #getValueOrWrapper()}. A {@code null} value is never
+   * valid: it is rejected or, with immediate expiry, kept in an {@link ExpiredWrapper}.
    */
-  private volatile Object valueOrWrapper = INITIAL_VALUE;
+  protected volatile Object valueOrWrapper;
 
   /**
    * Either the spreaded hash code or the integer key in case keys are integers.
@@ -56,7 +48,14 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
   /**
    * Hit counter. Modified directly by heap cache and eviction algorithm.
    *
-   * @see HeapCache#recordHit(Entry)
+   * <p>Incremented without a lock, see {@link HeapCache#recordHit(Entry)}: concurrent
+   * increments get lost. Word tearing: on a 32 bit VM a write of this non-volatile long may
+   * happen in two halves (JLS 17.7), and a read may combine halves of different writes. All
+   * writes, the increment and the eviction setting or decreasing it, stay below 2^32 in
+   * practice, so the high half is always 0 and a torn read yields a value that was written
+   * before: the same as a lost increment. Only beyond 2^32 hits on one entry without an
+   * eviction scan, a torn value can be off by 2^32, e.g. read as 0. Tolerated, the counter is
+   * a heuristic; volatile would cost a barrier per hit. See OPEN.md for an int counter.
    */
   public long hitCnt;
 
@@ -65,8 +64,21 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
     this.hashCode = hashCode;
   }
 
+  /**
+   * Replace the value and keep the state, e.g. when an {@link AccessWrapper} is removed.
+   * Setting a value together with a new state is done by
+   * {@link Entry#setValueAndRawExpiry(Object, long)}.
+   */
   public void setValueOrWrapper(Object valueOrWrapper) {
-    this.valueOrWrapper = valueOrWrapper;
+    assert Thread.holdsLock(this);
+    assert !(valueOrWrapper instanceof StateWrapper);
+    Object current = this.valueOrWrapper;
+    assert current != null : "state of a virgin entry is set with the value";
+    if (current instanceof StateWrapper) {
+      this.valueOrWrapper = ((StateWrapper) current).withValue(valueOrWrapper);
+    } else {
+      this.valueOrWrapper = valueOrWrapper;
+    }
   }
 
   @Override
@@ -107,22 +119,94 @@ class CompactEntry<K, V> implements CacheEntry<K, V> {
    * handed to the expiry policy directly, only in case it is not an exception wrapper.
    */
   public V getValue() {
-    return HeapCache.returnValue(valueOrWrapper);
+    return HeapCache.returnValue(getValueOrWrapper());
   }
 
   /**
    * The value of the entry or an {@link ExceptionWrapper}.
    */
   public Object getValueOrException() {
+    return toValueOrException(getValueOrWrapper());
+  }
+
+  /**
+   * The value or an {@link ExceptionWrapper}, an {@link AccessWrapper} counts the access.
+   */
+  public static Object toValueOrException(Object valueOrWrapper) {
+    if (valueOrWrapper instanceof AccessWrapper) {
+      return ((AccessWrapper<?>) valueOrWrapper).getValueOrException();
+    }
+    return valueOrWrapper;
+  }
+
+  /**
+   * The value, an {@link AccessWrapper} or an {@link ExceptionWrapper}. A state wrapper
+   * is removed.
+   */
+  public Object getValueOrWrapper() {
     Object v = valueOrWrapper;
-    if (v instanceof AccessWrapper) {
-      return ((AccessWrapper<?>) v).getValueOrException();
+    if (v instanceof StateWrapper) {
+      return ((StateWrapper) v).valueOrWrapper;
     }
     return v;
   }
 
-  public Object getValueOrWrapper() {
-    return valueOrWrapper;
+  /**
+   * State of the entry around its value. Never visible outside the entry. Immutable, since it
+   * is read without the entry lock.
+   */
+  abstract static class StateWrapper extends ValueWrapper<Object> {
+    final Object valueOrWrapper;
+
+    StateWrapper(Object valueOrWrapper) {
+      assert !(valueOrWrapper instanceof StateWrapper);
+      this.valueOrWrapper = valueOrWrapper;
+    }
+
+    /** Same state, other value */
+    abstract StateWrapper withValue(Object valueOrWrapper);
+
+    @Override
+    public Object getValue() {
+      return HeapCache.returnValue(valueOrWrapper);
+    }
+  }
+
+  /**
+   * Value with sharp expiry: the entry is fresh until the expiry time is reached.
+   */
+  static final class ExpiryWrapper extends StateWrapper {
+    final long expiryTime;
+
+    ExpiryWrapper(Object valueOrWrapper, long expiryTime) {
+      super(valueOrWrapper);
+      assert expiryTime > 0;
+      this.expiryTime = expiryTime;
+    }
+
+    @Override
+    StateWrapper withValue(Object valueOrWrapper) {
+      return new ExpiryWrapper(valueOrWrapper, expiryTime);
+    }
+  }
+
+  /**
+   * The entry is expired, the value is kept, e.g. with {@code keepDataAfterExpired} or for a
+   * refresh. Allocated only when an expired entry stays in the cache.
+   */
+  static final class ExpiredWrapper extends StateWrapper {
+    /** Expired, but protect entry from removal, since refresh is started. */
+    final boolean refreshPending;
+
+    ExpiredWrapper(Object valueOrWrapper, boolean refreshPending) {
+      super(valueOrWrapper);
+      this.refreshPending = refreshPending;
+    }
+
+    @Override
+    StateWrapper withValue(Object valueOrWrapper) {
+      return new ExpiredWrapper(valueOrWrapper, refreshPending);
+    }
   }
 
   @SuppressWarnings("unchecked")
@@ -167,6 +251,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
   public static final int EXPIRY_TIME_MIN = 32;
 
   {
+    assert EXPIRY_TIME_MIN <= TimeReference.MINIMUM_TICKS;
   }
 
   /**
@@ -177,39 +262,33 @@ public class Entry<K, V> extends CompactEntry<K, V>
   /** @see #isVirgin() */
   public static final int VIRGIN = 0;
 
-  public static final int READ_NON_VALID = 1;
-
-  /**
-   * Cache.remove() operation received. Needs to be send to storage.
-   */
-  public static final int REMOVE_PENDING = 2;
-
-  public static final int ABORTED = 3;
-
   /** @see #isExpiredState() */
   public static final int EXPIRED = 4;
 
   /** Expired, but protect entry from removal, since refresh is started. */
   public static final int EXPIRED_REFRESH_PENDING = 5;
 
-  /** @see #isGone() */
-  public static final int GONE = 8;
-  public static final int GONE_OTHER = 15;
+  /**
+   * Content of {@link #misc} after the entry was removed from the hash table.
+   *
+   * @see #isGone()
+   */
+  private static final Object GONE = new Object() {
+    @Override
+    public String toString() { return "GONE"; }
+  };
 
   /**
    * Usually this contains the reference to the timer task. In some cases, like when exceptions
-   * happen we will link to the PiggyBack object to add more information as needed.
+   * happen we will link to the PiggyBack object to add more information as needed. While
+   * processing, the owner of the processing is the head of the chain.
+   *
+   * <p>Guarded by the entry lock: written only with the entry lock held. Read with the entry
+   * lock held, or without it by the owner of the processing, which reads its own piggy backs
+   * and state (e.g. {@link #getRefreshAheadPolicyData()}); the owner took the entry lock to
+   * start the processing, so it sees at least that state.
    */
   private Object misc;
-
-  /**
-   * Time the entry was last updated by put or by fetching it from the cache loader.
-   * The time is the time in millis times 2. A set bit 1 means the entry is fetched from
-   * the storage and not modified since then.
-   */
-  private volatile long modificationTimeAndState;
-  private static final AtomicLongFieldUpdater<Entry> STATE_UPDATER =
-    AtomicLongFieldUpdater.newUpdater(Entry.class, "modificationTimeAndState");
 
   /** Lru list: pointer to next element or list head */
   public Entry next;
@@ -225,12 +304,6 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public Entry() { this(null, 0); }
-
-  private static final int MODIFICATION_TIME_BITS = 44;
-  private static final long MODIFICATION_TIME_BASE = 0;
-  private static final int MODIFICATION_TIME_SHIFT = 1;
-  /** including dirty */
-  private static final long MODIFICATION_TIME_MASK = (1L << MODIFICATION_TIME_BITS) - 1;
 
   /**
    * Provide cache entry for inspection by policies, e.g. the expiry policy.
@@ -256,134 +329,140 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   /**
-   * Set modification time and marks entry as dirty. Bit 0 was used as dirty bit for the
-   * storage attachment. Not used at the moment.
+   * Time the entry was last updated by put or by fetching it from the cache loader.
+   * Only recorded if requested by {@code recordModificationTime}, kept in a piggy back,
+   * so entries without it need no space.
    */
   public void setModificationTime(long t) {
-    modificationTimeAndState =
-      modificationTimeAndState & ~MODIFICATION_TIME_MASK |
-        ((((t - MODIFICATION_TIME_BASE) << MODIFICATION_TIME_SHIFT)) & MODIFICATION_TIME_MASK);
+    assert Thread.holdsLock(this);
+    ModificationTimePiggyBack pb = getPiggyBack(ModificationTimePiggyBack.class);
+    if (pb != null) {
+      pb.time = t;
+      return;
+    }
+    insertPiggyBack(new ModificationTimePiggyBack(t));
   }
 
+  /**
+   * Modification time or 0 if not recorded. Takes the entry lock, since it is also read
+   * without it, by the examine phase of the entry processor. Only used with
+   * {@code recordModificationTime}.
+   */
   @Override
   public long getModificationTime() {
-    return (modificationTimeAndState & MODIFICATION_TIME_MASK) >> MODIFICATION_TIME_SHIFT;
-  }
-
-  /**
-   * Different possible processing states. The code only uses fetch now, rest is preparation.
-   * We don't use enums, since enums produce object garbage.
-   */
-  public static class ProcessingState {
-    public static final int DONE = 0;
-    public static final int READ = 1;
-    public static final int READ_COMPLETE = 2;
-    public static final int MUTATE = 3;
-    public static final int LOAD = 4;
-    public static final int LOAD_COMPLETE = 5;
-    public static final int COMPUTE = 6;
-    public static final int EXPIRY = 8;
-    public static final int EXPIRY_COMPLETE = 9;
-    public static final int WRITE = 10;
-    public static final int WRITE_COMPLETE = 11;
-    public static final int STORE = 12;
-    public static final int STORE_COMPLETE = 13;
-    public static final int NOTIFY = 14;
-    public static final int PINNED = 15;
-    public static final int EVICT = 16;
-    public static final int LOAD_ASYNC = 17;
-    public static final int WRITE_ASYNC = 18;
-    public static final int EXPIRE = 19;
-    public static final int LAST = 20;
-  }
-
-  public static String num2processingStateText(int ps) {
-    switch (ps) {
-      case ProcessingState.DONE: return "DONE";
-      case ProcessingState.READ: return "READ";
-      case ProcessingState.READ_COMPLETE: return "READ_COMPLETE";
-      case ProcessingState.MUTATE: return "MUTATE";
-      case ProcessingState.LOAD: return "LOAD";
-      case ProcessingState.LOAD_COMPLETE: return "LOAD_COMPLETE";
-      case ProcessingState.COMPUTE: return "COMPUTE";
-      case ProcessingState.EXPIRY: return "EXPIRY";
-      case ProcessingState.EXPIRY_COMPLETE: return "EXPIRY_COMPLETE";
-      case ProcessingState.WRITE: return "WRITE";
-      case ProcessingState.WRITE_COMPLETE: return "WRITE_COMPLETE";
-      case ProcessingState.STORE: return "STORE";
-      case ProcessingState.STORE_COMPLETE: return "STORE_COMPLETE";
-      case ProcessingState.NOTIFY: return "NOTIFY";
-      case ProcessingState.PINNED: return "PINNED";
-      case ProcessingState.EVICT: return "EVICT";
-      case ProcessingState.LOAD_ASYNC: return "LOAD_ASYNC";
-      case ProcessingState.WRITE_ASYNC: return "WRITE_ASYNC";
-      case ProcessingState.LAST: return "LAST";
+    synchronized (this) {
+      ModificationTimePiggyBack pb = getPiggyBack(ModificationTimePiggyBack.class);
+      return pb != null ? pb.time : 0;
     }
-    return "UNKNOWN";
-  }
-
-  private static final int PS_BITS = 5;
-  private static final int PS_MASK = (1 << PS_BITS) - 1;
-  private static final int PS_POS = MODIFICATION_TIME_BITS;
-
-  public int getProcessingState() {
-    return (int) ((modificationTimeAndState >> PS_POS) & PS_MASK);
-  }
-
-  private void setProcessingState(int v) {
-    modificationTimeAndState = withState(modificationTimeAndState, v);
-  }
-
-  private long withState(long refreshTimeAndState, long state) {
-    return refreshTimeAndState & ~((long) PS_MASK << PS_POS) | (state << PS_POS);
   }
 
   /**
-   * Check and switch the processing state atomically.
+   * The owner of the processing, at the head of the piggy back chain in {@link #misc} while
+   * the entry is processing.
    */
-  public boolean checkAndSwitchProcessingState(int ps0, int ps) {
-    long rt = modificationTimeAndState;
-    long expect = withState(rt, ps0);
-    long update = withState(rt, ps);
-    return STATE_UPDATER.compareAndSet(this, expect, update);
+  private ProcessingOwner getOwner() {
+    Object obj = misc;
+    return obj instanceof ProcessingOwner ? (ProcessingOwner) obj : null;
+  }
+
+  /** Kinds of processing without an entry action, for {@link #startProcessing(String)} */
+  public static final String PROCESSING_LOAD = "load";
+  public static final String PROCESSING_COMPUTE = "compute";
+  public static final String PROCESSING_EVICT = "evict";
+
+  /**
+   * Starts long operation on entry without an entry action, a marker is inserted as owner.
+   *
+   * @param kind what processes the entry, for diagnostics
+   * @see #startProcessing(ProcessingOwner)
+   */
+  public ProcessingOwner startProcessing(String kind) {
+    return startProcessing(new ProcessingMarker(kind));
   }
 
   /**
    * Starts long operation on entry. Pins the entry in the cache.
+   *
+   * @return the owner of the processing, to end it with {@link #processingDone(ProcessingOwner)}
    */
-  public void startProcessing(int ps, EntryAction action) {
-    setProcessingState(ps);
-    if (action != null) {
-      setEntryAction(action);
-    }
+  public ProcessingOwner startProcessing(ProcessingOwner owner) {
+    assert Thread.holdsLock(this);
+    assert !isProcessing();
+    assert !isGone() : "no processing of a removed entry";
+    assert owner.next == null && !owner.entryGone : "owner is used once";
+    owner.next = existingPiggyBackForInserting();
+    misc = owner;
+    assert isProcessing();
+    return owner;
   }
 
   /**
-   * Switch to another processing state that is other then done.
+   * True if the owner is processing this entry.
    */
-  public void nextProcessingStep(int ps) {
-    setProcessingState(ps);
+  public boolean isProcessingBy(ProcessingOwner owner) {
+    return misc == owner;
   }
 
   /**
-   * Set processing state to done and notify all that wait for
-   * processing this entry.
+   * Processing is done, by an owner that is not an entry action, see
+   * {@link #processingDone(ProcessingOwner)}. Used where the owner is not at hand, the
+   * caller is the thread that started the processing.
    */
-  public void processingDone(EntryAction action) {
-    processingDone();
-  }
-
   public void processingDone() {
-    notifyAll();
-    setProcessingState(ProcessingState.DONE);
-    resetEntryAction();
+    assert !(misc instanceof EntryAction) : "entry action passes itself";
+    processingDone(getOwner());
   }
 
   /**
-   * Raw expiry value, might be negative
+   * Remove the owner from the piggy back chain and notify all that wait for processing
+   * this entry. A remaining timer task is stored directly again. Only the owner ends its
+   * processing.
+   */
+  public void processingDone(ProcessingOwner owner) {
+    assert Thread.holdsLock(this);
+    assert owner != null && misc == owner : "processing is ended by its owner";
+    notifyAll();
+    PiggyBack next = owner.next;
+    owner.next = null;
+    if (owner.entryGone) {
+      misc = GONE;
+    } else if (next instanceof TaskPiggyBack && next.next == null) {
+      misc = ((TaskPiggyBack) next).task;
+    } else {
+      misc = next;
+    }
+    assert !isProcessing();
+  }
+
+  /**
+   * Expiry state as long: {@link #VIRGIN}, {@link #EXPIRED},
+   * {@link #EXPIRED_REFRESH_PENDING}, the expiry time, negative for sharp expiry, or
+   * {@link ExpiryPolicy#ETERNAL}. Without sharp expiry the time comes from the timer task.
    */
   public long getRawExpiry() {
-    return rawExpiry;
+    Object v = valueOrWrapper;
+    if (v == null) {
+      return VIRGIN;
+    }
+    if (v instanceof ExpiredWrapper) {
+      return ((ExpiredWrapper) v).refreshPending ? EXPIRED_REFRESH_PENDING : EXPIRED;
+    }
+    if (v instanceof ExpiryWrapper) {
+      return -((ExpiryWrapper) v).expiryTime;
+    }
+    return getTimerExpiryTime();
+  }
+
+  /**
+   * Expiry time of the timer task or {@link ExpiryPolicy#ETERNAL} if no timer is running.
+   * The timer task is read with the entry lock, which is cheap if already held.
+   */
+  private long getTimerExpiryTime() {
+    TimerTask task;
+    synchronized (this) {
+      task = getTask();
+    }
+    return task != null ? ((Tasks<?, ?>) task).getExpiryTime() : ExpiryPolicy.ETERNAL;
   }
 
   /**
@@ -391,11 +470,44 @@ public class Entry<K, V> extends CompactEntry<K, V>
    */
   @Override
   public long getExpiryTime() {
-    return isDataAvailable() ? Math.abs(rawExpiry) : ExpiryTimeValues.NEUTRAL;
+    return isDataAvailable() ? Math.abs(getRawExpiry()) : ExpiryTimeValues.NEUTRAL;
   }
 
+  /**
+   * Set the expiry state and keep the value.
+   *
+   * @see #setValueAndRawExpiry(Object, long)
+   */
   public void setRawExpiry(long v) {
-    this.rawExpiry = v;
+    setValueAndRawExpiry(getValueOrWrapper(), v);
+  }
+
+  /**
+   * Set the value and the expiry state with one write, so a reader without the lock sees
+   * the value only with its state. The timer task is set before.
+   *
+   * @param v the expiry state as returned by
+   *          {@link org.cache2k.core.timing.Timing#stopStartTimer(Entry, long, long)}.
+   *          A negative value means sharp expiry: the value is wrapped in an
+   *          {@link ExpiryWrapper} with the time, which is checked by {@link #hasFreshData}.
+   */
+  public void setValueAndRawExpiry(Object valueOrWrapper, long v) {
+    assert Thread.holdsLock(this);
+    assert !(valueOrWrapper instanceof StateWrapper);
+    assert valueOrWrapper != null || v == EXPIRED || v == EXPIRED_REFRESH_PENDING
+      : "null value only when expired, otherwise the entry would be virgin";
+    if (v < 0) {
+      this.valueOrWrapper = new ExpiryWrapper(valueOrWrapper, -v);
+    } else if (v == EXPIRED) {
+      this.valueOrWrapper = new ExpiredWrapper(valueOrWrapper, false);
+    } else if (v == EXPIRED_REFRESH_PENDING) {
+      this.valueOrWrapper = new ExpiredWrapper(valueOrWrapper, true);
+    } else {
+      assert v >= DATA_VALID : "unexpected expiry state " + v;
+      assert !isGone() : "no valid state for a removed entry";
+      assert v == DATA_VALID || v == getTimerExpiryTime() : "time in timer task";
+      this.valueOrWrapper = valueOrWrapper;
+    }
   }
 
   /**
@@ -405,25 +517,27 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * <p>Usually no exceptions happens, but the CacheClosedException is happening out of order
    * and stops processing to properly finish.
    */
-  public void ensureAbort(boolean finished) {
+  public void ensureAbort(ProcessingOwner owner, boolean finished) {
     if (finished) {
       return;
     }
     synchronized (this) {
-      if (isVirgin()) {
-        rawExpiry = ABORTED;
-      }
-      if (isProcessing()) {
-        processingDone();
+      if (isProcessingBy(owner)) {
+        processingDone(owner);
       }
     }
   }
 
+  /**
+   * True if an operation is processing the entry. Decisions on it are made with the entry
+   * lock held.
+   */
   public boolean isProcessing() {
-    return getProcessingState() != ProcessingState.DONE;
+    return misc instanceof ProcessingOwner;
   }
 
   public void waitForProcessing() {
+    assert Thread.holdsLock(this);
     if (!isProcessing()) {
       return;
     }
@@ -470,7 +584,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * Initial state of an entry.
    */
   public final boolean isVirgin() {
-    return rawExpiry == VIRGIN;
+    return valueOrWrapper == null;
   }
 
   /**
@@ -484,7 +598,8 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * make sure to get not expired data.
    */
   public final boolean isDataAvailable() {
-    return rawExpiry >= DATA_VALID || rawExpiry < 0;
+    Object v = valueOrWrapper;
+    return v != null && !(v instanceof ExpiredWrapper);
   }
 
   public final boolean isDataAvailableOrProbation() {
@@ -508,14 +623,59 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * @see EntryAction#hasFreshData()
    */
   public final boolean hasFreshData(TimeReference t) {
-    long nrt = rawExpiry;
-    if (nrt >= DATA_VALID) {
-      return true;
+    Object v = valueOrWrapper;
+    return (v instanceof ValueWrapper ? freshValueOrWrapper(v, t) : v) != null;
+  }
+
+  /**
+   * Content of the entry for the fast path of a read without the lock. {@code null} means
+   * virgin. A plain value, which is not a {@link ValueWrapper}, is fresh and returned as is.
+   * Everything else is a {@link ValueWrapper}: the state wrappers, {@link AccessWrapper} and
+   * {@link ExceptionWrapper}, which go through {@link #freshValueOrWrapper}. So a hit needs
+   * one type check, the null check is part of {@code instanceof}:
+   *
+   * <pre>{@code
+   * Object v = e.getRawValueOrWrapper();
+   * if (v != null && !(v instanceof ValueWrapper)) {
+   *   return (V) v;
+   * }
+   * v = Entry.freshValueOrWrapper(v, clock);
+   * if (v != null) ...
+   * }</pre>
+   *
+   * <p>State and value come from one read, so the value returned is the one checked.
+   */
+  public final Object getRawValueOrWrapper() {
+    return valueOrWrapper;
+  }
+
+  /**
+   * Slow path of a read, see {@link #getRawValueOrWrapper()}: the value, an
+   * {@link AccessWrapper} or an {@link ExceptionWrapper} if fresh, otherwise {@code null}:
+   * virgin, expired, or sharp expiry time reached.
+   */
+  public static @Nullable Object freshValueOrWrapper(@Nullable Object v, TimeReference t) {
+    if (v instanceof StateWrapper) {
+      if (v instanceof ExpiryWrapper && t.ticks() < ((ExpiryWrapper) v).expiryTime) {
+        return ((ExpiryWrapper) v).valueOrWrapper;
+      }
+      return null;
     }
-    if (needsTimeCheck(nrt)) {
-      return t.ticks() < -nrt;
+    return v;
+  }
+
+  /**
+   * Fresh data until: 0 if no fresh data, {@link Long#MAX_VALUE} if fresh without time
+   * check, or the sharp expiry time.
+   *
+   * @see #hasFreshData(TimeReference)
+   */
+  public final long getFreshUntil() {
+    Object v = valueOrWrapper;
+    if (v instanceof StateWrapper) {
+      return v instanceof ExpiryWrapper ? ((ExpiryWrapper) v).expiryTime : 0;
     }
-    return false;
+    return v != null ? Long.MAX_VALUE : 0;
   }
 
   /**
@@ -525,28 +685,43 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * and not expired {@link #hasFreshData(TimeReference)} needs to be used.
    */
   public boolean isExpiredState() {
-    return rawExpiry == EXPIRED;
+    Object v = valueOrWrapper;
+    return v instanceof ExpiredWrapper && !((ExpiredWrapper) v).refreshPending;
   }
 
+  /**
+   * Expired, a refresh is started and protects the entry from removal.
+   */
+  public boolean isExpiredRefreshPending() {
+    Object v = valueOrWrapper;
+    return v instanceof ExpiredWrapper && ((ExpiredWrapper) v).refreshPending;
+  }
+
+  /**
+   * Mark the entry as removed from the hash table. The piggy backs are dropped, so the timer
+   * task must be cancelled before. If the entry is processing, it is marked gone when the
+   * processing is done.
+   */
   public void setGone() {
-    long nrt = rawExpiry;
-    if (nrt >= 0 && nrt < GONE) {
-      rawExpiry = GONE + nrt;
+    assert Thread.holdsLock(this);
+    assert !isGone() : "removed once";
+    ProcessingOwner owner = getOwner();
+    if (owner != null) {
+      owner.entryGone = true;
       return;
     }
-    rawExpiry = GONE_OTHER;
+    misc = GONE;
   }
 
   /**
    * The entry is not present in the heap any more and was evicted, expired or removed.
+   * Read with the entry lock held. A thread that looked up the entry before it was removed
+   * may still return its data without the lock.
    */
   public final boolean isGone() {
-    long nrt = rawExpiry;
-    return nrt >= GONE && nrt <= GONE_OTHER;
-  }
-
-  public static boolean needsTimeCheck(long rawExpiry) {
-    return rawExpiry < 0;
+    assert Thread.holdsLock(this);
+    Object obj = misc;
+    return obj == GONE || (obj instanceof ProcessingOwner && ((ProcessingOwner) obj).entryGone);
   }
 
   public boolean isHot() { return hotAndWeight < 0; }
@@ -563,6 +738,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
    * Store weight as 16 bit floating point number.
    */
   public void setCompressedWeight(int v) {
+    assert v >= 0 && v <= 0xffff;
     hotAndWeight = hotAndWeight & 0xffff0000 | v;
   }
 
@@ -575,6 +751,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
   /** Mask and max value for scan round */
   public static final int SCAN_ROUND_MASK = (1 << SCAN_ROUND_BITS) - 1;
   public void setScanRound(int v) {
+    assert v >= 0 && v <= SCAN_ROUND_MASK;
     hotAndWeight = hotAndWeight & ~(SCAN_ROUND_MASK << SCAN_ROUND_POS) | v << SCAN_ROUND_POS;
   }
   public int getScanRound() {
@@ -585,7 +762,10 @@ public class Entry<K, V> extends CompactEntry<K, V>
     StringBuilder sb = new StringBuilder();
     sb.append("Entry{");
     sb.append("id=").append(System.identityHashCode(this));
-    sb.append(", lock=").append(num2processingStateText(getProcessingState()));
+    Object obj = misc;
+    if (obj instanceof ProcessingOwner) {
+      sb.append(", processing=").append(((ProcessingOwner) obj).describeProcessing());
+    }
     sb.append(", key=");
     Object key = getKeyObj();
     if (key == null) {
@@ -605,11 +785,11 @@ public class Entry<K, V> extends CompactEntry<K, V>
     } else {
       sb.append(", value=null");
     }
-    long t = getModificationTime();
+    long t = Thread.holdsLock(this) ? getModificationTime() : 0;
     if (t > 0) {
-      sb.append(", refresh=").append(formatTicks(t));
+      sb.append(", modificationTime=").append(formatTicks(t));
     }
-    long nrt = rawExpiry;
+    long nrt = getRawExpiry();
     if (nrt < 0) {
       sb.append(", nextRefreshTime(sharp)=").append(formatTicks(-nrt));
     } else if (nrt == ExpiryPolicy.ETERNAL) {
@@ -620,6 +800,9 @@ public class Entry<K, V> extends CompactEntry<K, V>
       sb.append(", state=").append(nrt);
     }
     if (Thread.holdsLock(this)) {
+      if (isGone()) {
+        sb.append(", gone");
+      }
       if (getTask() != null) {
         sb.append(", timerState=").append(getTask());
       } else {
@@ -646,6 +829,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public TimerTask getTask() {
+    assert Thread.holdsLock(this);
     if (misc instanceof TimerTask) {
       return (TimerTask) misc;
     }
@@ -657,6 +841,7 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public <X> X getPiggyBack(Class<X> type) {
+    assert Thread.holdsLock(this) || isProcessing();
     Object obj = misc;
     if (!(obj instanceof PiggyBack)) {
       return null;
@@ -672,6 +857,11 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public void setTask(TimerTask v) {
+    assert Thread.holdsLock(this);
+    if (misc == GONE) {
+      assert v == null : "no timer for a removed entry";
+      return;
+    }
     if (misc == null || misc instanceof TimerTask) {
       misc = v;
       return;
@@ -681,50 +871,19 @@ public class Entry<K, V> extends CompactEntry<K, V>
       pb.task = v;
       return;
     }
-    misc = new TaskPiggyBack(v, (PiggyBack) misc);
-  }
-
-  public void setEntryAction(EntryAction action) {
-    action.next = existingPiggyBackForInserting();
-    misc = action;
-  }
-
-  public EntryAction getEntryAction() {
-    if (!(misc instanceof PiggyBack)) {
-      return null;
-    }
-    PiggyBack at = ((PiggyBack) misc);
-    while (at != null) {
-      if (at instanceof EntryAction) {
-        return (EntryAction) at;
-      }
-      at = at.next;
-    }
-    return null;
-  }
-
-  public void resetEntryAction() {
-    if (!(misc instanceof PiggyBack)) {
-      return;
-    }
-    if (misc instanceof EntryAction) {
-      misc = ((PiggyBack) misc).next;
-      return;
-    }
-    PiggyBack at = ((PiggyBack) misc);
-    while (at != null) {
-      PiggyBack next = at.next;
-      if (next instanceof EntryAction) {
-        at.next = next.next;
-        return;
-      }
-      at = next;
-    }
+    insertPiggyBack(new TaskPiggyBack(v, null));
   }
 
   /**
-   * We want to add a new piggy back. Check for timer task and convert it to
-   * piggy back.
+   * The entry action processing the entry, or {@code null}.
+   */
+  public EntryAction getEntryAction() {
+    Object obj = misc;
+    return obj instanceof EntryAction ? (EntryAction) obj : null;
+  }
+
+  /**
+   * Convert a timer task stored directly to a piggy back, so it can be linked.
    */
   private PiggyBack existingPiggyBackForInserting() {
     Object misc = this.misc;
@@ -734,19 +893,39 @@ public class Entry<K, V> extends CompactEntry<K, V>
     return (PiggyBack) misc;
   }
 
+  /**
+   * Insert a piggy back into the chain. The owner of the processing stays at the head.
+   */
+  private void insertPiggyBack(PiggyBack pb) {
+    assert Thread.holdsLock(this);
+    assert misc != GONE : "no piggy back for a removed entry";
+    assert pb.next == null;
+    Object obj = misc;
+    if (obj instanceof ProcessingOwner) {
+      ProcessingOwner owner = (ProcessingOwner) obj;
+      pb.next = owner.next;
+      owner.next = pb;
+      return;
+    }
+    pb.next = existingPiggyBackForInserting();
+    misc = pb;
+  }
+
   public void setSuppressedLoadExceptionInformation(LoadExceptionInfo w) {
+    assert Thread.holdsLock(this);
     LoadExceptionPiggyBack inf = getPiggyBack(LoadExceptionPiggyBack.class);
     if (inf != null) {
       inf.info = w;
       return;
     }
-    misc = new LoadExceptionPiggyBack(w, existingPiggyBackForInserting());
+    insertPiggyBack(new LoadExceptionPiggyBack(w, null));
   }
 
   /**
    * If the entry carries information about a suppressed exception, clear it.
    */
   public void resetSuppressedLoadExceptionInformation() {
+    assert Thread.holdsLock(this);
     LoadExceptionPiggyBack inf = getPiggyBack(LoadExceptionPiggyBack.class);
     if (inf != null) {
       inf.info = null;
@@ -759,12 +938,13 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public void setRefreshAheadPolicyData(Object v) {
+    assert Thread.holdsLock(this);
     RefreshAheadPiggyBack inf = getPiggyBack(RefreshAheadPiggyBack.class);
     if (inf != null) {
       inf.policyData = v;
       return;
     }
-    misc = new RefreshAheadPiggyBack(v, existingPiggyBackForInserting());
+    insertPiggyBack(new RefreshAheadPiggyBack(v, null));
   }
 
   public Object getRefreshAheadPolicyData() {
@@ -777,6 +957,47 @@ public class Entry<K, V> extends CompactEntry<K, V>
 
     PiggyBack(PiggyBack next) {
       this.next = next;
+    }
+  }
+
+  /**
+   * Owner of the processing of an entry, an {@link EntryAction} or a marker for processing
+   * without an entry action, e.g. a load in {@link HeapCache} or eviction.
+   */
+  public abstract static class ProcessingOwner extends PiggyBack {
+    /** The entry was removed while processing, see {@link #setGone()} */
+    boolean entryGone;
+
+    ProcessingOwner() {
+      super(null);
+    }
+
+    /** What processes the entry, for diagnostics in {@link Entry#toString(HeapCache)} */
+    abstract String describeProcessing();
+  }
+
+  /**
+   * Owner of a processing without an entry action.
+   */
+  static final class ProcessingMarker extends ProcessingOwner {
+    private final String kind;
+
+    ProcessingMarker(String kind) {
+      this.kind = kind;
+    }
+
+    @Override
+    String describeProcessing() {
+      return kind;
+    }
+  }
+
+  static class ModificationTimePiggyBack extends PiggyBack {
+    long time;
+
+    ModificationTimePiggyBack(long time) {
+      super(null);
+      this.time = time;
     }
   }
 
@@ -823,6 +1044,9 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public static <E extends Entry> E removeFromCyclicList(E head, E e) {
+    assert (!(e == e.prev) || (e == e.next));
+    assert (!(e == e.next) || (e == e.prev));
+    assert (!(e.prev == e) || (e == head));
     if (e.next == e) {
       e.removedFromList();
       return null;
@@ -835,6 +1059,8 @@ public class Entry<K, V> extends CompactEntry<K, V>
   }
 
   public static Entry removeFromCyclicList(Entry e) {
+    assert (!(e == e.prev) || (e == e.next));
+    assert (!(e == e.next) || (e == e.prev));
     Entry eNext = e.next;
     e.prev.next = eNext;
     e.next.prev = e.prev;

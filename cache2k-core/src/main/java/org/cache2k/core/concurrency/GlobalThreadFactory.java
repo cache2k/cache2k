@@ -20,6 +20,7 @@ public class GlobalThreadFactory implements ThreadFactory {
   private final String prefix;
 
   public GlobalThreadFactory(String threadNamePrefix) {
+    assert threadNamePrefix != null;
     prefix = threadNamePrefix;
   }
 

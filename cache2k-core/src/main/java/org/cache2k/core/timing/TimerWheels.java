@@ -18,11 +18,13 @@ public class TimerWheels implements TimerStructure {
   private final long delta;
 
   public TimerWheels(long startTime, long delta, int slots) {
+    assert startTime > 0;
     this.delta = delta;
     wheel = new Wheel(startTime, delta, slots);
   }
 
   public long schedule(TimerTask task, long time) {
+    assert task.isUnscheduled();
     task.time = time;
     if (wheel.schedule(task)) {
       long slotTime = time + (delta - ((time - wheel.noon) % delta)) - 1;
@@ -74,6 +76,8 @@ public class TimerWheels implements TimerStructure {
      *             this would mean eternal / no expiry.
      */
     private void atNoon(long time) {
+      assert time > 0;
+      assert time != Long.MAX_VALUE;
       index = 0;
       noon = time;
       nextNoon = time + slotDelta * slots.length;
@@ -132,6 +136,7 @@ public class TimerWheels implements TimerStructure {
           TimerTask head = slots[index];
           if (head.isOccupied()) {
             TimerTask t = head.next;
+            assert t.time <= time;
             t.remove();
             return t;
           }

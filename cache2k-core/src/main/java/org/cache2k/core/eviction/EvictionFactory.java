@@ -98,6 +98,7 @@ public class EvictionFactory {
                                           boolean boostConcurrency, long entryCapacity,
                                           long maxWeight, int segmentCountOverride) {
     long segmentationCutoffCapacity = 1000;
+    assert segmentationCutoffCapacity < Cache2kConfig.DEFAULT_ENTRY_CAPACITY;
     if (strictEviction) {
       return 1;
     }

@@ -278,6 +278,7 @@ public class ConcurrentMapWrapper<K, V> extends AbstractMap<K, V> implements Con
                   return false;
                 }
                 Map.Entry<?, ?> entry = (Map.Entry) obj;
+                assert getKey() != null;
                 return (getKey().equals(entry.getKey())) &&
                   (getValue() == null ? entry.getValue() == null : getValue().equals(entry.getValue()));
               }

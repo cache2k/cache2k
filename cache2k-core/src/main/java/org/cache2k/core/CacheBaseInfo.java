@@ -49,6 +49,7 @@ class CacheBaseInfo implements InternalCacheInfo {
     this.heapCache = heapCache;
     metrics = heapCache.metrics;
     evictionMetrics = heapCache.eviction.getMetrics();
+    assert evictionMetrics.getMaxSize() >= 0 || evictionMetrics.getMaxWeight() >= 0;
     clearedTime = heapCache.clearedTime;
     keyMutationCnt = heapCache.keyMutationCnt;
     clearRemovedCnt = heapCache.clearRemovedCnt;

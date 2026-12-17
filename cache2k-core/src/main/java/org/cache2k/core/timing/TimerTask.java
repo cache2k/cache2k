@@ -52,6 +52,7 @@ public abstract class TimerTask implements Runnable {
    */
   @Override
   public void run() {
+    assert isExecuted();
     action();
   }
 

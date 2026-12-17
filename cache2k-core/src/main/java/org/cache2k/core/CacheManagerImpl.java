@@ -93,6 +93,9 @@ public class CacheManagerImpl extends CacheManager {
 
   public CacheManagerImpl(Cache2kCoreProviderImpl provider, ClassLoader cl, String name,
                           boolean defaultManager) {
+    assert cl != null;
+    assert provider != null;
+    assert name != null;
     this.provider = provider;
     this.defaultManager = defaultManager;
     classLoader = cl;
@@ -151,6 +154,7 @@ public class CacheManagerImpl extends CacheManager {
    * @throws IllegalStateException if cache already created
    */
   public String newCache(Cache<?, ?> c, String requestedName) {
+    assert c != null;
     synchronized (lock) {
       checkClosed();
       String name = requestedName;
@@ -294,6 +298,7 @@ public class CacheManagerImpl extends CacheManager {
       }
     }
     eventuallyThrowException(suppressedExceptions);
+    assert cacheNames.size() == 0;
     cacheNames = null;
   }
 

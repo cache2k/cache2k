@@ -311,8 +311,11 @@ public class BasicCacheTest extends TestingBase {
         }
         _count.incrementAndGet();
       }
+      assert !(_count.get() == 1) || currentEntry == null;
 
       if (currentEntry != null) {
+        assert currentEntry.getKey().equals(_key);
+        assert  currentEntry.getValue() != null;
         oldEntrySeen.incrementAndGet();
       }
 

@@ -66,6 +66,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
 
   @Override
   public void setTarget(TimerEventListener<K, V> target) {
+    assert this.target == null;
     this.target = target;
   }
 
@@ -95,6 +96,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
 
   @Override
   public long suppressExceptionUntil(Entry<K, V> e, LoadExceptionInfo inf) {
+    assert e.getException() == null;
     long pointInTime =
       resiliencePolicy.suppressExceptionUntil(e.getKey(), inf, e.getInspectionEntry());
     return Expiry.mixTimeSpanAndPointInTime(inf.getLoadTime(), expiryTicks, pointInTime);
@@ -112,9 +114,9 @@ public class StaticTiming<K, V> extends Timing<K, V> {
    * This will also start a refresh task, if the entry just was refreshed and it is
    * expired immediately. The refresh task will handle this and expire the entry.
    */
-  long expiredEventuallyStartBackgroundRefresh(Entry<K, V> e, boolean sharpExpiry) {
+  long expiredEventuallyStartBackgroundRefresh(Entry<K, V> e, long expiryTime, boolean sharpExpiry) {
     if (refreshAheadPolicy != null) {
-      e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e));
+      e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e, expiryTime));
       scheduleTask(0, e);
       return sharpExpiry ? Entry.EXPIRED_REFRESH_PENDING : Entry.DATA_VALID;
     }
@@ -137,16 +139,21 @@ public class StaticTiming<K, V> extends Timing<K, V> {
    */
   @Override
   public long stopStartTimer(Entry<K, V> e, long expiryTime, long refreshTime) {
+    assert Thread.holdsLock(e);
+    if (expiryTime == ExpiryTimeValues.NEUTRAL) {
+      long currentExpiry = e.getRawExpiry();
+      if (currentExpiry == Entry.VIRGIN) {
+        throw new IllegalArgumentException("neutral expiry not allowed for creation");
+      }
+      if (currentExpiry >= 0 && currentExpiry < Entry.DATA_VALID) {
+        cancelExpiryTimer(e);
+        return currentExpiry;
+      }
+      expiryTime = currentExpiry;
+    }
     cancelExpiryTimer(e);
     if (expiryTime == ExpiryTimeValues.NOW) {
       return Entry.EXPIRED;
-    }
-    if (expiryTime == ExpiryTimeValues.NEUTRAL) {
-      long currentExpiry = e.getRawExpiry();
-      if (currentExpiry == 0) {
-        throw new IllegalArgumentException("neutral expiry not allowed for creation");
-      }
-      return e.getRawExpiry();
     }
     if (expiryTime == ExpiryTimeValues.ETERNAL) {
       return expiryTime;
@@ -155,13 +162,14 @@ public class StaticTiming<K, V> extends Timing<K, V> {
     long absExpiryTime = Math.abs(expiryTime);
     if (absExpiryTime <= now) {
       return refreshTime > 0 ?
-        expiredEventuallyStartBackgroundRefresh(e, expiryTime < 0) : Entry.EXPIRED;
+        expiredEventuallyStartBackgroundRefresh(e, absExpiryTime, expiryTime < 0) :
+        Entry.EXPIRED;
     }
     if (refreshTime > 0 && refreshTime <= absExpiryTime) {
-      e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e));
+      e.setTask(new Tasks.RefreshTimerTask<K, V>().to(target, e, absExpiryTime));
       scheduleTask(refreshTime, e);
     } else {
-      e.setTask(new Tasks.ExpireTimerTask<K, V>().to(target, e));
+      e.setTask(new Tasks.ExpireTimerTask<K, V>().to(target, e, absExpiryTime));
       scheduleTask(absExpiryTime, e);
     }
     return expiryTime;
@@ -176,6 +184,7 @@ public class StaticTiming<K, V> extends Timing<K, V> {
 
   @SuppressWarnings("unchecked")
   public void cancelExpiryTimer(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
     Tasks<K, V> tsk = (Tasks<K, V>) e.getTask();
     if (tsk != null) {
       timer.cancel(tsk);
@@ -236,10 +245,13 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   static <K, V> long calcExpiry(
     K key, V value, long now, CacheEntry<K, V> entry,
     ExpiryPolicy<K, V> policy, long configuredExpriy, boolean sharpExpiryEnabled) {
+    assert configuredExpriy >= 0;
+    assert !(value instanceof ExceptionWrapper);
     if (configuredExpriy == 0) {
       return 0;
     }
     if (policy != null) {
+      assert entry == null || entry.getException() == null;
       long requestedExpiry = policy.calculateExpiryTime(key, value, now, entry);
       return limitExpiryToMaxLinger(now, configuredExpriy, requestedExpiry, sharpExpiryEnabled);
     }

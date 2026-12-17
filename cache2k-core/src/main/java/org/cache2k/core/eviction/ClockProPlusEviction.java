@@ -196,6 +196,7 @@ public class ClockProPlusEviction extends AbstractEviction {
       g = ghostHead.prev;
       Ghost.removeFromList(g);
       boolean f = removeGhost(g, g.hash);
+      assert f;
     }
     return g;
   }
@@ -221,6 +222,7 @@ public class ClockProPlusEviction extends AbstractEviction {
       handHot = Entry.insertIntoTailCyclicList(handHot, e);
       return;
     }
+    assert !e.isHot();
     coldSize++;
     handCold = Entry.insertIntoTailCyclicList(handCold, e);
   }
@@ -270,6 +272,8 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   private Entry runHandHot() {
+    assert (hotSize > 0);
+    assert (handHot != null);
     hotRunCnt++;
     Entry hand = handHot;
     Entry coldCandidate = hand;
@@ -311,12 +315,15 @@ public class ClockProPlusEviction extends AbstractEviction {
    */
   @Override
   protected Entry findEvictionCandidate() {
+    assert handCold == null || coldSize > 0;
+    assert handCold != null || handHot != null;
     Entry hand = handCold;
     if (hotSize > getHotMax() || hand == null) {
       return runHandHot();
     }
     coldRunCnt++;
     int scanCnt = 1;
+    assert coldSize > 0;
     if (hand.hitCnt > 0) {
       Entry evictFromHot = null;
       do {
@@ -327,6 +334,7 @@ public class ClockProPlusEviction extends AbstractEviction {
         Entry e = hand;
         hand = Entry.removeFromCyclicList(e);
         coldSize--;
+        assert !e.isHot();
         e.setHot(true);
         stepOver(e, 0);
         hotSize++;
@@ -350,6 +358,7 @@ public class ClockProPlusEviction extends AbstractEviction {
 
   @Override
   protected long getScanCount() {
+    assert Thread.holdsLock(lock);
     return coldScanCnt + hotScanCnt;
   }
 
@@ -488,6 +497,8 @@ public class ClockProPlusEviction extends AbstractEviction {
     }
 
     static void removeFromList(Ghost e) {
+      assert e != e.prev;
+      assert e.next != e;
       e.prev.next = e.next;
       e.next.prev = e.prev;
       e.next = e.prev = null;

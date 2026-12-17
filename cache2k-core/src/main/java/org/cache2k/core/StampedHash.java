@@ -330,6 +330,7 @@ public class StampedHash<K, V> {
         e = next;
       }
     }
+    assert count == getSizeWithGlobalLock();
     entries = tab;
     calcMaxFill();
   }

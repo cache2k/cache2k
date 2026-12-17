@@ -94,6 +94,20 @@ public class ConcurrentMapExtraTest {
 
   static class MyError extends Error { }
 
+  /**
+   * Sharp expiry wraps the value, the read goes through the slow path.
+   */
+  @Test
+  public void computeIfAbsentExistingSharpExpiry() {
+    Cache<Integer, String> cache = of(Integer.class, String.class)
+      .sharpExpiry(true)
+      .expiryPolicy((key, value, startTime, currentEntry) -> startTime + 300_000)
+      .build();
+    cache.put(1, "one");
+    assertThat(cache.computeIfAbsent(1, k -> "other")).isEqualTo("one");
+    cache.close();
+  }
+
   @Test
   public void computeIfAbsentExisting() {
     Cache<Integer, String> cache = of(Integer.class, String.class).build();

@@ -37,7 +37,7 @@ public class TimerEventRaceTest {
   @Test
   public void timerEventOnClosedCacheIsIgnored() {
     Tasks task = new Tasks.ExpireTimerTask().to(new Listener(new CacheClosedException()),
-      new Entry());
+      new Entry(), 1);
     task.markForImmediateExecution();
     task.run();
     assertThat(task.isExecuted()).isTrue();
@@ -49,7 +49,7 @@ public class TimerEventRaceTest {
   @Test
   public void exceptionInTimerEventIsPropagated() {
     IllegalStateException failure = new IllegalStateException("test");
-    Tasks task = new Tasks.RefreshTimerTask().to(new Listener(failure), new Entry());
+    Tasks task = new Tasks.RefreshTimerTask().to(new Listener(failure), new Entry(), 1);
     task.markForImmediateExecution();
     assertThatThrownBy(task::run)
       .hasMessageContaining("cache: timerTest")
@@ -68,7 +68,7 @@ public class TimerEventRaceTest {
     Entry e = new Entry();
     long time = 1000 + MINUTES.toMillis(1);
     synchronized (e) {
-      e.setTask(new Tasks.ExpireTimerTask().to(new Listener(null), e));
+      e.setTask(new Tasks.ExpireTimerTask().to(new Listener(null), e, 1));
       timing.scheduleTask(time, e);
       timing.scheduleTask(time, e);
       assertThat(e.getTask().isScheduled()).isTrue();

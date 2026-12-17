@@ -24,11 +24,28 @@ public interface Eviction extends NeedsClose {
   long startNewIdleScanRound();
 
   /**
-   * Submit to eviction for inserting or removing from the replacement list.
+   * Submit a new entry to the eviction for inserting into the replacement list.
    * However, eviction should not be triggered (which in turn triggers a hash table
    * update) since the hash segment lock is hold at the moment.
    */
   boolean submitWithoutTriggeringEviction(Entry e);
+
+  /** Removal reason: the entry never had data. */
+  int REMOVED_VIRGIN = 0;
+  /** Removal reason: the entry expired. */
+  int REMOVED_EXPIRED = 1;
+  /** Removal reason: removed by an operation, or because the cache is disabled. */
+  int REMOVED = 2;
+
+  /**
+   * The entry was removed from the hash table, remove it from the replacement list and
+   * count the removal according to the reason. Does nothing if the entry is removed
+   * already, by a concurrent clear. Eviction is not triggered, since the hash segment lock
+   * is hold at the moment.
+   *
+   * @param reason {@link #REMOVED_VIRGIN}, {@link #REMOVED_EXPIRED} or {@link #REMOVED}
+   */
+  void removeWithoutTriggeringEviction(Entry e, int reason);
 
   /**
    * Updates the weight on the entry and recalculates the total weight if needed.

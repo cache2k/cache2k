@@ -48,6 +48,7 @@ public interface InternalCacheBuildContext<K, V> extends CacheBuildContext<K, V>
    * Create the customization. Return fallback if supplier is null.
    */
   default <T> T createCustomization(CustomizationSupplier<? extends T> supplier, T fallback) {
+    assert fallback != null;
     if (supplier == null) { return fallback; }
     return createCustomization(supplier);
   }
@@ -59,6 +60,7 @@ public interface InternalCacheBuildContext<K, V> extends CacheBuildContext<K, V>
 
   default <T> T createCustomization(CustomizationSupplier<? extends T> supplier,
                                     CustomizationSupplier<? extends T> fallback) {
+    assert fallback != null;
     if (supplier == null) { return createCustomization(fallback); }
     return createCustomization(supplier);
   }

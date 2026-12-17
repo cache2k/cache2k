@@ -3,18 +3,15 @@
 
 package org.cache2k.core;
 
+import org.cache2k.core.timing.TimerTask;
+import org.cache2k.operation.TimeReference;
+import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-
 import static java.lang.Integer.MAX_VALUE;
-import static java.util.TimeZone.getTimeZone;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.core.Entry.ProcessingState.*;
-import static org.cache2k.core.Entry.num2processingStateText;
 
 /**
  * @author Jens Wilke
@@ -45,21 +42,232 @@ public class EntryTest {
     }
   }
 
+  /**
+   * The full range is stored, it was 44 bits before.
+   */
   @Test
   public void testLastModifiedMaxRange() {
     Entry e = new Entry();
     synchronized (e) {
+      assertThat(e.getModificationTime()).as("not recorded").isEqualTo(0);
       e.setModificationTime(Long.MAX_VALUE);
-      SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
-      df.setTimeZone(getTimeZone("GMT"));
-      assertThat(df.format(new Date(e.getModificationTime()))).isEqualTo("2248-09-26 15:10:22");
+      assertThat(e.getModificationTime()).isEqualTo(Long.MAX_VALUE);
     }
   }
 
   @Test
-  public void testProcessingStateInitial() {
+  public void notProcessingInitially() {
     Entry e = new Entry();
-    assertThat(e.getProcessingState()).isEqualTo(DONE);
+    assertThat(e.isProcessing()).isFalse();
+    assertThat(e.toString(null)).doesNotContain("processing=");
+  }
+
+  /**
+   * The owner of the processing stays at the head of the piggy back chain, when a piggy
+   * back is added during processing. After processing a single timer task is stored
+   * directly again.
+   */
+  @Test
+  public void processingOwnerStaysAtHead() {
+    Entry e = new Entry();
+    TimerTask task = new TimerTask() {
+      @Override
+      protected void action() { }
+    };
+    synchronized (e) {
+      e.setTask(task);
+      e.startProcessing(Entry.PROCESSING_LOAD);
+      assertThat(e.isProcessing()).isTrue();
+      assertThat(e.toString(null)).contains("processing=load");
+      assertThat(e.getEntryAction()).as("marker, no action").isNull();
+      e.setRefreshAheadPolicyData("data");
+      assertThat(e.isProcessing()).isTrue();
+      assertThat(e.getTask()).isSameAs(task);
+      e.processingDone();
+      assertThat(e.isProcessing()).isFalse();
+      assertThat(e.toString(null)).doesNotContain("processing=");
+      assertThat(e.getTask()).isSameAs(task);
+      assertThat(e.getRefreshAheadPolicyData()).isEqualTo("data");
+    }
+    Entry e2 = new Entry();
+    synchronized (e2) {
+      e2.setTask(task);
+      Entry.ProcessingOwner owner = e2.startProcessing(Entry.PROCESSING_COMPUTE);
+      assertThat(e2.isProcessingBy(owner)).isTrue();
+      e2.processingDone(owner);
+      assertThat(e2.isProcessingBy(owner)).isFalse();
+      assertThat(e2.getTask()).isSameAs(task);
+    }
+  }
+
+  /**
+   * Only the owner ends its processing: after a failure the abort must not end the
+   * processing another thread started in between.
+   */
+  @Test
+  public void ensureAbortOnlyByOwner() {
+    Entry e = new Entry();
+    Entry.ProcessingOwner first;
+    Entry.ProcessingOwner second;
+    synchronized (e) {
+      first = e.startProcessing(Entry.PROCESSING_LOAD);
+      e.processingDone(first);
+      second = e.startProcessing(Entry.PROCESSING_LOAD);
+    }
+    e.ensureAbort(first, false);
+    synchronized (e) {
+      assertThat(e.isProcessingBy(second)).as("foreign processing untouched").isTrue();
+    }
+    e.ensureAbort(second, true);
+    synchronized (e) {
+      assertThat(e.isProcessing()).as("finished, nothing to abort").isTrue();
+    }
+    e.ensureAbort(second, false);
+    synchronized (e) {
+      assertThat(e.isProcessing()).isFalse();
+    }
+  }
+
+  /**
+   * Removed while processing: gone at once, the piggy backs are kept until the processing
+   * is done.
+   */
+  @Test
+  public void goneWhileProcessing() {
+    Entry e = new Entry();
+    synchronized (e) {
+      assertThat(e.isGone()).isFalse();
+      e.startProcessing(Entry.PROCESSING_LOAD);
+      e.setRefreshAheadPolicyData("data");
+      e.setGone();
+      assertThat(e.isGone()).isTrue();
+      assertThat(e.isProcessing()).isTrue();
+      assertThat(e.getRefreshAheadPolicyData()).isEqualTo("data");
+      e.processingDone();
+      assertThat(e.isGone()).isTrue();
+      assertThat(e.isProcessing()).isFalse();
+      assertThat(e.getRefreshAheadPolicyData()).isNull();
+      assertThat(e.toString()).contains("gone");
+    }
+  }
+
+  /**
+   * Cancelling the timer of a removed entry does nothing.
+   */
+  @Test
+  public void setTaskNullOnGoneEntry() {
+    Entry e = new Entry();
+    synchronized (e) {
+      e.setGone();
+      e.setTask(null);
+      assertThat(e.isGone()).isTrue();
+      assertThat(e.getTask()).isNull();
+    }
+  }
+
+  @Test
+  public void gone() {
+    Entry e = new Entry();
+    synchronized (e) {
+      e.setGone();
+      assertThat(e.isGone()).isTrue();
+      assertThat(e.getTask()).isNull();
+    }
+  }
+
+  /**
+   * Sharp expiry: the time is kept in a wrapper around the value and checked when reading.
+   */
+  @Test
+  public void sharpExpiry() {
+    long[] now = {1000};
+    TimeReference clock = new TimeReference.Milliseconds() {
+      @Override
+      public long ticks() { return now[0]; }
+      @Override
+      public void sleep(long ticks) { }
+    };
+    Entry e = new Entry();
+    synchronized (e) {
+      assertThat(e.isVirgin()).isTrue();
+      assertThat(e.getRawExpiry()).isEqualTo(Entry.VIRGIN);
+      assertThat(e.hasFreshData(clock)).isFalse();
+      assertThat(e.getFreshUntil()).isEqualTo(0);
+      e.setValueAndRawExpiry("value", -2000);
+      assertThat(e.isVirgin()).isFalse();
+      assertThat(e.getRawExpiry()).isEqualTo(-2000);
+      assertThat(e.getExpiryTime()).isEqualTo(2000);
+      assertThat(e.getFreshUntil()).isEqualTo(2000);
+      assertThat(e.getValueOrWrapper()).isEqualTo("value");
+      assertThat(e.getValue()).isEqualTo("value");
+      assertThat(e.isDataAvailable()).isTrue();
+      assertThat(e.hasFreshData(clock)).isTrue();
+      assertThat(Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock)).isEqualTo("value");
+      now[0] = 2000;
+      assertThat(e.hasFreshData(clock)).isFalse();
+      assertThat(Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock)).isNull();
+      now[0] = 1000;
+      e.setValueOrWrapper("other");
+      assertThat(e.getRawExpiry()).as("sharp expiry kept").isEqualTo(-2000);
+      assertThat(e.getValueOrException()).isEqualTo("other");
+      assertThat(e.toString()).contains("nextRefreshTime(sharp)");
+      e.setRawExpiry(ExpiryTimeValues.ETERNAL);
+      assertThat(e.getRawExpiry()).isEqualTo(Long.MAX_VALUE);
+      assertThat(e.getFreshUntil()).isEqualTo(Long.MAX_VALUE);
+      assertThat(Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock)).isEqualTo("other");
+      assertThat(e.hasFreshData(clock)).isTrue();
+      assertThat(e.getValueOrWrapper()).isEqualTo("other");
+    }
+  }
+
+  /**
+   * A virgin entry holds {@code null} and is not fresh. The state wrappers are value wrappers,
+   * so a read needs one type check for a plain value.
+   */
+  @Test
+  public void virginAndStateWrappers() {
+    Entry e = new Entry();
+    assertThat(e.getRawValueOrWrapper()).isNull();
+    assertThat(e.isVirgin()).isTrue();
+    assertThat(e.isDataAvailable()).isFalse();
+    assertThat(e.hasFreshData(TimeReference.DEFAULT)).isFalse();
+    assertThat(Entry.freshValueOrWrapper(null, TimeReference.DEFAULT)).isNull();
+    synchronized (e) {
+      e.setValueAndRawExpiry("value", Entry.EXPIRED);
+      Object v = e.getRawValueOrWrapper();
+      assertThat(v).isInstanceOf(ValueWrapper.class);
+      assertThat((Object) HeapCache.returnValue(v)).isEqualTo("value");
+    }
+  }
+
+  /**
+   * Expired data is kept in a wrapper, also when the value is replaced.
+   */
+  @Test
+  public void expiredState() {
+    TimeReference clock = TimeReference.DEFAULT;
+    Entry e = new Entry();
+    synchronized (e) {
+      e.setValueAndRawExpiry("value", Entry.EXPIRED);
+      assertThat(e.getRawExpiry()).isEqualTo(Entry.EXPIRED);
+      assertThat(e.isExpiredState()).isTrue();
+      assertThat(e.isExpiredRefreshPending()).isFalse();
+      assertThat(e.isDataAvailable()).isFalse();
+      assertThat(e.isVirgin()).isFalse();
+      assertThat(e.hasFreshData(clock)).isFalse();
+      assertThat(e.getFreshUntil()).isEqualTo(0);
+      assertThat(Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock)).isNull();
+      assertThat(e.getExpiryTime()).isEqualTo(ExpiryTimeValues.NEUTRAL);
+      e.setValueOrWrapper("other");
+      assertThat(e.isExpiredState()).as("state kept").isTrue();
+      assertThat(e.getValueOrWrapper()).isEqualTo("other");
+      e.setRawExpiry(Entry.EXPIRED_REFRESH_PENDING);
+      assertThat(e.getRawExpiry()).isEqualTo(Entry.EXPIRED_REFRESH_PENDING);
+      assertThat(e.isExpiredState()).isFalse();
+      assertThat(e.isExpiredRefreshPending()).isTrue();
+      assertThat(e.toString()).contains("state=5");
+      assertThat(e.getValueOrWrapper()).isEqualTo("other");
+    }
   }
 
   @Test
@@ -89,30 +297,6 @@ public class EntryTest {
       / 60
       / 24;
     assertThat(days).isEqualTo(24);
-  }
-
-  @Test
-  public void num2processingState() {
-    assertThat(num2processingStateText(DONE)).isEqualTo("DONE");
-    assertThat(num2processingStateText(READ)).isEqualTo("READ");
-    assertThat(num2processingStateText(READ_COMPLETE)).isEqualTo("READ_COMPLETE");
-    assertThat(num2processingStateText(MUTATE)).isEqualTo("MUTATE");
-    assertThat(num2processingStateText(LOAD)).isEqualTo("LOAD");
-    assertThat(num2processingStateText(COMPUTE)).isEqualTo("COMPUTE");
-    assertThat(num2processingStateText(EXPIRY)).isEqualTo("EXPIRY");
-    assertThat(num2processingStateText(EXPIRY_COMPLETE)).isEqualTo("EXPIRY_COMPLETE");
-    assertThat(num2processingStateText(WRITE)).isEqualTo("WRITE");
-    assertThat(num2processingStateText(WRITE_COMPLETE)).isEqualTo("WRITE_COMPLETE");
-    assertThat(num2processingStateText(STORE)).isEqualTo("STORE");
-    assertThat(num2processingStateText(STORE_COMPLETE)).isEqualTo("STORE_COMPLETE");
-    assertThat(num2processingStateText(NOTIFY)).isEqualTo("NOTIFY");
-    assertThat(num2processingStateText(PINNED)).isEqualTo("PINNED");
-    assertThat(num2processingStateText(LAST)).isEqualTo("LAST");
-    assertThat(num2processingStateText(LOAD_COMPLETE)).isEqualTo("LOAD_COMPLETE");
-    assertThat(num2processingStateText(EVICT)).isEqualTo("EVICT");
-    assertThat(num2processingStateText(LOAD_ASYNC)).isEqualTo("LOAD_ASYNC");
-    assertThat(num2processingStateText(WRITE_ASYNC)).isEqualTo("WRITE_ASYNC");
-    assertThat(num2processingStateText(-1)).isEqualTo("UNKNOWN");
   }
 
   @Test

@@ -9,15 +9,29 @@ import org.cache2k.core.Entry;
 /**
  * @author Jens Wilke
  */
-abstract class Tasks<K, V> extends TimerTask {
+public abstract class Tasks<K, V> extends TimerTask {
 
   private Entry<K, V> entry;
   private TimerEventListener<K, V> target;
+  private long expiryTime;
 
-  Tasks<K, V> to(TimerEventListener<K, V> target, Entry<K, V> e) {
+  /**
+   * @param expiryTime the expiry time of the entry, which is kept here instead of the entry
+   */
+  Tasks<K, V> to(TimerEventListener<K, V> target, Entry<K, V> e, long expiryTime) {
+    assert target != null;
+    assert expiryTime > 0;
     this.target = target;
     entry = e;
+    this.expiryTime = expiryTime;
     return this;
+  }
+
+  /**
+   * Expiry time of the entry, for a refresh task later than the scheduled time.
+   */
+  public long getExpiryTime() {
+    return expiryTime;
   }
 
   /**
@@ -46,6 +60,8 @@ abstract class Tasks<K, V> extends TimerTask {
   public abstract void fire();
 
   protected final void action() {
+    assert target != null;
+    assert entry != null;
     try {
       fire();
     } catch (CacheClosedException ignore) {

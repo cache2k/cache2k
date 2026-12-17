@@ -433,6 +433,7 @@ public class TimerTest {
     }
 
     void moveTo(long newTime) {
+      assert newTime >= time;
       time = newTime;
     }
 

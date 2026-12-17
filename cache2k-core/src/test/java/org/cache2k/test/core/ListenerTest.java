@@ -61,7 +61,7 @@ public class ListenerTest {
    */
   public static <K> boolean isEvicting(Cache<K, ?> c, K key) {
     InternalCache<K, ?> ic = (InternalCache<K, ?>) c;
-    return ic.getEntryState(key).contains("lock=EVICT");
+    return ic.getEntryState(key).contains("processing=evict");
   }
 
   @Test

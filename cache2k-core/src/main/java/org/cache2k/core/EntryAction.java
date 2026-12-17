@@ -9,6 +9,7 @@ import org.cache2k.CacheEntry;
 import org.cache2k.CacheException;
 import org.cache2k.core.api.CommonMetrics;
 import org.cache2k.core.api.InternalCache;
+import org.cache2k.core.eviction.Eviction;
 import org.cache2k.event.CacheEventListenerException;
 import org.cache2k.expiry.RefreshAheadPolicy;
 import org.cache2k.operation.TimeReference;
@@ -31,15 +32,13 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.Executor;
 
-import static org.cache2k.core.Entry.ProcessingState.*;
-
 /**
  * This is a method object to perform an operation on an entry.
  *
  * @author Jens Wilke
  */
 @SuppressWarnings({"SynchronizeOnNonFinalField", "unchecked"})
-public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
+public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner implements
   Runnable,
   AsyncCacheLoader.Context<K, V>,
   AsyncCacheLoader.Callback<V>, Progress<K, V, R>,
@@ -183,6 +182,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    */
   @SuppressWarnings("rawtypes")
   public void enqueueToExecute(EntryAction v) {
+    assert v != this;
+    assert heapEntry != null && Thread.holdsLock(heapEntry);
+    assert heapEntry.isProcessing();
     EntryAction next;
     EntryAction target = this;
     while ((next = target.nextAction) != null) {
@@ -194,7 +196,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @SuppressWarnings("unchecked")
   public EntryAction(HeapCache<K, V> heapCache, InternalCache<K, V> internalCache,
                      Semantic<K, V, R> op, K k, Entry<K, V> e, CompletedCallback<K, V, R> cb) {
-    super(null);
+    super();
     this.heapCache = heapCache;
     this.internalCache = internalCache;
     operation = op;
@@ -349,14 +351,11 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * the processing.
    */
   protected boolean hasFreshData() {
-    long nrt = heapEntry.getRawExpiry();
-    if (nrt >= Entry.DATA_VALID) {
+    long freshUntil = heapEntry.getFreshUntil();
+    if (freshUntil == Long.MAX_VALUE) {
       return true;
     }
-    if (Entry.needsTimeCheck(nrt)) {
-      return getMutationStartTime() < -nrt;
-    }
-    return false;
+    return freshUntil > 0 && getMutationStartTime() < freshUntil;
   }
 
   @Override
@@ -372,8 +371,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public boolean isDataRefreshing() {
     doNotCountAccess = true;
-    long nrt = heapEntry.getRawExpiry();
-    return nrt == Entry.EXPIRED_REFRESH_PENDING;
+    return heapEntry.isExpiredRefreshPending();
   }
 
   @Override
@@ -407,12 +405,15 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * Entry point to execute this action.
    */
   public void start() {
+    assert !completed;
     int callbackCount = semanticCallback;
     operation.start(key, this);
+    assert semanticCallback > callbackCount;
   }
 
   @Override
   public void wantData() {
+    assert !completed;
     semanticCallback++;
     wantData = true;
     if (heapEntry == NON_FRESH_DUMMY) {
@@ -443,6 +444,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
 
   public void heapMiss() {
     heapMiss = true;
+    assert heapEntry == NON_FRESH_DUMMY;
     heapOrLoadedEntry = heapEntry;
     examine();
   }
@@ -463,6 +465,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     int callbackCount = semanticCallback;
     mutationStartTime = 0;
     operation.examine(key, this, heapOrLoadedEntry);
+    assert semanticCallback > callbackCount;
   }
 
   @Override
@@ -485,7 +488,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
         return;
       }
     } else {
-      heapEntry.nextProcessingStep(MUTATE);
+      nextProcessingStep(MUTATE);
     }
     checkExpiryBeforeMutation();
   }
@@ -495,6 +498,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * the entry lock. Examine again.
    */
   public void reexamineAfterLock() {
+    assert entryLocked;
     countMiss = false;
     heapOrLoadedEntry = heapEntry;
     mutationStartTime = 0;
@@ -521,6 +525,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       noExpiryListenersPresent();
       return;
     }
+    assert heapEntry != NON_FRESH_DUMMY;
+    assert entryLocked;
     long currentExpiry = heapEntry.getRawExpiry();
     if (currentExpiry >= 0) {
       continueWithMutation();
@@ -530,6 +536,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     if (millis >= -currentExpiry) {
       boolean justExpired = false;
       synchronized (heapEntry) {
+        assert heapEntry.isProcessing();
+        assert heapEntry.getEntryAction() == this;
         justExpired = true;
         heapEntry.setRawExpiry(timing().stopStartTimer(heapEntry, ExpiryTimeValues.NOW, 0));
         heapDataValid = false;
@@ -563,6 +571,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   public void continueWithMutation() {
     int callbackCount = semanticCallback;
     operation.mutate(key, this, heapOrLoadedEntry);
+    assert semanticCallback > callbackCount;
   }
 
   @Override
@@ -588,15 +597,17 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void load() {
     semanticCallback++;
-    heapEntry.nextProcessingStep(LOAD);
+    nextProcessingStep(LOAD);
+    assert entryLocked;
     Entry<K, V> e = heapEntry;
+    assert e.isProcessing();
     valueLoaded = true;
     long t0 = needsLoadTimes() ? modificationTime = loadStartedTime = getMutationStartTime() : 0;
     valueDefinitelyLoaded = true;
     loaderWasCalled = true;
     AsyncCacheLoader<K, V> asyncLoader;
     if ((asyncLoader = asyncLoader()) != null) {
-      heapEntry.nextProcessingStep(LOAD_ASYNC);
+      nextProcessingStep(LOAD_ASYNC);
       try {
         asyncLoader.load(key, this, this);
       } catch (Throwable ouch) {
@@ -628,7 +639,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @SuppressWarnings("SameParameterValue")
   private boolean lockForNoHit(int ps) {
     if (entryLocked) {
-      heapEntry.nextProcessingStep(ps);
+      nextProcessingStep(ps);
       return false;
     }
     Entry<K, V> e = heapEntry;
@@ -660,8 +671,10 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    */
   @SuppressWarnings("rawtypes")
   private boolean tryEnqueueOperationInCurrentlyProcessing(Entry e) {
+    assert Thread.holdsLock(e);
     if (e.isProcessing() && completedCallback != null) {
       EntryAction runningAction = e.getEntryAction();
+      assert runningAction != this;
       if (runningAction != null) {
         runningAction.enqueueToExecute(this);
         return true;
@@ -680,7 +693,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   private boolean waitForConcurrentProcessingOrStop(int ps, Entry e) {
     e.waitForProcessing();
     if (!e.isGone()) {
-      e.startProcessing(ps, this);
+      e.startProcessing(this);
+      step = ps;
       entryLocked = true;
       heapDataValid = e.isDataAvailableOrProbation();
       heapEntry = e;
@@ -732,10 +746,48 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    */
   private void checkEntryStateOnLoadCallback() {
     synchronized (heapEntry) {
-      if (!heapEntry.checkAndSwitchProcessingState(LOAD_ASYNC, LOAD_COMPLETE) || completed) {
+      if (heapEntry.getEntryAction() != this || step != LOAD_ASYNC || completed) {
         throw new IllegalStateException("async callback on wrong entry state. duplicate callback?");
       }
+      step = LOAD_COMPLETE;
     }
+    assert entryLocked;
+  }
+
+  /**
+   * Switch to another processing step. The action is the owner of the processing and
+   * keeps the step itself, the entry only knows the owner.
+   */
+  private void nextProcessingStep(int ps) {
+    assert heapEntry.getEntryAction() == this : "action owns the entry";
+    step = ps;
+  }
+
+  private static final int MUTATE = 1;
+  private static final int LOAD = 2;
+  /** The entry is acquired by the callback thread, see {@link #checkEntryStateOnLoadCallback()} */
+  private static final int LOAD_ASYNC = 3;
+  private static final int LOAD_COMPLETE = 4;
+  private static final int EXPIRY = 5;
+  private static final int EXPIRY_COMPLETE = 6;
+  private static final int WRITE = 7;
+  private static final int WRITE_COMPLETE = 8;
+  private static final int EXPIRE = 9;
+
+  private static final String[] STEP_NAMES = {
+    "NONE", "MUTATE", "LOAD", "LOAD_ASYNC", "LOAD_COMPLETE", "EXPIRY", "EXPIRY_COMPLETE",
+    "WRITE", "WRITE_COMPLETE", "EXPIRE"
+  };
+
+  /**
+   * Detailed processing step of this action. Checked for the async load callback, otherwise
+   * for diagnostics only. Volatile, async callbacks may run in another thread.
+   */
+  private volatile int step;
+
+  @Override
+  String describeProcessing() {
+    return "action:" + STEP_NAMES[step];
   }
 
   private void onLoadSuccessIntern(V v) {
@@ -752,7 +804,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   public void loadCompleted() {
-    heapEntry.nextProcessingStep(LOAD_COMPLETE);
+    nextProcessingStep(LOAD_COMPLETE);
     entryLocked = true;
     if (needsLoadTimes()) {
       loadCompletedTime = ticks();
@@ -782,7 +834,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void put(V value) {
     semanticCallback++;
-    heapEntry.nextProcessingStep(MUTATE);
+    nextProcessingStep(MUTATE);
     newValueOrException = value;
     if (!heapCache.isModificationTimeNeeded()) {
       modificationTime = 0;
@@ -795,7 +847,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void remove() {
     semanticCallback++;
-    heapEntry.nextProcessingStep(MUTATE);
+    nextProcessingStep(MUTATE);
     remove = true;
     mutationMayCallWriter();
   }
@@ -816,7 +868,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void expire(long expiryTime) {
     semanticCallback++;
-    heapEntry.nextProcessingStep(EXPIRE);
+    nextProcessingStep(EXPIRE);
     expirySetOnly = true;
     newValueOrException = heapEntry.getValueOrExceptionNoAccess();
     if (heapCache.isModificationTimeNeeded()) {
@@ -840,7 +892,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void keepUntilExpiry() {
     long rawExpiry = heapEntry.getRawExpiry();
-    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || Entry.needsTimeCheck(rawExpiry))
+    boolean expiryTimeInFuture = (rawExpiry >= Entry.DATA_VALID || rawExpiry < 0)
       && Math.abs(rawExpiry) > getMutationStartTime();
     keepUntilExpiry = true;
     expire(expiryTimeInFuture ? rawExpiry : ExpiryTimeValues.NOW);
@@ -849,7 +901,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   @Override
   public void putAndSetExpiry(V value, long expiryTime, long modificationTime) {
     semanticCallback++;
-    heapEntry.nextProcessingStep(MUTATE);
+    nextProcessingStep(MUTATE);
     newValueOrException = value;
     if (modificationTime >= 0) {
       this.modificationTime = modificationTime;
@@ -869,7 +921,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   public void mutationCalculateExpiry() {
-    heapEntry.nextProcessingStep(EXPIRY);
+    assert heapEntry.isProcessing();
+    nextProcessingStep(EXPIRY);
     if (heapCache.isDisabled()) {
       cacheDisabledExpireImmediately();
       return;
@@ -878,7 +931,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       try {
         expiry = 0;
         ExceptionWrapper<K, V> ew = (ExceptionWrapper<K, V>) newValueOrException;
-        if (heapEntry.isValidOrExpiredAndNoException()) {
+        assert heapEntry.isValidOrExpiredAndNoException() == ((heapEntry.isDataAvailable() || heapEntry.isExpiredState()) && !heapEntry.hasException());
+        if (heapEntry.isValidOrExpiredAndNoException()
+          && heapEntry.getValueOrExceptionNoAccess() != null) {
           expiry = timing().suppressExceptionUntil(heapEntry, ew);
         }
         if (expiry > loadStartedTime) {
@@ -886,7 +941,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
           newValueOrException = heapEntry.getValueOrException();
           modificationTime = heapEntry.getModificationTime();
           metrics().suppressedException();
-          heapEntry.setSuppressedLoadExceptionInformation(ew);
+          synchronized (heapEntry) {
+            heapEntry.setSuppressedLoadExceptionInformation(ew);
+          }
         } else {
           if (valueDefinitelyLoaded) {
             metrics().loadException();
@@ -926,7 +983,9 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
         if (refreshTime > 0) {
           minimumAccessCount = timing().calculateMinimumAccessCount(this, refreshTime);
         }
-        heapEntry.resetSuppressedLoadExceptionInformation();
+        synchronized (heapEntry) {
+          heapEntry.resetSuppressedLoadExceptionInformation();
+        }
       } catch (Throwable ex) {
         if (valueDefinitelyLoaded) {
           decideForLoaderExceptionAfterExpiryCalculation(new ExpiryPolicyException(ex));
@@ -987,7 +1046,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   public void expiryCalculated() {
-    heapEntry.nextProcessingStep(EXPIRY_COMPLETE);
+    nextProcessingStep(EXPIRY_COMPLETE);
     if (valueLoaded) {
       if (loadAndRestart) {
         loadAndExpiryCalculatedExamineAgain();
@@ -1047,6 +1106,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * Entry mutation, call writer if needed or skip to {@link #mutationMayStore()}
    */
   public void mutationMayCallWriter() {
+    assert heapEntry.isProcessing();
     if (writer() == null) {
       skipWritingNoWriter();
       return;
@@ -1057,7 +1117,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   public void mutationCallWriter() {
     if (remove) {
       try {
-        heapEntry.nextProcessingStep(WRITE);
+        nextProcessingStep(WRITE);
         writer().delete(key);
       } catch (Throwable t) {
         onWriteFailure(t);
@@ -1070,7 +1130,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       skipWritingForException();
       return;
     }
-    heapEntry.nextProcessingStep(WRITE);
+    nextProcessingStep(WRITE);
+    assert !(newValueOrException instanceof ExceptionWrapper);
     try {
       writer().write(key, (V) newValueOrException);
     } catch (Throwable t) {
@@ -1081,7 +1142,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   public void onWriteSuccess() {
-    heapEntry.nextProcessingStep(WRITE_COMPLETE);
+    nextProcessingStep(WRITE_COMPLETE);
     checkKeepOrRemove();
   }
 
@@ -1144,6 +1205,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
       return;
     }
     Cache<K, V> userCache = getCache();
+    assert userCache != null;
     Object oldValueOrException = heapEntry.getValueOrExceptionNoAccess();
     if (expiredImmediately || remove) {
       CacheEntry<K, V> entryCopy = heapCache.returnCacheEntry(getKey(), oldValueOrException);
@@ -1222,6 +1284,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   private void sendExpiryEvents(CacheEntry<K, V> entryCopy) {
     Cache<K, V> userCache = getCache();
     for (CacheEntryExpiredListener<K, V> l : entryExpiredListeners()) {
+      assert userCache != null;
       try {
         l.onEntryExpired(userCache, entryCopy);
       } catch (Throwable t) {
@@ -1235,36 +1298,40 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * Entry mutation and start of expiry has to be done atomically to avoid races.
    */
   public void mutationReleaseLockAndStartTimer() {
+    assert !completed;
+    assert entryLocked;
     boolean justExpired = false;
     boolean evictionHint = false;
     synchronized (heapEntry) {
+      assert heapEntry.isProcessing();
       if (heapCache.isRecordModificationTime()) {
         heapEntry.setModificationTime(modificationTime);
       }
+      int removalReason = Eviction.REMOVED;
+      Object newValueOrWrapper = null;
       if (remove) {
         if (expiredImmediately) {
-          heapEntry.setRawExpiry(Entry.EXPIRED);
-          heapEntry.setValueOrWrapper(newValueOrException);
-        } else {
-          if (!heapEntry.isVirgin()) {
-            heapEntry.setRawExpiry(Entry.REMOVE_PENDING);
-          }
+          heapEntry.setValueAndRawExpiry(newValueOrException, Entry.EXPIRED);
+          removalReason = Eviction.REMOVED_EXPIRED;
+        } else if (heapEntry.isVirgin()) {
+          removalReason = Eviction.REMOVED_VIRGIN;
         }
       } else {
         boolean refreshByPolicy = refreshTime > 0 && !expirySetOnly;
-        heapEntry.setValueOrWrapper(refreshByPolicy && !refreshAfterException ?
+        newValueOrWrapper = refreshByPolicy && !refreshAfterException ?
           AccessWrapper.of(heapEntry, (V) newValueOrException, minimumAccessCount) :
-          newValueOrException);
+          newValueOrException;
         if (refreshByPolicy && userDataSet) {
           heapEntry.setRefreshAheadPolicyData(userData);
         }
-        evictionHint = heapCache.eviction.updateWeight(heapEntry);
       }
       if (remove) {
-        heapCache.removeEntry(heapEntry);
+        heapCache.removeEntry(heapEntry, removalReason);
       } else {
         try {
-          heapEntry.setRawExpiry(timing().stopStartTimer(heapEntry, expiry, refreshTime));
+          heapEntry.setValueAndRawExpiry(newValueOrWrapper,
+            timing().stopStartTimer(heapEntry, expiry, refreshTime));
+          evictionHint = heapCache.eviction.updateWeight(heapEntry);
           boolean entryExpired = heapEntry.isExpiredState();
           if (!expiredImmediately && entryExpired) {
             justExpired = true;
@@ -1301,7 +1368,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    */
   public void expiredAtEndOfOperationStartOver() {
     heapDataValid = true;
-    heapEntry.nextProcessingStep(EXPIRE);
+    nextProcessingStep(EXPIRE);
     expiry = 0;
     checkKeepOrRemove();
   }
@@ -1394,7 +1461,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   public void abortReleaseLock() {
     synchronized (heapEntry) {
       heapEntry.processingDone(this);
-      if (heapEntry.isVirgin()) {
+      if (heapEntry.isVirgin() && !heapEntry.isGone()) {
         heapCache.removeEntry(heapEntry);
       }
       entryLocked = false;
@@ -1403,6 +1470,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
   }
 
   public void abortFinalize() {
+    assert !entryLocked;
     updateReadStatisticsNoTailCall();
     completeProcessCallbacks();
   }
@@ -1413,6 +1481,8 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    * since the entry does not point on this action any more.
    */
   public void completeProcessCallbacks() {
+    assert !completed;
+    assert !Thread.holdsLock(heapEntry);
     completed = true;
     if (nextAction != null) {
       executor().execute(nextAction);
@@ -1489,6 +1559,7 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
    */
   @Override
   public V getValue() {
+    assert !(newValueOrException instanceof ExceptionWrapper);
     return (V) newValueOrException;
   }
 

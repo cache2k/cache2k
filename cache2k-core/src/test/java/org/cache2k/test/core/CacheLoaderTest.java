@@ -642,6 +642,7 @@ public class CacheLoaderTest extends TestingBase {
     Cache<Integer, Integer> c = target.cache(b -> b
       .loader((key, ctx, callback) -> {
         if (ctx.getCurrentEntry() != null) {
+          assert ctx.isRefreshAhead();
           waitForRefresh.countDown();
         }
         callback.onLoadSuccess(key);

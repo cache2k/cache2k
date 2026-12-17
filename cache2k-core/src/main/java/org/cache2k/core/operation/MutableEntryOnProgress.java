@@ -236,6 +236,7 @@ class MutableEntryOnProgress<K, V> implements MutableCacheEntry<K, V> {
       progress.put(value);
       return;
     }
+    assert setExpiry;
     progress.expire(expiryTime);
   }
 

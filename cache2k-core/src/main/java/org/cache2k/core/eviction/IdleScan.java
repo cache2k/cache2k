@@ -49,6 +49,7 @@ public class IdleScan implements NeedsClose {
 
   public IdleScan(TimeReference clock, Scheduler scheduler,
                   Eviction eviction, long roundTicks) {
+    assert roundTicks > 0;
     this.scheduler = scheduler;
     this.clock = clock;
     this.eviction = eviction;
@@ -80,6 +81,7 @@ public class IdleScan implements NeedsClose {
   }
 
   private void scanWakeup() {
+    assert roundStartTicks != IDLE;
     int extraScan;
     EvictionMetrics metrics = eviction.getMetrics();
     synchronized (this) {
@@ -133,6 +135,7 @@ public class IdleScan implements NeedsClose {
   private void startNewScanRound(long now, EvictionMetrics metrics) {
     if (roundStartTicks != IDLE) { roundCompleteCount++; }
     long size = metrics.getSize();
+    assert size > 0;
     scansPerRound = size;
     roundStartCount++;
     lastWakeupTicks = roundStartTicks = now;

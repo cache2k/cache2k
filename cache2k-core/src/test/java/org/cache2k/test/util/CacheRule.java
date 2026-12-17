@@ -217,6 +217,7 @@ public class CacheRule<K, V> implements TestRule {
     String name = description.getTestClass().getName();
     String requestedName = b.config().getName();
     if (shared) {
+      assert requestedName == null;
       b.name(description.getTestClass());
       sharedCache.put(name, name);
     } else {

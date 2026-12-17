@@ -88,6 +88,7 @@ public class DefaultTimer implements Timer {
     try {
       long slotTime = structure.schedule(task, time);
       if (slotTime != 0) {
+        assert slotTime >= time;
         rescheduleEventually(slotTime);
         return;
       }
@@ -189,6 +190,7 @@ public class DefaultTimer implements Timer {
    * @throws CacheClosedException if cache was closed concurrently
    */
   private void scheduleNextWakeup(long time) {
+    assert time >= 0;
     boolean noMoreEvents = time == Long.MAX_VALUE;
     boolean alreadyScheduled = nextScheduled == time;
     if (noMoreEvents || alreadyScheduled) {

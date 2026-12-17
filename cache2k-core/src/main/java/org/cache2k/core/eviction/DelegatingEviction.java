@@ -34,6 +34,11 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
+  public void removeWithoutTriggeringEviction(Entry e, int reason) {
+    delegate().removeWithoutTriggeringEviction(e, reason);
+  }
+
+  @Override
   public boolean updateWeight(Entry e) {
     return delegate().updateWeight(e);
   }

@@ -52,6 +52,15 @@ public class SegmentedEviction implements Eviction {
   }
 
   @Override
+  public void removeWithoutTriggeringEviction(Entry e, int reason) {
+    int hc = e.hashCode;
+    Eviction[] sgs = segments;
+    int mask = sgs.length - 1;
+    int idx = hc & mask;
+    sgs[idx].removeWithoutTriggeringEviction(e, reason);
+  }
+
+  @Override
   public void evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;

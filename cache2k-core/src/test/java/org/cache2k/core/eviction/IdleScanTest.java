@@ -202,6 +202,7 @@ public class IdleScanTest {
 
   static Iterable<Integer> range(int from, int count) {
     int to = from + count;
+    assert from <= to;
     return new AbstractCollection<Integer>() {
       @Override
       public Iterator<Integer> iterator() {

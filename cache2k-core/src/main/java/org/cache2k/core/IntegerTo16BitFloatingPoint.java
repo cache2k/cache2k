@@ -23,6 +23,7 @@ public class IntegerTo16BitFloatingPoint {
     }
     int exp = (32 - FRACTION_BITS) - Integer.numberOfLeadingZeros(v);
     if (exp < 0) {
+      assert v < (1 << FRACTION_BITS);
       return v;
     }
     return (exp << FRACTION_BITS) | (v >> exp);

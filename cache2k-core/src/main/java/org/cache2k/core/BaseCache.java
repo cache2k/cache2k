@@ -179,6 +179,7 @@ public abstract class BaseCache<K, V> implements InternalCache<K, V> {
   protected <R> R execute(K key, Entry<K, V> e, Semantic<K, V, R> op) {
     EntryAction<K, V, R> action = createEntryAction(key, e, op);
     action.start();
+    assert action.completedCallback == null;
     RuntimeException t = action.getExceptionToPropagate();
     if (t != null) {
       throw t;

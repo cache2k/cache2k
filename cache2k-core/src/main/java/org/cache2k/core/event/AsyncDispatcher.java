@@ -83,6 +83,7 @@ public class AsyncDispatcher<K> {
       K key = event.getKey();
       synchronized (getLockObject(key)) {
         Queue<AsyncEvent<K>> q = keyQueue.get(key);
+        assert q != null;
         if (q.isEmpty()) {
           keyQueue.remove(key);
           return;
