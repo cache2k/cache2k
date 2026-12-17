@@ -15,8 +15,9 @@
   <description>
     Aggregated JaCoCo coverage report of unit and integration tests of all modules, written
     to target/site/jacoco-aggregate on mvn verify. Used for the coverage badges by the CI.
-    Verify fails when the covered ratio of lines or branches drops below the coverage floor set
-    in the properties of this pom.
+    Verify writes a cleaned report without the assert lines to target/site/jacoco-cleaned and
+    fails when its covered ratio of lines or branches drops below the coverage floor set in the
+    properties of this pom.
   </description>
 
   <dependencies>
@@ -133,96 +134,38 @@
     <!--
       Coverage floor: verify fails when the unit and integration tests of all modules cover a
       smaller ratio of the lines or branches than this. A ratio fails both when covered code
-      gets lost and when new code comes without tests. The floor is the lowest covered count
-      measured by repeated `./mvnw clean verify` runs minus a gap of 10 lines and 10 branches,
-      divided by the total and rounded down to 4 decimals; the gap absorbs a test whose path
-      depends on timing, which is a defect to fix at the cause. Raise the floor after every
-      change that raises the coverage. The counts are the totals of the aggregated report: the
-      Total row of target/site/jacoco-aggregate/index.html, the report level counters at the end
-      of jacoco.xml there, or the ratio a check with a too high floor reports, e.g.
-      `./mvnw clean verify -Dcoverage.floor.lines=1.0000` (printed with the decimals of the
-      floor). Not the sums of the rows of jacoco.csv: these count a line shared by several
-      classes of one source file once per class. Lower the floor only for a change that removes
-      well covered code on purpose.
+      gets lost and when new code comes without tests. The check runs on the cleaned report:
+      src/scripts/CleanCoverage.java removes the lines matching coverage.exclude.lines, the
+      assert statements, from the aggregated jacoco.xml and writes jacoco.xml and jacoco.csv to
+      target/site/jacoco-cleaned. An assert has a branch that never runs, so without cleaning
+      every assert would lower the ratio. The HTML report stays plain.
+      The floor is the lowest covered count measured by repeated `./mvnw clean verify` runs
+      minus a gap of 10 lines and 10 branches, divided by the total and rounded down to 4
+      decimals; the gap absorbs a test whose path depends on timing, which is a defect to fix
+      at the cause. Raise the floor after every change that raises the coverage. The counts are
+      the report level counters at the end of target/site/jacoco-cleaned/jacoco.xml, which
+      verify prints ("Coverage without ... excluded lines"), or the sums of the rows of the
+      cleaned jacoco.csv, which has a row per source file. Lower the floor only for a change
+      that removes well covered code on purpose.
       Measure with `clean` only: a workspace that was not cleaned keeps classes of deleted
       sources and execution data of other runs in the target directories, which raises the
-      counts. The floor of 2026-12-16 (0.9707 and 0.8807) was measured that way and was too
-      high, a clean build of that commit covers 9108 of 9399 lines.
-      Measured 2026-12-17, two runs: lines 9355 and 9354 of 9654, branches 3528 and
-      3527 of 4024; floor 9344 lines (0.9678), 3517 branches (0.8740). The ratio of branches
-      went down with the asserts of the blind writes during a load: an assert has a branch
-      that does not run.
+      counts.
+      Measured 2026-12-17, two runs without the assert lines: lines 9112 and 9111 of 9410,
+      branches 3229 and 3226 of 3460; floor 9101 lines (0.9671), 3216 branches (0.9294).
     -->
-    <coverage.floor.lines>0.9678</coverage.floor.lines>
-    <coverage.floor.branches>0.8740</coverage.floor.branches>
-    <coverage.merged.exec>${project.build.directory}/jacoco-merged.exec</coverage.merged.exec>
+    <coverage.floor.lines>0.9671</coverage.floor.lines>
+    <coverage.floor.branches>0.9294</coverage.floor.branches>
+    <!-- lines removed from the cleaned report, a regular expression, with their continuation
+         lines up to the line ending with ';' -->
+    <coverage.exclude.lines>^\s*assert\b</coverage.exclude.lines>
   </properties>
 
   <build>
     <plugins>
-      <!--
-        jacoco:check analyses only the classes of its own project and one data file, while
-        report-aggregate reads the modules. So the classes of the modules in the report (the
-        dependencies above without scope test) are copied to target/classes, each module in its
-        own directory so equal file names do not overwrite each other, and the execution data of
-        all modules is merged to one file. Keep the list in sync with the dependencies.
-      -->
-      <plugin>
-        <artifactId>maven-resources-plugin</artifactId>
-        <executions>
-          <execution>
-            <id>coverage-classes</id>
-            <phase>prepare-package</phase>
-            <goals>
-              <goal>copy-resources</goal>
-            </goals>
-            <configuration>
-              <!-- not needed without coverage, e.g. with -Dfast -->
-              <skip>${jacoco.skip}</skip>
-              <outputDirectory>${project.build.outputDirectory}</outputDirectory>
-              <resources>
-                <resource>
-                  <directory>${project.basedir}/..</directory>
-                  <includes>
-                    <include>cache2k-api/target/classes/**/*.class</include>
-                    <include>cache2k-core/target/classes/**/*.class</include>
-                    <include>cache2k-jmx/target/classes/**/*.class</include>
-                    <include>cache2k-config/target/classes/**/*.class</include>
-                    <include>cache2k-schema/target/classes/**/*.class</include>
-                    <include>cache2k-addon/target/classes/**/*.class</include>
-                    <include>cache2k-jcache/target/classes/**/*.class</include>
-                    <include>cache2k-micrometer/target/classes/**/*.class</include>
-                    <include>cache2k-spring/target/classes/**/*.class</include>
-                  </includes>
-                </resource>
-              </resources>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
       <plugin>
         <groupId>org.jacoco</groupId>
         <artifactId>jacoco-maven-plugin</artifactId>
         <executions>
-          <execution>
-            <id>coverage-merge</id>
-            <phase>prepare-package</phase>
-            <goals>
-              <goal>merge</goal>
-            </goals>
-            <configuration>
-              <fileSets>
-                <fileSet>
-                  <directory>${project.basedir}/..</directory>
-                  <includes>
-                    <include>*/target/jacoco.exec</include>
-                    <include>*/target/jacoco-it.exec</include>
-                  </includes>
-                </fileSet>
-              </fileSets>
-              <destFile>${coverage.merged.exec}</destFile>
-            </configuration>
-          </execution>
           <execution>
             <id>report-aggregate</id>
             <phase>verify</phase>
@@ -237,31 +180,41 @@
               </dataFileIncludes>
             </configuration>
           </execution>
+        </executions>
+      </plugin>
+      <!--
+        Clean the aggregated report and check the coverage floor, after report-aggregate in
+        the same phase. A Java single file program, run with the JDK of the build.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <executions>
           <execution>
             <id>coverage-floor</id>
             <phase>verify</phase>
             <goals>
-              <goal>check</goal>
+              <goal>exec</goal>
             </goals>
             <configuration>
-              <dataFile>${coverage.merged.exec}</dataFile>
-              <rules>
-                <rule>
-                  <element>BUNDLE</element>
-                  <limits>
-                    <limit>
-                      <counter>LINE</counter>
-                      <value>COVEREDRATIO</value>
-                      <minimum>${coverage.floor.lines}</minimum>
-                    </limit>
-                    <limit>
-                      <counter>BRANCH</counter>
-                      <value>COVEREDRATIO</value>
-                      <minimum>${coverage.floor.branches}</minimum>
-                    </limit>
-                  </limits>
-                </rule>
-              </rules>
+              <!-- no report without coverage, e.g. with -Dfast -->
+              <skip>${jacoco.skip}</skip>
+              <executable>${java.home}/bin/java</executable>
+              <arguments>
+                <argument>${project.basedir}/src/scripts/CleanCoverage.java</argument>
+                <argument>--xml</argument>
+                <argument>${project.reporting.outputDirectory}/jacoco-aggregate/jacoco.xml</argument>
+                <argument>--out</argument>
+                <argument>${project.reporting.outputDirectory}/jacoco-cleaned</argument>
+                <argument>--sources</argument>
+                <argument>${project.basedir}/..</argument>
+                <argument>--exclude</argument>
+                <argument>${coverage.exclude.lines}</argument>
+                <argument>--floor-lines</argument>
+                <argument>${coverage.floor.lines}</argument>
+                <argument>--floor-branches</argument>
+                <argument>${coverage.floor.branches}</argument>
+              </arguments>
             </configuration>
           </execution>
         </executions>

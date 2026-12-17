@@ -41,12 +41,12 @@ jobs:
       run: ./mvnw -B clean verify
 
     # line and branch coverage of unit and integration tests of all modules, from the aggregated
-    # JaCoCo report of the module cache2k-coverage
+    # JaCoCo report of the module cache2k-coverage, cleaned from the assert lines
     - name: Coverage summary
-      if: always() && hashFiles('cache2k-coverage/target/site/jacoco-aggregate/jacoco.xml') != ''
+      if: always() && hashFiles('cache2k-coverage/target/site/jacoco-cleaned/jacoco.xml') != ''
       run: |
         python3 .github/scripts/coverage_summary.py \
-          cache2k-coverage/target/site/jacoco-aggregate/jacoco.xml >> "$GITHUB_STEP_SUMMARY"
+          cache2k-coverage/target/site/jacoco-cleaned/jacoco.xml >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload build reports
       uses: actions/upload-artifact@v7
@@ -57,6 +57,7 @@ jobs:
           **/target/surefire-reports/
           **/target/failsafe-reports/
           cache2k-coverage/target/site/jacoco-aggregate/
+          cache2k-coverage/target/site/jacoco-cleaned/
         retention-days: 7
 
     - name: Upload coverage for the badges
@@ -64,7 +65,7 @@ jobs:
       if: github.event_name == 'push' && github.ref == 'refs/heads/master'
       with:
         name: jacoco-csv
-        path: cache2k-coverage/target/site/jacoco-aggregate/jacoco.csv
+        path: cache2k-coverage/target/site/jacoco-cleaned/jacoco.csv
         retention-days: 1
 
   # Coverage badges for the README, kept on the branch "badges" so master gets no generated commits.
