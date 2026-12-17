@@ -43,12 +43,33 @@ public class SegmentedEviction implements Eviction {
   }
 
   @Override
-  public boolean submitWithoutTriggeringEviction(Entry e) {
+  public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
     int hc = e.hashCode;
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;
     int idx = hc & mask;
-    return sgs[idx].submitWithoutTriggeringEviction(e);
+    assert pendingInSegment(pendingEviction, mask, idx)
+      : "evicted entries are removed in their own segment";
+    return sgs[idx].submitWithoutTriggeringEviction(e, pendingEviction);
+  }
+
+  @Override
+  public void completeEviction(int hashCodeHint, Object pendingEviction) {
+    Eviction[] sgs = segments;
+    int mask = sgs.length - 1;
+    int idx = hashCodeHint & mask;
+    assert pendingInSegment(pendingEviction, mask, idx)
+      : "evicted entries are removed in their own segment";
+    sgs[idx].completeEviction(hashCodeHint, pendingEviction);
+  }
+
+  /** For assertions: the evicted entries belong to the segment, see {@link Entry#hashCode} */
+  private static boolean pendingInSegment(Object pendingEviction, int mask, int idx) {
+    if (pendingEviction == null) { return true; }
+    for (Entry e : (Entry[]) pendingEviction) {
+      if (e != null && (e.hashCode & mask) != idx) { return false; }
+    }
+    return true;
   }
 
   @Override
@@ -61,11 +82,11 @@ public class SegmentedEviction implements Eviction {
   }
 
   @Override
-  public void evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
+  public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;
     int idx = hashCodeHint & mask;
-    sgs[idx].evictEventuallyBeforeInsertOnSegment(hashCodeHint);
+    return sgs[idx].evictEventuallyBeforeInsertOnSegment(hashCodeHint);
   }
 
   @Override

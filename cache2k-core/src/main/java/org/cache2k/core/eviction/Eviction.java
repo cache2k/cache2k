@@ -3,6 +3,7 @@
 
 package org.cache2k.core.eviction;
 
+import org.jspecify.annotations.Nullable;
 import org.cache2k.core.Entry;
 import org.cache2k.core.IntegrityState;
 import org.cache2k.core.api.NeedsClose;
@@ -27,8 +28,18 @@ public interface Eviction extends NeedsClose {
    * Submit a new entry to the eviction for inserting into the replacement list.
    * However, eviction should not be triggered (which in turn triggers a hash table
    * update) since the hash segment lock is hold at the moment.
+   *
+   * @param pendingEviction returned by {@link #evictEventuallyBeforeInsertOnSegment(int)}:
+   *        entries evicted from the hash table, removed from the replacement list in the
+   *        same locked section as the insert
    */
-  boolean submitWithoutTriggeringEviction(Entry e);
+  boolean submitWithoutTriggeringEviction(Entry e, @Nullable Object pendingEviction);
+
+  /**
+   * Finish an eviction returned by {@link #evictEventuallyBeforeInsertOnSegment(int)} if no
+   * entry is submitted, because the insert found an entry already present.
+   */
+  void completeEviction(int hashCodeHint, @Nullable Object pendingEviction);
 
   /** Removal reason: the entry never had data. */
   int REMOVED_VIRGIN = 0;
@@ -64,8 +75,14 @@ public interface Eviction extends NeedsClose {
   /**
    * Evict if needed, focused on the segment addressed by the hash code.
    * Called before a new entry is inserted (changed from after in v1.4)
+   *
+   * @return {@code null} or the evicted entries, which are removed from the hash table but
+   *         not yet from the replacement list. The caller passes them to
+   *         {@link #submitWithoutTriggeringEviction(Entry, Object)} or
+   *         {@link #completeEviction(int, Object)}, to save one acquisition of the eviction
+   *         lock per insert.
    */
-  void evictEventuallyBeforeInsertOnSegment(int hashCodeHint);
+  @Nullable Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint);
 
   /**
    * Evict if needed, checks all segments.

@@ -118,8 +118,11 @@ public abstract class AbstractEviction implements Eviction {
    }
 
    @Override
-  public boolean submitWithoutTriggeringEviction(Entry e) {
+  public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
     synchronized (lock) {
+      if (pendingEviction != null) {
+        finishEvictionInLock((Entry[]) pendingEviction);
+      }
       assert e.isNotYetInsertedInReplacementList();
       insertIntoReplacementList(e);
       assert !e.isRemovedFromReplacementList();
@@ -250,9 +253,51 @@ public abstract class AbstractEviction implements Eviction {
     evictEventually(1);
   }
 
+  /**
+   * Evicts one chunk and returns it to finish it together with the insert, see
+   * {@link #submitWithoutTriggeringEviction(Entry, Object)}. Falls back to
+   * {@link #evictEventuallyBeforeInsert()}, which finishes each chunk in its own lock
+   * acquisition and repeats, if more than one chunk might be needed: with a weigher, or if an
+   * entry of the chunk was skipped because it is processing.
+   */
   @Override
-  public void evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
-    evictEventuallyBeforeInsert();
+  public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
+    if (weigher != null) {
+      evictEventuallyBeforeInsert();
+      return null;
+    }
+    Entry[] chunk;
+    synchronized (lock) {
+      chunk = fillEvictionChunk(1);
+    }
+    if (chunk == null) { return null; }
+    int processCount = removeFromHash(chunk);
+    if (processCount == chunk.length) {
+      return chunk;
+    }
+    if ((finishEviction(chunk, 1) & 1) > 0) {
+      evictEventuallyBeforeInsert();
+    }
+    return null;
+  }
+
+  @Override
+  public void completeEviction(int hashCodeHint, Object pendingEviction) {
+    if (pendingEviction == null) { return; }
+    synchronized (lock) {
+      finishEvictionInLock((Entry[]) pendingEviction);
+    }
+  }
+
+  /**
+   * Remove the evicted entries of the chunk from the replacement list, the entries are
+   * removed from the hash table already.
+   */
+  private void finishEvictionInLock(Entry[] chunk) {
+    assert Thread.holdsLock(lock);
+    removeChunkFromReplacementListOnEvict(chunk);
+    evictionRunningCount -= chunk.length;
+    evictChunkReuse = chunk;
   }
 
   @Override
@@ -316,13 +361,16 @@ public abstract class AbstractEviction implements Eviction {
     assert !Thread.holdsLock(lock);
     if (chunk == null) { return 0; }
     int processCount = removeFromHash(chunk);
+    return (processCount << 1) | finishEviction(chunk, spaceNeeded);
+  }
+
+  /**
+   * @return 1 if more eviction is needed
+   */
+  private int finishEviction(Entry[] chunk, int spaceNeeded) {
     synchronized (lock) {
-      if (processCount > 0) {
-        removeChunkFromReplacementListOnEvict(chunk);
-      }
-      evictionRunningCount -= chunk.length;
-      evictChunkReuse = chunk;
-      return (processCount << 1) + (isEvictionNeeded(spaceNeeded) ? 1 : 0);
+      finishEvictionInLock(chunk);
+      return isEvictionNeeded(spaceNeeded) ? 1 : 0;
     }
   }
 

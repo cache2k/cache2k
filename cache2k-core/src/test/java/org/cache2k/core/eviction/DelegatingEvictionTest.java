@@ -38,7 +38,8 @@ public class DelegatingEvictionTest {
     };
     eviction.startNewIdleScanRound();
     eviction.close(null);
-    eviction.submitWithoutTriggeringEviction(null);
+    eviction.submitWithoutTriggeringEviction(null, null);
+    eviction.completeEviction(0, null);
     eviction.removeWithoutTriggeringEviction(null, Eviction.REMOVED);
     eviction.updateWeight(null);
     eviction.evictEventuallyBeforeInsertOnSegment(0);
@@ -52,7 +53,7 @@ public class DelegatingEvictionTest {
     eviction.isWeigherPresent();
     eviction.changeCapacity(1);
     assertThat(calls).containsExactly(
-      "startNewIdleScanRound", "close", "submitWithoutTriggeringEviction",
+      "startNewIdleScanRound", "close", "submitWithoutTriggeringEviction", "completeEviction",
       "removeWithoutTriggeringEviction", "updateWeight",
       "evictEventuallyBeforeInsertOnSegment", "evictEventuallyBeforeInsert", "evictEventually",
       "evictIdleEntries", "removeAll", "runLocked", "checkIntegrity", "getMetrics",

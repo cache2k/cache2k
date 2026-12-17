@@ -29,8 +29,13 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
-  public boolean submitWithoutTriggeringEviction(Entry e) {
-    return delegate().submitWithoutTriggeringEviction(e);
+  public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
+    return delegate().submitWithoutTriggeringEviction(e, pendingEviction);
+  }
+
+  @Override
+  public void completeEviction(int hashCodeHint, Object pendingEviction) {
+    delegate().completeEviction(hashCodeHint, pendingEviction);
   }
 
   @Override
@@ -44,8 +49,8 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
-  public void evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
-    delegate().evictEventuallyBeforeInsertOnSegment(hashCodeHint);
+  public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
+    return delegate().evictEventuallyBeforeInsertOnSegment(hashCodeHint);
   }
 
   @Override

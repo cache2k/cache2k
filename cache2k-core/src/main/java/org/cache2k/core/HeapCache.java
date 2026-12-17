@@ -1263,16 +1263,22 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     Entry<K, V> e = new Entry<>(toEntryKey(key), val);
     Entry<K, V> e2;
     assert e.isVirgin();
-    eviction.evictEventuallyBeforeInsertOnSegment(hc);
-    StampedLock l = hash.getSegmentLock(hc);
-    long stamp = l.writeLock();
+    Object pendingEviction = eviction.evictEventuallyBeforeInsertOnSegment(val);
     try {
-      e2 = hash.insertWithinLock(e, hc, val);
-      if (e == e2) {
-        eviction.submitWithoutTriggeringEviction(e);
+      StampedLock l = hash.getSegmentLock(hc);
+      long stamp = l.writeLock();
+      try {
+        e2 = hash.insertWithinLock(e, hc, val);
+        if (e == e2) {
+          Object pending = pendingEviction;
+          pendingEviction = null;
+          eviction.submitWithoutTriggeringEviction(e, pending);
+        }
+      } finally {
+        l.unlockWrite(stamp);
       }
     } finally {
-      l.unlockWrite(stamp);
+      eviction.completeEviction(val, pendingEviction);
     }
     hash.checkExpand(hc);
     return e2;
