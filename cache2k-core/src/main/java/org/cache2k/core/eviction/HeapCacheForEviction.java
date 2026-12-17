@@ -15,11 +15,6 @@ import org.cache2k.core.Entry;
 public interface HeapCacheForEviction<K, V> {
 
   /**
-   * Hash table entry array, used only by random eviction.
-   */
-  Entry<K, V>[] getHashEntries();
-
-  /**
    * After removing the entry from the eviction data structure,
    * remove it from the hash table.
    */

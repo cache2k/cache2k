@@ -7,6 +7,7 @@ import org.cache2k.Cache;
 import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.event.CacheEventListenerException;
 import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.io.AsyncCacheLoader;
 import org.cache2k.io.BulkCacheLoader;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.test.util.TestingBase;
@@ -123,6 +124,64 @@ public class BulkExceptionTest extends TestingBase {
       .build();
     assertThatCode(() -> c.getAll(Arrays.asList(1, 2)))
       .isInstanceOf(CacheLoaderException.class);
+  }
+
+  /**
+   * Async loader, the listener throws for every key: same exception as with the
+   * synchronous bulk load.
+   */
+  @Test
+  public void asyncListenerExceptionForAllKeys() {
+    Cache<Integer, Integer> c = asyncCacheWithListener(key -> {
+      throw new IllegalStateException("listener");
+    });
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isInstanceOf(BulkOperationException.class)
+      .hasMessageContaining("3 out of 3");
+  }
+
+  /**
+   * Async loader, one listener exception is propagated alone, as with the synchronous
+   * bulk load.
+   */
+  @Test
+  public void asyncListenerExceptionForOneKey() {
+    Cache<Integer, Integer> c = asyncCacheWithListener(key -> {
+      if (key == 2) {
+        throw new IllegalStateException("listener");
+      }
+    });
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isInstanceOf(CacheEventListenerException.class)
+      .hasRootCauseInstanceOf(IllegalStateException.class);
+  }
+
+  /**
+   * Async loader fails for one key, the map contains the other keys.
+   */
+  @Test
+  public void asyncLoaderExceptionForOneKey() {
+    Cache<Integer, Integer> c = builder()
+      .loader((AsyncCacheLoader<Integer, Integer>) (key, context, callback) -> {
+        if (key == 2) {
+          callback.onLoadFailure(new IllegalStateException("load"));
+        } else {
+          callback.onLoadSuccess(key);
+        }
+      })
+      .build();
+    Map<Integer, Integer> map = c.getAll(Arrays.asList(1, 2, 3));
+    assertThat(map).containsEntry(1, 1).containsEntry(3, 3);
+    assertThatCode(() -> map.get(2)).isInstanceOf(CacheLoaderException.class);
+  }
+
+  private Cache<Integer, Integer> asyncCacheWithListener(IntConsumer listener) {
+    return builder()
+      .loader((AsyncCacheLoader<Integer, Integer>) (key, context, callback) ->
+        callback.onLoadSuccess(key))
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) ->
+        listener.accept(entry.getKey()))
+      .build();
   }
 
   private static BulkCacheLoader<Integer, Integer> identityBulkLoader() {

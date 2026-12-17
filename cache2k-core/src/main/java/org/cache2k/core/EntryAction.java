@@ -581,13 +581,13 @@ public abstract class EntryAction<K, V, R> extends Entry.PiggyBack implements
     return heapCache.isModificationTimeNeeded() || !metrics().isDisabled();
   }
 
+  /**
+   * Only called when a loader is present: the operations check this before, and
+   * MutableEntryOnProgress throws if there is no loader.
+   */
   @Override
   public void load() {
     semanticCallback++;
-    if (!isLoaderPresent()) {
-      mutationAbort(new CacheException("load requested but no loader defined"));
-      return;
-    }
     heapEntry.nextProcessingStep(LOAD);
     Entry<K, V> e = heapEntry;
     valueLoaded = true;

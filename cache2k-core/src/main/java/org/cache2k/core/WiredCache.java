@@ -278,8 +278,9 @@ public class WiredCache<K, V> extends BaseCache<K, V>
    * Process operation asynchronously and use the bulk loader, if possible and available.
    * Expects an async loader is available, with optional bulk capabilities.
    *
-   * @param completeExceptionally exceptions might be handled differently,
-   *                              true for getAll, false for invokeAll
+   * @param completeExceptionally true: the future completes with the exception of the
+   *                              operation, for loadAll and reloadAll, false: the exceptions
+   *                              are in the result, for getAll and invokeAll
    */
   private <R> CompletableFuture<BulkAction<K, V, R>> asyncBulkOp(
     Semantic<K, V, R> op, Set<K> keys, boolean completeExceptionally) {
@@ -440,31 +441,58 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     BulkAction<K, V, V> bulkAction = syncBulkOp(Operations.GET, keysMissing);
     Throwable t = bulkAction.getExceptionToPropagate();
     if (t != null) {
-      if (t instanceof RuntimeException) {
-        throw (RuntimeException) t;
-      } else if (t instanceof Error) {
-        throw (Error) t;
-      }
-      throw new CacheException(t);
+      throw propagateBulkException(t);
     }
     collect.putAll(bulkAction.getActions());
   }
 
+  /**
+   * Like {@link #getAllBulkLoad}: loader exceptions go to the result map, getAll only
+   * throws if all keys failed.
+   */
   private void getAllAsyncLoad(BulkResultCollector<K, V> collect, Set<K> keysMissing) {
-    try {
-      BulkAction<K, V, V> bulkAction =
-        asyncBulkOp((Semantic<K, V, V>) Operations.GET, keysMissing, true).get();
-      collect.putAll(bulkAction.getActions());
-    } catch (InterruptedException ex) {
-      CacheOperationInterruptedException.propagate(ex);
-    } catch (ExecutionException ex) {
-      Throwable cause = ex.getCause();
-      if (cause instanceof CacheLoaderException) {
-        cause.fillInStackTrace();
-        throw (CacheLoaderException) cause;
-      }
-      throw new CacheException(ex.getCause());
+    BulkAction<K, V, V> bulkAction =
+      awaitBulkOp(asyncBulkOp((Semantic<K, V, V>) Operations.GET, keysMissing, false));
+    Throwable t = bulkAction.getExceptionToPropagate();
+    if (t != null) {
+      throw propagateBulkException(t);
     }
+    collect.putAll(bulkAction.getActions());
+  }
+
+  /**
+   * Wait for the completion of {@link #asyncBulkOp} and throw its exception in the
+   * calling thread.
+   */
+  static <T> T awaitBulkOp(CompletableFuture<T> future) {
+    try {
+      return future.get();
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new CacheOperationInterruptedException(ex);
+    } catch (ExecutionException ex) {
+      throw propagateBulkException(ex.getCause());
+    }
+  }
+
+  /**
+   * Exception of a bulk operation, to throw in the calling thread. Same for the
+   * synchronous and the asynchronous path: runtime exceptions and errors as is, a
+   * loader exception with the stack trace of the calling thread, since it might be
+   * created in another thread, anything else wrapped in a {@link CacheException}.
+   * Returns, so the caller can write {@code throw}.
+   */
+  static RuntimeException propagateBulkException(Throwable t) {
+    if (t instanceof CacheLoaderException) {
+      t.fillInStackTrace();
+    }
+    if (t instanceof RuntimeException) {
+      return (RuntimeException) t;
+    }
+    if (t instanceof Error) {
+      throw (Error) t;
+    }
+    return new CacheException(t);
   }
 
   /**
@@ -554,34 +582,22 @@ public class WiredCache<K, V> extends BaseCache<K, V>
   }
 
   private <@Nullable R> Map<K, EntryProcessingResult<R>> invokeAllAsyncLoader(EntryProcessor<K, V, R> entryProcessor, Set<K> keySet) {
-    try {
-      Map<K, EntryProcessingResult<R>> resultMap = new HashMap<>();
-      BulkAction<K, V, R> bulkAction =
-        asyncBulkOp(ops.invoke(entryProcessor), keySet, false).get();
-      for (EntryAction<K, V, R> action : bulkAction.getActions()) {
-        Throwable ex = action.getException();
-        EntryProcessingResult<R> result = null;
-        if (ex != null) {
-          result = EntryProcessingResultFactory.exception(ex);
-        } else if (action.isResultAvailable()) {
-          result = EntryProcessingResultFactory.result((R) action.getResult());
-        }
-        if (result != null) {
-          resultMap.put(action.getKey(), result);
-        }
+    Map<K, EntryProcessingResult<R>> resultMap = new HashMap<>();
+    BulkAction<K, V, R> bulkAction =
+      awaitBulkOp(asyncBulkOp(ops.invoke(entryProcessor), keySet, false));
+    for (EntryAction<K, V, R> action : bulkAction.getActions()) {
+      Throwable ex = action.getException();
+      EntryProcessingResult<R> result = null;
+      if (ex != null) {
+        result = EntryProcessingResultFactory.exception(ex);
+      } else if (action.isResultAvailable()) {
+        result = EntryProcessingResultFactory.result((R) action.getResult());
       }
-      return resultMap;
-    } catch (InterruptedException ex) {
-        Thread.currentThread().interrupt();
-        throw new CacheOperationInterruptedException(ex);
-    } catch (ExecutionException ex) {
-      Throwable cause = ex.getCause();
-      if (cause instanceof CacheLoaderException) {
-        cause.fillInStackTrace();
-        throw (CacheLoaderException) cause;
+      if (result != null) {
+        resultMap.put(action.getKey(), result);
       }
-      throw new CacheException(ex.getCause());
     }
+    return resultMap;
   }
 
   @SuppressWarnings("unchecked")

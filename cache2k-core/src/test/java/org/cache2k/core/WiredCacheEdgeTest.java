@@ -5,6 +5,7 @@ package org.cache2k.core;
 
 import org.cache2k.Cache;
 import org.cache2k.CacheEntry;
+import org.cache2k.CacheException;
 import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.CacheWriter;
@@ -15,6 +16,7 @@ import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -92,6 +94,56 @@ public class WiredCacheEdgeTest extends TestingBase {
       .build();
     assertThatCode(() -> c.put(1, 1)).hasRootCauseInstanceOf(IllegalStateException.class);
     assertThat(c.containsKey(1)).isFalse();
+  }
+
+  /**
+   * The value is returned when the entry is fresh when the operation runs. In
+   * {@code peek} this happens when another thread stores the value after the check
+   * of the fast path.
+   */
+  @Test
+  public void peekOperationOnFreshEntry() {
+    Cache<Integer, Integer> c = builder()
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) -> { })
+      .build();
+    c.put(1, 4711);
+    WiredCache<Integer, Integer> wired = c.requestInterface(WiredCache.class);
+    assertThat(wired.execute(1, wired.ops.peek(1))).isEqualTo(4711);
+  }
+
+  /**
+   * Exceptions of a bulk operation are thrown in the calling thread the same way
+   * for the synchronous and asynchronous path.
+   */
+  @Test
+  public void propagateBulkException() {
+    RuntimeException runtime = new IllegalStateException();
+    assertThat(WiredCache.propagateBulkException(runtime)).isSameAs(runtime);
+    CacheLoaderException loaderException = new CacheLoaderException(new IllegalStateException("load"));
+    assertThat(WiredCache.propagateBulkException(loaderException)).isSameAs(loaderException);
+    assertThatCode(() -> { throw WiredCache.propagateBulkException(new BulkExceptionTest.MyError()); })
+      .isInstanceOf(BulkExceptionTest.MyError.class);
+    Exception checked = new Exception();
+    assertThat(WiredCache.propagateBulkException(checked))
+      .isInstanceOf(CacheException.class)
+      .hasCause(checked);
+  }
+
+  @Test
+  public void awaitBulkOp() {
+    CompletableFuture<Integer> failed = new CompletableFuture<>();
+    failed.completeExceptionally(new IllegalStateException());
+    assertThatCode(() -> WiredCache.awaitBulkOp(failed))
+      .isInstanceOf(IllegalStateException.class);
+    CompletableFuture<Integer> pending = new CompletableFuture<>();
+    Thread.currentThread().interrupt();
+    try {
+      assertThatCode(() -> WiredCache.awaitBulkOp(pending))
+        .isInstanceOf(CacheOperationInterruptedException.class);
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
   }
 
 }

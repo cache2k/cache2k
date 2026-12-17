@@ -1207,11 +1207,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return e2;
   }
 
-  @Override
-  public Entry<K, V>[] getHashEntries() {
-    return hash.getEntries();
-  }
-
   /**
    * Remove the entry from the hash table. The entry is already removed from the replacement list.
    * Stop the timer, if needed. The remove races with a clear. The clear
@@ -1730,9 +1725,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       put(e.getKey(), e.getValue());
     }
   }
-
-  @SuppressWarnings("unchecked")
-  Operations<K, V> spec() { return Operations.SINGLETON; }
 
   @Override
   protected <R> EntryAction<K, V, R> createEntryAction(K key, Entry<K, V> e, Semantic<K, V, R> op) {

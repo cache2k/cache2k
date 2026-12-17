@@ -55,12 +55,6 @@ public class BulkResultCollector<K, V> {
     return createBulkLoaderException(exceptionCount, map.size(), anyException);
   }
 
-  public void throwOnAnyLoaderException() {
-    if (exceptionCount > 0) {
-      throw getAnyLoaderException();
-    }
-  }
-
   public static CacheLoaderException createBulkLoaderException(
     int exceptionCount, int operationCount, Throwable example) {
     if (exceptionCount > 1) {
