@@ -38,6 +38,14 @@ public interface Semantic<K, V, R> {
   void loaded(K key, Progress<K, V, R> c, ExaminationEntry<K, V> e);
 
   /**
+   * A write that does not depend on the current data, a put or remove. It does not wait
+   * for a running load but neutralises it: the loaded value is not stored.
+   */
+  default boolean isBlindWrite() {
+    return false;
+  }
+
+  /**
    * Base class to provide a default for the load result.
    */
   abstract class Base<K, V, R> implements Semantic<K, V, R> {

@@ -522,6 +522,64 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     return misc instanceof ProcessingOwner;
   }
 
+  /**
+   * For a blind write: wait for a concurrent processing, unless it is a load. A load is
+   * neutralised instead: the write proceeds at once and the load does not store its
+   * result. The load stays the owner of the processing and ends it, the write changes the
+   * entry in place with the entry lock held.
+   */
+  public void waitForProcessingOrNeutralizeLoad() {
+    assert Thread.holdsLock(this);
+    boolean interrupt = false;
+    while (isProcessing()) {
+      ProcessingOwner owner = getOwner();
+      if (owner.isNeutralizableLoad()) {
+        owner.neutralized = true;
+        break;
+      }
+      try {
+        wait();
+      } catch (InterruptedException ignore) {
+        interrupt = true;
+      }
+    }
+    if (interrupt) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  /**
+   * True if the entry is processing by a load that a blind write neutralised, so the
+   * write may change the entry while it is processing.
+   */
+  public boolean isProcessingByNeutralizedLoad() {
+    ProcessingOwner owner = getOwner();
+    return owner != null && owner.neutralized;
+  }
+
+  /**
+   * For a blind write that needs the processing ownership itself, an entry action:
+   * if the entry is processing by a load, neutralise the load and take over the
+   * processing. The piggy back chain moves to the new owner, the load ends without
+   * touching the entry.
+   *
+   * @return true if the new owner processes the entry now
+   */
+  public boolean takeOverLoad(ProcessingOwner newOwner) {
+    assert Thread.holdsLock(this);
+    assert newOwner.next == null && !newOwner.entryGone : "owner is used once";
+    ProcessingOwner owner = getOwner();
+    if (owner == null || owner.entryGone || !owner.isNeutralizableLoad()) {
+      return false;
+    }
+    owner.neutralized = true;
+    newOwner.next = owner.next;
+    owner.next = null;
+    misc = newOwner;
+    assert isProcessingBy(newOwner);
+    return true;
+  }
+
   public void waitForProcessing() {
     assert Thread.holdsLock(this);
     if (!isProcessing()) {
@@ -954,12 +1012,27 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     /** The entry was removed while processing, see {@link #setGone()} */
     boolean entryGone;
 
+    /**
+     * A blind write (put or remove) replaced the data while this owner was loading, see
+     * {@link #waitForProcessingOrNeutralizeLoad()} and {@link #takeOverLoad}. The owner
+     * does not store the loaded value. Written and read with the entry lock held.
+     */
+    boolean neutralized;
+
     ProcessingOwner() {
       super(null);
     }
 
     /** What processes the entry, for diagnostics in {@link Entry#toString(HeapCache)} */
     abstract String describeProcessing();
+
+    /**
+     * True if the owner waits for the loader and has not stored a result yet, so a blind
+     * write may neutralise it. Called with the entry lock held. The owner switches from
+     * loading to storing with the entry lock held, so a load is either neutralised before
+     * it stores or the write waits.
+     */
+    abstract boolean isNeutralizableLoad();
   }
 
   /**
@@ -975,6 +1048,15 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     @Override
     String describeProcessing() {
       return kind;
+    }
+
+    /**
+     * A marker load stores its result within one locked section after the loader, see
+     * {@link HeapCache#load(Entry)}, so it is neutralisable as long as it is the owner.
+     */
+    @Override
+    boolean isNeutralizableLoad() {
+      return kind == PROCESSING_LOAD;
     }
   }
 

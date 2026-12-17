@@ -148,11 +148,13 @@
       sources and execution data of other runs in the target directories, which raises the
       counts. The floor of 2026-12-16 (0.9707 and 0.8807) was measured that way and was too
       high, a clean build of that commit covers 9108 of 9399 lines.
-      Measured 2026-12-17, two runs: lines 9206 and 9209 of 9499, branches 3435 and
-      3434 of 3900; floor 9196 lines (0.9681), 3424 branches (0.8779).
+      Measured 2026-12-17, two runs: lines 9355 and 9354 of 9654, branches 3528 and
+      3527 of 4024; floor 9344 lines (0.9678), 3517 branches (0.8740). The ratio of branches
+      went down with the asserts of the blind writes during a load: an assert has a branch
+      that does not run.
     -->
-    <coverage.floor.lines>0.9681</coverage.floor.lines>
-    <coverage.floor.branches>0.8779</coverage.floor.branches>
+    <coverage.floor.lines>0.9678</coverage.floor.lines>
+    <coverage.floor.branches>0.8740</coverage.floor.branches>
     <coverage.merged.exec>${project.build.directory}/jacoco-merged.exec</coverage.merged.exec>
   </properties>
 

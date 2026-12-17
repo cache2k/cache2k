@@ -169,6 +169,12 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
    */
   private boolean bulkMode;
 
+  /**
+   * A blind write neutralised the load of this action and it runs as continuation
+   * after the write, to determine the result, see {@link #endNeutralizedLoad}.
+   */
+  private boolean neutralizedContinuation;
+
   private volatile RuntimeException exceptionToPropagate;
   /** @see #isResultAvailable() */
   private volatile boolean resultAvailable;
@@ -406,6 +412,14 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
    */
   public void start() {
     assert !completed;
+    if (neutralizedContinuation) {
+      neutralizedContinuation = false;
+      synchronized (heapEntry) {
+        neutralizedLoadResult(heapEntry);
+      }
+      completeNeutralizedLoad();
+      return;
+    }
     int callbackCount = semanticCallback;
     operation.start(key, this);
     assert semanticCallback > callbackCount;
@@ -607,7 +621,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
     loaderWasCalled = true;
     AsyncCacheLoader<K, V> asyncLoader;
     if ((asyncLoader = asyncLoader()) != null) {
-      nextProcessingStep(LOAD_ASYNC);
+      step = LOAD_ASYNC;
       try {
         asyncLoader.load(key, this, this);
       } catch (Throwable ouch) {
@@ -650,6 +664,10 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
       synchronized (e) {
         if (bulkMode && e.isProcessing()) {
           throw new AbortWhenProcessingException();
+        }
+        if (operation.isBlindWrite() && !e.isGone() && e.takeOverLoad(this)) {
+          processingStarted(ps, e);
+          return false;
         }
         if (tryEnqueueOperationInCurrentlyProcessing(e)) {
           return true;
@@ -694,13 +712,19 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
     e.waitForProcessing();
     if (!e.isGone()) {
       e.startProcessing(this);
-      step = ps;
-      entryLocked = true;
-      heapDataValid = e.isDataAvailableOrProbation();
-      heapEntry = e;
+      processingStarted(ps, e);
       return true;
     }
     return false;
+  }
+
+  /** This action is the owner of the processing of the entry now */
+  @SuppressWarnings("unchecked")
+  private void processingStarted(int ps, Entry e) {
+    step = ps;
+    entryLocked = true;
+    heapDataValid = e.isDataAvailableOrProbation();
+    heapEntry = e;
   }
 
   /**
@@ -746,7 +770,8 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
    */
   private void checkEntryStateOnLoadCallback() {
     synchronized (heapEntry) {
-      if (heapEntry.getEntryAction() != this || step != LOAD_ASYNC || completed) {
+      if ((!neutralized && heapEntry.getEntryAction() != this) || step != LOAD_ASYNC ||
+        completed) {
         throw new IllegalStateException("async callback on wrong entry state. duplicate callback?");
       }
       step = LOAD_COMPLETE;
@@ -780,14 +805,27 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   };
 
   /**
-   * Detailed processing step of this action. Checked for the async load callback, otherwise
-   * for diagnostics only. Volatile, async callbacks may run in another thread.
+   * Detailed processing step of this action. Checked for the async load callback and by a
+   * blind write, see {@link #isNeutralizableLoad()}, otherwise for diagnostics only.
+   * Volatile, async callbacks may run in another thread.
    */
   private volatile int step;
 
   @Override
   String describeProcessing() {
     return "action:" + STEP_NAMES[step];
+  }
+
+  /**
+   * The loader runs and the result is not stored yet. The switch from {@link #LOAD} or
+   * {@link #LOAD_ASYNC} to {@link #LOAD_COMPLETE} is done with the entry lock held. Not for
+   * an entry processor, which continues with the loaded value, and not within a bulk
+   * action, which expects each action to complete with a loaded value.
+   */
+  @Override
+  boolean isNeutralizableLoad() {
+    int s = step;
+    return (s == LOAD || s == LOAD_ASYNC) && !loadAndRestart && !bulkMode;
   }
 
   private void onLoadSuccessIntern(V v) {
@@ -804,12 +842,80 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   }
 
   public void loadCompleted() {
-    nextProcessingStep(LOAD_COMPLETE);
-    entryLocked = true;
     if (needsLoadTimes()) {
       loadCompletedTime = ticks();
     }
+    Entry<K, V> e = heapEntry;
+    boolean neutralizedLoad;
+    synchronized (e) {
+      neutralizedLoad = neutralized;
+      if (neutralizedLoad) {
+        step = LOAD_COMPLETE;
+        if (endNeutralizedLoad(e)) {
+          return;
+        }
+      } else {
+        nextProcessingStep(LOAD_COMPLETE);
+        entryLocked = true;
+      }
+    }
+    if (neutralizedLoad) {
+      completeNeutralizedLoad();
+      return;
+    }
     mutationCalculateExpiry();
+  }
+
+  /**
+   * A blind write neutralised the load while the loader was running. The loaded value is not
+   * stored. End the processing, if this action still owns it, which is the case after a
+   * put of the heap cache, which changes the entry in place. After a takeover by an entry
+   * action, wait until it is done, or enqueue this action as continuation, if we are not
+   * the thread of a synchronous call.
+   *
+   * @return true if this action is enqueued as continuation of a running action
+   */
+  @SuppressWarnings("unchecked")
+  private boolean endNeutralizedLoad(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    entryLocked = false;
+    if (e.isProcessingBy(this)) {
+      e.processingDone(this);
+    } else if (e.isProcessing()) {
+      EntryAction<K, V, ?> runningAction = e.getEntryAction();
+      if (runningAction != null && syncThread != Thread.currentThread()) {
+        neutralizedContinuation = true;
+        runningAction.enqueueToExecute(this);
+        return true;
+      }
+      e.waitForProcessing();
+    }
+    neutralizedLoadResult(e);
+    return false;
+  }
+
+  /**
+   * Result of a neutralised load: the current value, if the entry has fresh data,
+   * otherwise the loaded value or exception, which is not stored.
+   */
+  private void neutralizedLoadResult(Entry<K, V> e) {
+    assert Thread.holdsLock(e);
+    assert neutralized && !entryLocked;
+    if (!e.isGone() && e.hasFreshData(heapCache.getClock())) {
+      operation.loaded(key, this, e);
+      return;
+    }
+    if (newValueOrException == null) {
+      newValueOrException = new ExceptionWrapper<K, V>(key,
+        heapCache.returnNullValueDetectedException(), loadStartedTime, e,
+        getExceptionPropagator());
+    }
+    operation.loaded(key, this, loadedEntry());
+  }
+
+  private void completeNeutralizedLoad() {
+    updateMutationStatistics();
+    mutationDone();
   }
 
   @Override
@@ -1069,7 +1175,15 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   public void loadAndExpiryCalculatedExamineAgain() {
     valueDefinitelyLoaded = valueLoaded = loadAndRestart = false;
     successfulLoad = true;
-    heapOrLoadedEntry = new ExaminationEntry<K, V>() {
+    heapOrLoadedEntry = loadedEntry();
+    examine();
+  }
+
+  /**
+   * The loaded value or exception with the times of the load, not stored in the entry
+   */
+  private ExaminationEntry<K, V> loadedEntry() {
+    return new ExaminationEntry<K, V>() {
       @Override
       public K getKey() {
         return heapEntry.getKey();
@@ -1095,7 +1209,6 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
         return expiry;
       }
     };
-    examine();
   }
 
   public void updateDidNotTriggerDifferentMutationStoreLoadedValue() {
@@ -1484,6 +1597,11 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
     assert !completed;
     assert !Thread.holdsLock(heapEntry);
     completed = true;
+    if (neutralized) {
+      synchronized (heapEntry) {
+        heapEntry.notifyAll();
+      }
+    }
     if (nextAction != null) {
       executor().execute(nextAction);
     }
@@ -1530,8 +1648,19 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
    */
   private void asyncExecutionStartedWaitIfSynchronousCall() {
     if (!bulkMode && syncThread == Thread.currentThread()) {
-      synchronized (heapEntry) {
-        heapEntry.waitForProcessing();
+      Entry<K, V> e = heapEntry;
+      synchronized (e) {
+        boolean interrupt = false;
+        while (neutralized ? !completed : e.isProcessing()) {
+          try {
+            e.wait();
+          } catch (InterruptedException ex) {
+            interrupt = true;
+          }
+        }
+        if (interrupt) {
+          Thread.currentThread().interrupt();
+        }
       }
     }
   }

@@ -57,11 +57,20 @@ public class ExceptionWrapper<K, V> extends ValueWrapper<V> implements LoadExcep
   public ExceptionWrapper(K key, Throwable exception,
                           long loadTime, Entry e,
                           ExceptionPropagator<K, V> p) {
-    this(key, exception, loadTime,
-      (e.getValueOrException() instanceof ExceptionWrapper) ?
-        (LoadExceptionInfo) e.getValueOrException() :
-        e.getSuppressedLoadExceptionInformation(),
-      p);
+    this(key, exception, loadTime, previousExceptionInfo(e), p);
+  }
+
+  /**
+   * Read with the entry lock: a put or remove may change the entry while the loader runs,
+   * see {@link Entry#waitForProcessingOrNeutralizeLoad()}.
+   */
+  @SuppressWarnings("SynchronizationOnLocalVariableOrMethodParameter")
+  private static LoadExceptionInfo previousExceptionInfo(Entry e) {
+    synchronized (e) {
+      Object v = e.getValueOrException();
+      return v instanceof ExceptionWrapper ?
+        (LoadExceptionInfo) v : e.getSuppressedLoadExceptionInformation();
+    }
   }
 
   public ExceptionWrapper(K key, Throwable exception,

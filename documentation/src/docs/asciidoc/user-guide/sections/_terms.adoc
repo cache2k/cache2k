@@ -7,6 +7,17 @@ This is a collection of terms related to caching.
 Throughout the documentation the term eviction means that the cache is removing the entry because
 resource constraints are hit. There is not enough space for all entries any more.
 
+=== Blind Write
+
+A write that does not depend on the current value, like `put` or `remove`. The term comes from
+database theory: a write of an item that was not read before. A blind write does not wait for a
+running load of the same key, see <<loading-read-through,Loading>>. The loaded value is not stored,
+since the write is newer. This resembles the Thomas write rule of databases, which ignores an
+outdated write. In the code the load is called _neutralized_ by the write.
+
+`containsAndRemove` reads, its result tells whether a value was present. It is treated as a
+blind write anyway, since it does not need the result of the load.
+
 
 
 === Expiry

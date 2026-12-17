@@ -139,7 +139,7 @@ public class GoneEntryRaceTest extends TestingBase {
   public void loadAndReplace() throws Exception {
     Cache<Integer, Integer> c = loadingCache();
     HeapCache<Integer, Integer> hc = heapCache(c);
-    assertThat(raceWithRemove(c, () -> hc.loadAndReplace(KEY).getValue()))
+    assertThat(raceWithRemove(c, () -> hc.loadAndReplace(KEY).getValueOrException()))
       .isEqualTo(KEY + 4711);
     assertRetried();
   }

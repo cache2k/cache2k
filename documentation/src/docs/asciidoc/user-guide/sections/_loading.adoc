@@ -65,6 +65,19 @@ load operation and get notified upon completion. If the configured loader does n
 async operation, a thread pool (defined by `loaderExecutor`) will be used for the concurrent
 operation.
 
+=== Writes During a Load
+
+While a load or refresh of a key is running, other requests for the same key wait for it.
+`Cache.put`, `Cache.remove` and `Cache.containsAndRemove`, and therefore `putAll` and `removeAll`,
+do not wait. They are done at once, including calls to a `CacheWriter` and listeners. The running load is
+not stored: the write replaces it. The operation that started the load returns the current
+value, which is the value of the put. If the entry was removed, it returns the loaded value,
+which is not stored in the cache.
+
+Conditional writes, like `putIfAbsent` or `replace`, `computeIfAbsent` and the entry processor
+wait for the load, since they depend on its result. When several keys are loaded in one bulk
+operation, a write may wait for the load as well.
+
 === Invalidating
 
 In case the data was updated in the external source, the current cache content

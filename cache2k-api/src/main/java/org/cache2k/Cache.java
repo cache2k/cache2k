@@ -111,7 +111,9 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * is expired the cache loader is invoked, if configured, or {@code null} is returned.
    *
    * <p>If the {@link CacheLoader} is invoked, subsequent requests of the same key will block
-   * until the loading is completed. Details see {@link CacheLoader}.
+   * until the loading is completed. Details see {@link CacheLoader}. A {@link #put} or
+   * {@link #remove} of the same key does not wait, the loaded value is not stored then and
+   * this method returns the value of the put, or the loaded value after a remove.
    *
    * <p>As an alternative {@link #peek} can be used if the loader should
    * not be invoked.
@@ -231,6 +233,9 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * new value. If the {@link ExpiryPolicy} or {@link CacheWriter}
    * yield an exception the operation will be aborted and the previous
    * mapping will be preserved.
+   *
+   * <p>The put does not wait for a running load of the same key. The value of the put
+   * replaces the load, the loaded value is not stored.
    *
    * @param key key with which the specified value is associated
    * @param value value to be associated with the specified key
@@ -468,6 +473,9 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * Removes the mapping for a key from the cache if it is present.
    *
    * <p>If a writer is registered {@link CacheWriter#delete(Object)} will get called.
+   *
+   * <p>The remove does not wait for a running load of the same key, the loaded value is
+   * not stored.
    *
    * <p>These alternative versions of the remove operation exist:
    * <ul>

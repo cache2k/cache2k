@@ -158,6 +158,11 @@ public class Operations<K, V> {
     public void mutate(Object key, Progress c, ExaminationEntry e) {
       c.remove();
     }
+
+    @Override
+    public boolean isBlindWrite() {
+      return true;
+    }
   };
 
   public Semantic<K, V, Boolean> containsAndRemove(K key) {
@@ -175,6 +180,11 @@ public class Operations<K, V> {
       }
       c.result(false);
       c.remove();
+    }
+
+    @Override
+    public boolean isBlindWrite() {
+      return true;
     }
   };
 
@@ -275,6 +285,11 @@ public class Operations<K, V> {
       @Override
       public void mutate(K key, Progress<K, V, V> c, ExaminationEntry<K, V> e) {
         c.put(value);
+      }
+
+      @Override
+      public boolean isBlindWrite() {
+        return true;
       }
 
     };

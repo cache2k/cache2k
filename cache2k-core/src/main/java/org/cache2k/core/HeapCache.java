@@ -605,12 +605,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return returnEntry(getEntryInternal(key));
   }
 
-  protected Entry<K, V> getEntryInternal(K key) {
+  protected ExaminationEntry<K, V> getEntryInternal(K key) {
     int hc = spreadHash(key.hashCode());
     return getEntryInternal(key, hc, toStoredHashCodeOrKey(key, hc));
   }
 
-  protected Entry<K, V> getEntryInternal(K key, int hc, int val) {
+  /**
+   * The entry, if it has fresh data, otherwise the result of the load, which might
+   * not be stored in the entry if a put or remove neutralised the load.
+   */
+  protected ExaminationEntry<K, V> getEntryInternal(K key, int hc, int val) {
     if (loader == null) {
       return peekEntryInternal(key, hc, val);
     }
@@ -637,16 +641,56 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
     }
     boolean finished = false;
+    Object loadedValueOrException;
     try {
-      load(e);
+      loadedValueOrException = load(e);
       finished = true;
     } finally {
       e.ensureAbort(owner, finished);
     }
-    if (e.getValueOrException() == null) {
+    if (loadedValueOrException == null) {
       return null;
     }
-    return e;
+    return new LoadResult<>(key, loadedValueOrException);
+  }
+
+  /**
+   * Result of a load, independent of the entry, which may be changed by a concurrent
+   * operation or not hold the loaded value at all.
+   */
+  static final class LoadResult<K, V> implements ExaminationEntry<K, V> {
+    private final K key;
+    private final Object valueOrException;
+
+    LoadResult(K key, Object valueOrException) {
+      this.key = key;
+      this.valueOrException = valueOrException;
+    }
+
+    @Override
+    public K getKey() {
+      return key;
+    }
+
+    @Override
+    public Object getValueOrException() {
+      return valueOrException;
+    }
+
+    @Override
+    public Object getValueOrWrapper() {
+      return valueOrException;
+    }
+
+    @Override
+    public long getModificationTime() {
+      return 0;
+    }
+
+    @Override
+    public long getExpiryTime() {
+      return 0;
+    }
   }
 
   protected void finishLoadOrEviction(Entry<K, V> e, Object valueOrWrapper,
@@ -777,7 +821,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   protected final void putValue(Entry<K, V> e, V value) {
     assert Thread.holdsLock(e);
-    assert !e.isProcessing();
+    assert !e.isProcessing() || e.isProcessingByNeutralizedLoad();
     if (!isModificationTimeNeeded()) {
       insertOrUpdateAndCalculateExpiry(e, value, 0, 0, false);
     } else {
@@ -969,7 +1013,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     for (;;) {
       Entry<K, V> e = lookupOrNewEntry(key);
       synchronized (e) {
-        e.waitForProcessing();
+        e.waitForProcessingOrNeutralizeLoad();
         if (e.isGone()) {
           metrics.goneSpin();
           continue;
@@ -990,7 +1034,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       return false;
     }
     synchronized (e) {
-      e.waitForProcessing();
+      e.waitForProcessingOrNeutralizeLoad();
       if (e.isGone()) {
         return false;
       }
@@ -1086,9 +1130,12 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /** null is legal, if loaded value is immediate*/
-  Throwable extractException(Entry<K, V> e) {
+  Throwable extractException(ExaminationEntry<K, V> e) {
     if (e != null) {
-      return e.getException();
+      Object v = e.getValueOrExceptionNoAccess();
+      if (v instanceof ExceptionWrapper) {
+        return ((ExceptionWrapper<?, ?>) v).getException();
+      }
     }
     return null;
   }
@@ -1163,7 +1210,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * Always fetch the value from the source. That is a copy of getEntryInternal
    * without freshness checks.
    */
-  protected Entry<K, V> loadAndReplace(K key) {
+  protected ExaminationEntry<K, V> loadAndReplace(K key) {
     Entry<K, V> e;
     Entry.ProcessingOwner owner;
     for (;;) {
@@ -1179,13 +1226,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
     }
     boolean finished = false;
+    Object loadedValueOrException;
     try {
-      load(e);
+      loadedValueOrException = load(e);
       finished = true;
     } finally {
       e.ensureAbort(owner, finished);
     }
-    return e;
+    return new LoadResult<>(key, loadedValueOrException);
   }
 
   /**
@@ -1398,6 +1446,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     }
     Object loadResult;
     synchronized (e) {
+      if (e.isProcessingByNeutralizedLoad()) {
+        return neutralizedLoadResult(e, exceptionWrapper, t0, t);
+      }
       assert e.isProcessing();
       assert !e.isGone();
       if (refreshTime > 0 && refreshCtx != null) {
@@ -1610,6 +1661,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         return loadGotException(e, t0, t, returnNullValueDetectedException());
       }
       synchronized (e) {
+        if (e.isProcessingByNeutralizedLoad()) {
+          return neutralizedLoadResult(e, valueOrException, t0, t);
+        }
         assert e.isProcessing() && !e.isGone();
         if (isRecordModificationTime()) {
           e.setModificationTime(t0);
@@ -1637,6 +1691,25 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       setValueAndRestartTimer(e, valueOrException, expiry, refreshTime);
     }
     return valueOrException;
+  }
+
+  /**
+   * A put or remove neutralised the load while the loader was running. The loaded value is
+   * not stored, the write took its place. End the processing of the load and return the
+   * current value if the entry has fresh data, otherwise the loaded value or exception, so the
+   * caller gets data without a second load. The load is counted, the loader was called.
+   */
+  private Object neutralizedLoadResult(Entry<K, V> e, Object loadedValueOrException,
+                                       long t0, long t) {
+    assert Thread.holdsLock(e);
+    if (loadedValueOrException instanceof ExceptionWrapper) {
+      metrics.loadException();
+    }
+    metrics.readThrough(t - t0);
+    Object result = !e.isGone() && e.hasFreshData(clock) ?
+      e.getValueOrException() : loadedValueOrException;
+    e.processingDone();
+    return result;
   }
 
   private void insertUpdateStats(Entry<K, V> e, Object valueOrException, long t0, long t, boolean load,
@@ -1781,9 +1854,9 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   public Map<K, V> getAll(Iterable<? extends K> inputKeys) {
     Map<K, Object> map = new HashMap<>();
     for (K k : inputKeys) {
-      Entry<K, V> e = getEntryInternal(k);
+      ExaminationEntry<K, V> e = getEntryInternal(k);
       if (e != null) {
-        map.put(keyObjFromEntry(e), e.getValueOrException());
+        map.put(k, e.getValueOrException());
       }
     }
     return convertValueMap(map);
