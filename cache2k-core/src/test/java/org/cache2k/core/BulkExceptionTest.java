@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: 2026 headissue GmbH, Jens Wilke and Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package org.cache2k.core;
+
+import org.cache2k.Cache;
+import org.cache2k.event.CacheEntryCreatedListener;
+import org.cache2k.event.CacheEventListenerException;
+import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.io.BulkCacheLoader;
+import org.cache2k.io.CacheLoaderException;
+import org.cache2k.test.util.TestingBase;
+import org.cache2k.testing.category.FastTests;
+import org.junit.Test;
+import org.junit.experimental.categories.Category;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.IntConsumer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+/**
+ * Exceptions in a bulk load of {@code getAll}, see {@link BulkAction} and
+ * {@link BulkResultCollector}.
+ */
+@Category(FastTests.class)
+public class BulkExceptionTest extends TestingBase {
+
+  /**
+   * The listener throws for every key, more than one exception: a
+   * {@link BulkOperationException} with one exception as cause.
+   */
+  @Test
+  public void listenerExceptionForAllKeys() {
+    Cache<Integer, Integer> c = bulkCacheWithListener(key -> {
+      throw new IllegalStateException("listener");
+    });
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isInstanceOf(BulkOperationException.class)
+      .hasMessageContaining("3 out of 3");
+  }
+
+  /**
+   * One exception is propagated alone.
+   */
+  @Test
+  public void listenerExceptionForOneKey() {
+    Cache<Integer, Integer> c = bulkCacheWithListener(key -> {
+      if (key == 2) {
+        throw new IllegalStateException("listener");
+      }
+    });
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isNotInstanceOf(BulkOperationException.class)
+      .hasRootCauseInstanceOf(IllegalStateException.class);
+  }
+
+  /**
+   * An error from the listener is wrapped, like any listener exception.
+   */
+  @Test
+  public void listenerError() {
+    Cache<Integer, Integer> c = bulkCacheWithListener(key -> {
+      if (key == 2) {
+        throw new MyError();
+      }
+    });
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isInstanceOf(CacheEventListenerException.class)
+      .hasCauseInstanceOf(MyError.class);
+  }
+
+  static class MyError extends Error { }
+
+  /**
+   * The expiry policy fails for every key, the exception is handled like a loader exception.
+   * {@code getAll} throws if no value is available.
+   */
+  @Test
+  public void expiryPolicyExceptionForAllKeys() {
+    Cache<Integer, Integer> c = builder()
+      .bulkLoader(identityBulkLoader())
+      .expiryPolicy((key, value, startTime, currentEntry) -> {
+        throw new IllegalStateException("expiry");
+      })
+      .build();
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2, 3)))
+      .isInstanceOf(CacheLoaderException.class)
+      .hasMessageContaining("3 out of 3");
+  }
+
+  /**
+   * The expiry policy fails for one key, the map contains the other keys.
+   */
+  @Test
+  public void expiryPolicyExceptionForOneKey() {
+    Cache<Integer, Integer> c = builder()
+      .bulkLoader(identityBulkLoader())
+      .expiryPolicy((key, value, startTime, currentEntry) -> {
+        if (key == 2) {
+          throw new IllegalStateException("expiry");
+        }
+        return ExpiryTimeValues.ETERNAL;
+      })
+      .build();
+    Map<Integer, Integer> map = c.getAll(Arrays.asList(1, 2, 3));
+    assertThat(map).containsEntry(1, 1).containsEntry(3, 3);
+    assertThatCode(() -> map.get(2)).isInstanceOf(CacheLoaderException.class);
+  }
+
+  /**
+   * The loader fails for all keys, {@code getAll} throws a {@link CacheLoaderException}.
+   */
+  @Test
+  public void loaderExceptionForAllKeys() {
+    Cache<Integer, Integer> c = builder()
+      .bulkLoader((BulkCacheLoader<Integer, Integer>) keys -> {
+        throw new IllegalStateException("load");
+      })
+      .build();
+    assertThatCode(() -> c.getAll(Arrays.asList(1, 2)))
+      .isInstanceOf(CacheLoaderException.class);
+  }
+
+  private static BulkCacheLoader<Integer, Integer> identityBulkLoader() {
+    return keys -> {
+      Map<Integer, Integer> map = new HashMap<>();
+      keys.forEach(key -> map.put(key, key));
+      return map;
+    };
+  }
+
+  private Cache<Integer, Integer> bulkCacheWithListener(IntConsumer listener) {
+    return builder()
+      .bulkLoader(identityBulkLoader())
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) ->
+        listener.accept(entry.getKey()))
+      .build();
+  }
+
+}

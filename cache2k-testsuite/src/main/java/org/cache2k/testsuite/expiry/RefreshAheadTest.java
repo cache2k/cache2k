@@ -162,8 +162,22 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
    */
   @Test
   public void refreshRejectedBeforeExpiryTimeKeepsEntryUntilExpiry() {
+    refreshRejectedBeforeExpiryTime(false);
+  }
+
+  /**
+   * Like {@link #refreshRejectedBeforeExpiryTimeKeepsEntryUntilExpiry()} with sharp expiry,
+   * the expiry time is stored differently.
+   */
+  @Test
+  public void refreshRejectedBeforeExpiryTimeSharp() {
+    refreshRejectedBeforeExpiryTime(true);
+  }
+
+  void refreshRejectedBeforeExpiryTime(boolean sharp) {
     long refreshAhead = refreshInterval / 2;
     init(b -> setupTimerLag0(b)
+      .sharpExpiry(sharp)
       .refreshExecutor(this::rejectRefresh)
       .refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
         @Override
@@ -190,6 +204,17 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     assertThat(loadRequests.get())
       .as("only the initial load")
       .isEqualTo(1);
+  }
+
+  /**
+   * Without statistics the load completion time is still needed for the refresh ahead policy.
+   */
+  @Test
+  public void checkLegacyPolicyStatisticsDisabled() {
+    init(b -> setupTimerLag0(b)
+      .disableStatistics(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.LEGACY_DEFAULT));
+    checkLegacyRefreshAheadPolicyBehavior();
   }
 
   @Test
@@ -533,6 +558,33 @@ public class RefreshAheadTest<K, V> extends AbstractCacheTester<K, V> {
     sleep(refreshInterval);
     await("refresh", () -> dataSeenOnRefresh.get() != null);
     assertThat(dataSeenOnRefresh.get()).isEqualTo("initial");
+  }
+
+  /**
+   * User data reads back what the policy set in the same call, on the initial load and on
+   * the refresh. Before the first set there is no data.
+   */
+  @Test
+  public void userDataReadBackAfterSet() {
+    List<Object> seen = Collections.synchronizedList(new ArrayList<>());
+    init(b -> simpleSetup(b).refreshAheadPolicy(new RefreshAheadPolicy<K, V, Object>() {
+      @Override
+      public long refreshAheadTime(RefreshContext<K, V, Object> ctx) {
+        seen.add(String.valueOf(ctx.getUserData()));
+        ctx.setUserData(ctx.isRefreshAhead() ? "refresh" : "initial");
+        seen.add(ctx.getUserData());
+        return ctx.isRefreshAhead() ? ExpiryTimeValues.ETERNAL : ctx.getExpiryTime();
+      }
+
+      @Override
+      public int minimumAccessCount(RefreshContext<K, V, Object> ctx, long refreshTime) {
+        return 0;
+      }
+    }));
+    get(k0);
+    sleep(refreshInterval);
+    await("refresh", () -> seen.size() == 4);
+    assertThat(seen).containsExactly("null", "initial", "initial", "refresh");
   }
 
   /**

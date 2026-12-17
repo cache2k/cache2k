@@ -50,4 +50,20 @@ public class CacheBaseInfoTest {
     c.close();
   }
 
+  @Test
+  public void unlimitedCapacityAndWeight() {
+    assertThat(formatMillisPerLoad(-1)).isEqualTo("-");
+    Cache<Integer, Integer> c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .entryCapacity(Long.MAX_VALUE)
+      .build();
+    assertThat(c.toString()).contains("capacity=unlimited");
+    c.close();
+    c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .weigher((key, value) -> 1)
+      .maximumWeight(Long.MAX_VALUE)
+      .build();
+    assertThat(c.toString()).contains("maximumWeight=unlimited");
+    c.close();
+  }
+
 }

@@ -8,6 +8,9 @@ import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheManager;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.CacheTypeCapture;
+import org.cache2k.expiry.RefreshAheadPolicy;
+import org.cache2k.io.AdvancedCacheLoader;
+import org.cache2k.io.AsyncCacheLoader;
 import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.log.Log;
 import org.cache2k.testing.SimulatedClock;
@@ -436,6 +439,33 @@ public class Cache2kBuilderTest {
       .expireAfterWrite(10, TimeUnit.SECONDS)
       .build();
     c.close();
+  }
+
+  /** The refresh ahead flag uses the default policy, both at once are ambiguous */
+  @Test(expected = IllegalArgumentException.class)
+  public void refreshAheadFlagAndPolicy() {
+    Cache2kBuilder.forUnknownTypes()
+      .loader(key -> key)
+      .expireAfterWrite(10, TimeUnit.SECONDS)
+      .refreshAhead(true)
+      .refreshAheadPolicy(RefreshAheadPolicy.DEFAULT)
+      .build();
+  }
+
+  /** Refresh ahead with an advanced or async loader instead of a loader */
+  @Test
+  public void refreshAheadWithAdvancedOrAsyncLoader() {
+    Cache2kBuilder.forUnknownTypes()
+      .loader((AdvancedCacheLoader<Object, Object>) (key, startTime, currentEntry) -> key)
+      .expireAfterWrite(10, TimeUnit.SECONDS)
+      .refreshAhead(true)
+      .build().close();
+    Cache2kBuilder.forUnknownTypes()
+      .loader((AsyncCacheLoader<Object, Object>) (key, context, callback) ->
+        callback.onLoadSuccess(key))
+      .expireAfterWrite(10, TimeUnit.SECONDS)
+      .refreshAhead(true)
+      .build().close();
   }
 
   /** No expiry time configured. Refresh could still be used with setExpiry */

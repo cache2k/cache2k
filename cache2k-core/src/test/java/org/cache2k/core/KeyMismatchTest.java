@@ -100,6 +100,19 @@ public class KeyMismatchTest extends TestingBase {
     assertThat(log.getWarnCount()).isEqualTo(2);
   }
 
+  @Test
+  public void toStringNull() {
+    Object nullStringKey = new Object() {
+      @Override
+      public String toString() {
+        return null;
+      }
+    };
+    SuppressionCounter log = new SuppressionCounter();
+    HeapCache.logKeyMutation(log, nullStringKey);
+    assertThat(log.getWarnCount()).isEqualTo(1);
+  }
+
   static class IntWrapperCacheSource extends CacheSourceForTesting<IntWrapper, Integer> {
 
     @Override

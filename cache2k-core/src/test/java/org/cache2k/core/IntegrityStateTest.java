@@ -56,6 +56,17 @@ public class IntegrityStateTest {
           "group2:int(1==2), group2:long(1==2)");
   }
 
+  /**
+   * A check without a name is named by its number.
+   */
+  @Test
+  public void checkWithoutName() {
+    IntegrityState is = new IntegrityState()
+      .check(null, false)
+      .check("", false);
+    assertThat(is.getFailingChecks()).isEqualTo("test#0, test#1");
+  }
+
   @Test
   public void throwError() {
     IntegrityState is = new IntegrityState()

@@ -144,11 +144,11 @@
       floor). Not the sums of the rows of jacoco.csv: these count a line shared by several
       classes of one source file once per class. Lower the floor only for a change that removes
       well covered code on purpose.
-      Measured 2026-12-16, two runs: lines 9127 and 9128 of 9470, branches 3307 and
-      3310 of 3810; floor 9117 lines (0.9627), 3297 branches (0.8653).
+      Measured 2026-12-16, two runs: lines 9155 and 9153 of 9460, branches 3348 and
+      3348 of 3810; floor 9143 lines (0.9664), 3338 branches (0.8761).
     -->
-    <coverage.floor.lines>0.9627</coverage.floor.lines>
-    <coverage.floor.branches>0.8653</coverage.floor.branches>
+    <coverage.floor.lines>0.9664</coverage.floor.lines>
+    <coverage.floor.branches>0.8761</coverage.floor.branches>
     <coverage.merged.exec>${project.build.directory}/jacoco-merged.exec</coverage.merged.exec>
   </properties>
 

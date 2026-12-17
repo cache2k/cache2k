@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.cache2k.core.CacheManagerImpl.eventuallyThrowException;
 import static org.cache2k.pinpoint.Await.waitFor;
@@ -91,6 +92,27 @@ public class CacheManagerImplTest {
     } finally {
       created.close();
     }
+  }
+
+  @Test
+  public void providerNullClassLoader() {
+    Cache2kCoreProviderImpl provider = (Cache2kCoreProviderImpl) CacheManager.PROVIDER;
+    assertThatThrownBy(() -> provider.getManager(null, "nullClassLoader"))
+      .isInstanceOf(NullPointerException.class);
+    provider.close(null, "notExistingManager");
+    provider.close(new ClassLoader() { }, "notExistingManager");
+  }
+
+  /**
+   * A closed manager has no active caches.
+   */
+  @Test
+  public void closedManagerHasNoActiveCaches() {
+    CacheManager mgr = CacheManager.getInstance(getClass().getSimpleName() + "-closed");
+    org.cache2k.Cache2kBuilder.forUnknownTypes().manager(mgr).build();
+    assertThat(mgr.getActiveCaches()).hasSize(1);
+    mgr.close();
+    assertThat(mgr.getActiveCaches()).isEmpty();
   }
 
 }
