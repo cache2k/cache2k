@@ -257,8 +257,12 @@ public abstract class AbstractEviction implements Eviction {
    * Evicts one chunk and returns it to finish it together with the insert, see
    * {@link #submitWithoutTriggeringEviction(Entry, Object)}. Falls back to
    * {@link #evictEventuallyBeforeInsert()}, which finishes each chunk in its own lock
-   * acquisition and repeats, if more than one chunk might be needed: with a weigher, or if an
-   * entry of the chunk was skipped because it is processing.
+   * acquisition and repeats, if more than one chunk might be needed: with a weigher, if an
+   * entry of the chunk was skipped because it is processing, or if the segment is still above
+   * its limit with the chunk evicted. The latter happens after a capacity reduction: the
+   * capacity change stops while inserts hold evicted chunks, which replace an entry each but
+   * do not reduce the size. Without the repetition each insert would evict one chunk and
+   * the size would stay above the limit.
    */
   @Override
   public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
@@ -267,12 +271,14 @@ public abstract class AbstractEviction implements Eviction {
       return null;
     }
     Entry[] chunk;
+    boolean moreNeeded;
     synchronized (lock) {
       chunk = fillEvictionChunk(1);
+      moreNeeded = chunk != null && isEvictionNeeded(1);
     }
     if (chunk == null) { return null; }
     int processCount = removeFromHash(chunk);
-    if (processCount == chunk.length) {
+    if (processCount == chunk.length && !moreNeeded) {
       return chunk;
     }
     if ((finishEviction(chunk, 1) & 1) > 0) {
