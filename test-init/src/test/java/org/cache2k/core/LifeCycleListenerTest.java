@@ -24,6 +24,14 @@ import static org.cache2k.core.TestLifeCycleListener.PREFIX;
  */
 public class LifeCycleListenerTest {
 
+  /*
+   * Set the default manager name before any manager is created, the tests of the module run
+   * in random order in one JVM, see CacheManagerInitTest
+   */
+  static {
+    CacheManagerInitTest.setupOtherDefaultManagerName();
+  }
+
   private static List<String> events(CacheManager mgr) {
     return TestLifeCycleListener.EVENTS.stream()
       .filter(s -> s.startsWith(mgr.getName() + ": "))

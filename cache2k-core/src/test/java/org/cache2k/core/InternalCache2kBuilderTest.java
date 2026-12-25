@@ -36,6 +36,14 @@ public class InternalCache2kBuilderTest {
   }
 
   @Test
+  public void determineSegmentCount_singleProcessor() {
+    int segs = determineSegmentCount(
+      false, 1, true, 1000000,
+      UNSET_LONG, 0);
+    assertThat(segs).isEqualTo(1);
+  }
+
+  @Test
   public void determineSegmentCount_boostConcurrency() {
     int segs = determineSegmentCount(
       false, 12, true,

@@ -18,14 +18,19 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**
  * Unit tests for HeapCache. We test only aspects not easily reachable via the public
@@ -127,6 +132,74 @@ public class HeapCacheTest {
     c.close();
     assertThatCode(() -> { it.hasNext(); it.next(); })
       .isInstanceOf(CacheClosedException.class);
+  }
+
+  /**
+   * The hash table expands while iterating: the iteration scans the new table again and
+   * returns no key twice. The keys share hash codes, the keys inserted while iterating join
+   * the collision chains of keys that were returned already.
+   */
+  @Test
+  public void iterateWhileExpanding() {
+    Cache<CollidingKey, Integer> c = Cache2kBuilder.of(CollidingKey.class, Integer.class)
+      .entryCapacity(100_000)
+      .build();
+    int initialCount = 1_000;
+    for (int i = 0; i < initialCount; i++) {
+      c.put(new CollidingKey(i), i);
+    }
+    Set<CollidingKey> seen = new HashSet<>();
+    Iterator<CollidingKey> it = c.keys().iterator();
+    for (int i = 0; i < initialCount - 10; i++) {
+      assertThat(seen.add(it.next())).as("unique").isTrue();
+    }
+    for (int i = initialCount; i < initialCount * 4; i++) {
+      c.put(new CollidingKey(i), i);
+    }
+    while (it.hasNext()) {
+      assertThat(seen.add(it.next())).as("unique").isTrue();
+    }
+    for (int i = 0; i < initialCount; i++) {
+      assertThat(seen).as("entries present at the start are returned")
+        .contains(new CollidingKey(i));
+    }
+    c.close();
+  }
+
+  /** Only 128 different hash codes */
+  static final class CollidingKey {
+    private final int value;
+
+    CollidingKey(int value) { this.value = value; }
+
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof CollidingKey && ((CollidingKey) o).value == value;
+    }
+
+    @Override
+    public int hashCode() { return value % 128; }
+
+    @Override
+    public String toString() { return "CollidingKey{" + value + "}"; }
+  }
+
+  /**
+   * The default loader executor is created on its first use. A reference to the lazy
+   * executor that is kept, e.g. by a loader, continues to work after that.
+   */
+  @Test
+  public void lazyLoaderExecutorKeptReference() throws Exception {
+    Cache<Integer, Integer> c = Cache2kBuilder.of(Integer.class, Integer.class).build();
+    Executor lazy = c.requestInterface(HeapCache.class).getLoaderExecutor();
+    CountDownLatch done = new CountDownLatch(2);
+    lazy.execute(done::countDown);
+    assertThat(c.requestInterface(HeapCache.class).getLoaderExecutor())
+      .as("replaced by the default executor")
+      .isNotSameAs(lazy);
+    lazy.execute(done::countDown);
+    awaitLatch(done);
+    c.close();
   }
 
   /**

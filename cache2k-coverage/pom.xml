@@ -150,11 +150,11 @@
       Measure with `clean` only: a workspace that was not cleaned keeps classes of deleted
       sources and execution data of other runs in the target directories, which raises the
       counts.
-      Measured 2026-12-18, one run without the assert lines: lines 9400 of 9641,
-      branches 3287 of 3500; floor 9390 lines (0.9739), 3277 branches (0.9362).
+      Measured 2026-12-18, lowest of two runs without the assert lines: lines 9415 of 9642,
+      branches 3312 of 3500; floor 9405 lines (0.9754), 3302 branches (0.9434).
     -->
-    <coverage.floor.lines>0.9739</coverage.floor.lines>
-    <coverage.floor.branches>0.9362</coverage.floor.branches>
+    <coverage.floor.lines>0.9754</coverage.floor.lines>
+    <coverage.floor.branches>0.9434</coverage.floor.branches>
     <!-- lines removed from the cleaned report, a regular expression, with their continuation
          lines up to the line ending with ';' -->
     <coverage.exclude.lines>^\s*assert\b</coverage.exclude.lines>

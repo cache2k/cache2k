@@ -870,7 +870,7 @@ public class SlowExpiryIT extends TestingBase {
       .build();
     c.put(1, 2);
     c.expireAt(1, x);
-    await(() -> (c.peek(1) == 4711));
+    await(() -> Integer.valueOf(4711).equals(c.peek(1)));
     await(() -> getInfo().getRefreshCount() == 1);
   }
 

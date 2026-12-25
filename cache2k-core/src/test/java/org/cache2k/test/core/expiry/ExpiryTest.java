@@ -1147,7 +1147,7 @@ public class ExpiryTest extends TestingBase {
       assertThat(count.get()).isEqualTo(0);
       sem.release();
       await("loader called", () -> count.get() == 1);
-      await("load complete, since 2.8", () -> cache.peek(1) == 4711);
+      await("load complete, since 2.8", () -> Integer.valueOf(4711).equals(cache.peek(1)));
       try {
         assertThat(getInfo().getSize()).isEqualTo(1);
       } catch (AssertionError e) {

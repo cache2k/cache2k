@@ -330,4 +330,27 @@ public class EntryTest {
     }
   }
 
+  /**
+   * The integrity checks of the cyclic replacement list detect a broken link instead of
+   * failing with a {@code NullPointerException}.
+   */
+  @Test
+  public void cyclicListIntegrity() {
+    assertThat(Entry.getCyclicListEntryCount(null)).isEqualTo(0);
+    assertThat(Entry.checkCyclicListIntegrity(null)).isTrue();
+    Entry head = Entry.insertIntoTailCyclicList(null, new Entry());
+    head = Entry.insertIntoTailCyclicList(head, new Entry());
+    head = Entry.insertIntoTailCyclicList(head, new Entry());
+    assertThat(Entry.getCyclicListEntryCount(head)).isEqualTo(3);
+    assertThat(Entry.checkCyclicListIntegrity(head)).isTrue();
+    Entry second = head.next;
+    Entry third = second.next;
+    third.prev = head;
+    assertThat(Entry.checkCyclicListIntegrity(head)).as("wrong back link").isFalse();
+    third.prev = second;
+    second.next = null;
+    assertThat(Entry.checkCyclicListIntegrity(head)).as("open list").isFalse();
+    assertThat(Entry.getCyclicListEntryCount(head)).as("open list, negative count").isEqualTo(-2);
+  }
+
 }

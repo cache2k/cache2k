@@ -3,8 +3,11 @@
 
 package org.cache2k.core;
 
+import org.cache2k.Cache;
+import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheException;
 import org.cache2k.CacheManager;
+import org.cache2k.io.CacheLoader;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -53,6 +56,17 @@ public class CacheManagerImplTest {
   public void eventuallyThrowException_ExecutionExceptionWithEWrror() {
     List<Throwable> li = new ArrayList<>();
     li.add(new ExecutionException(new LinkageError()));
+    eventuallyThrowException(li);
+    fail("exception expected");
+  }
+
+  /**
+   * An execution exception with an exception as cause is no error.
+   */
+  @Test(expected = CacheException.class)
+  public void eventuallyThrowException_ExecutionExceptionWithException() {
+    List<Throwable> li = new ArrayList<>();
+    li.add(new ExecutionException(new IllegalArgumentException()));
     eventuallyThrowException(li);
     fail("exception expected");
   }
@@ -113,6 +127,41 @@ public class CacheManagerImplTest {
     assertThat(mgr.getActiveCaches()).hasSize(1);
     mgr.close();
     assertThat(mgr.getActiveCaches()).isEmpty();
+  }
+
+  /**
+   * A cache that fails to close is closed, but stays in the manager. It is not listed as
+   * active. The manager is not closed: its close fails with an assertion, see TODO.md.
+   */
+  @Test
+  public void closeFailsNotActive() {
+    CacheManager mgr = CacheManager.getInstance(getClass().getSimpleName() + "-closeFails");
+    Cache<Integer, Integer> failing = Cache2kBuilder.of(Integer.class, Integer.class)
+      .manager(mgr)
+      .name("failing")
+      .loader(new CloseFailsLoader())
+      .build();
+    Cache<Integer, Integer> other = Cache2kBuilder.of(Integer.class, Integer.class)
+      .manager(mgr)
+      .name("other")
+      .build();
+    assertThatThrownBy(failing::close)
+      .isInstanceOf(CacheException.class)
+      .hasRootCauseMessage("close");
+    assertThat(failing.isClosed()).isTrue();
+    assertThat(mgr.getActiveCaches()).containsExactly(other);
+    assertThat(mgr.toString()).contains("activeCaches=[other]");
+    other.close();
+  }
+
+  static class CloseFailsLoader implements CacheLoader<Integer, Integer>, AutoCloseable {
+    @Override
+    public Integer load(Integer key) { return key; }
+
+    @Override
+    public void close() {
+      throw new IllegalStateException("close");
+    }
   }
 
 }

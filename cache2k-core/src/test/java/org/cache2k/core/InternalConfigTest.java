@@ -7,7 +7,9 @@ import org.assertj.core.api.Assertions;
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.core.api.CommonMetrics;
+import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.api.InternalConfig;
+import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.concurrency.ThreadFactoryProvider;
 import org.cache2k.operation.CacheControl;
 import org.junit.Test;
@@ -66,6 +68,29 @@ public class InternalConfigTest {
     }
     assertThat(CacheControl.of(cache).getTotalWeight())
       .isLessThanOrEqualTo(maximumWeight);
+    cache.close();
+  }
+
+  /**
+   * Eviction before an insert makes room in every segment. The cache uses the variant per
+   * segment, call it directly.
+   */
+  @Test
+  public void segmentedEvictionBeforeInsert() {
+    long entryCapacity = 1_000;
+    Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
+      .with(InternalConfig.class, b -> b.evictionSegmentCount(2))
+      .entryCapacity(entryCapacity)
+      .build();
+    for (int i = 0; i < 10_000; i++) {
+      cache.put(i, i);
+    }
+    InternalCache<Integer, Integer> internalCache = cache.requestInterface(InternalCache.class);
+    Eviction eviction = internalCache.getEviction();
+    assertThat(eviction).isInstanceOf(SegmentedEviction.class);
+    assertThat(eviction.getMetrics().getSize()).isEqualTo(entryCapacity);
+    eviction.evictEventuallyBeforeInsert();
+    assertThat(eviction.getMetrics().getSize()).isLessThanOrEqualTo(entryCapacity - 2);
     cache.close();
   }
 

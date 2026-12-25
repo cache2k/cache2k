@@ -343,6 +343,19 @@ public class BasicCacheTest extends TestingBase {
     assertThat(c.peek("cache2")).isNotNull();
   }
 
+  /**
+   * A configured expiry policy takes precedence over the expiry time of the value.
+   */
+  @Test
+  public void testValueWithExpiryTimeAndExpiryPolicy() {
+    Cache<String, MyValueWithExpiryTime> c =
+      builder(String.class, MyValueWithExpiryTime.class)
+        .expiryPolicy((key, value, startTime, currentEntry) -> ExpiryPolicy.ETERNAL)
+        .build();
+    c.put("nocache", new MyValueWithExpiryTime(0));
+    assertThat(c.peek("nocache")).isNotNull();
+  }
+
   static class MyValueWithExpiryTime implements ValueWithExpiryTime {
 
     long expiryTime;
