@@ -3,6 +3,7 @@
 
 package org.cache2k.core.eviction;
 
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.core.Entry;
 import org.cache2k.core.ExceptionWrapper;
@@ -637,7 +638,12 @@ public abstract class AbstractEviction implements Eviction {
    */
   protected abstract Entry findEvictionCandidate();
 
-  protected abstract Entry findIdleCandidate(int maxScan);
+  /**
+   * Find an entry without access since the last idle scan.
+   *
+   * @return the entry, or {@code null} if none was found within {@code maxScan} scans
+   */
+  protected abstract @Nullable Entry findIdleCandidate(int maxScan);
 
   /**
    * Identical to {@link #removeFromReplacementList(Entry)} by default but

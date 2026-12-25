@@ -3,6 +3,7 @@
 
 package org.cache2k.core.eviction;
 
+import org.jspecify.annotations.Nullable;
 import org.cache2k.operation.Weigher;
 import org.cache2k.core.Entry;
 import org.cache2k.core.IntegrityState;
@@ -233,10 +234,9 @@ public class ClockProPlusEviction extends AbstractEviction {
    * Idle scanning does scan on the bigger clock first, which is typically
    * the hot clock, because entries are sitting in the cache for the longest time.
    */
-  protected Entry findIdleCandidate(int maxScan) {
+  protected @Nullable Entry findIdleCandidate(int maxScan) {
     if (hotSize > coldSize) {
-      Entry e = findIdleInHot(maxScan);
-      return e.hitCnt == 0 ? e : null;
+      return findIdleInHot(maxScan);
     }
     if (coldSize > 0) {
       return findEvictionCandidate();
@@ -252,7 +252,15 @@ public class ClockProPlusEviction extends AbstractEviction {
     e.setScanRound(idleScanRound);
   }
 
-  protected Entry findIdleInHot(int maxScan) {
+  /**
+   * Scan the hot clock for an entry without hits since the last scan. Entries with hits are
+   * stepped over, which resets the hit counter.
+   *
+   * @return an entry without hits, or {@code null} if none was found within {@code maxScan}.
+   *         The hand may wrap around within one call, so the entry under the hand at the end
+   *         may be one that was just stepped over, it is never returned (GitHub issue #206).
+   */
+  protected @Nullable Entry findIdleInHot(int maxScan) {
     hotRunCnt++;
     int initialMaxScan = maxScan;
     Entry hand = handHot;
@@ -268,7 +276,7 @@ public class ClockProPlusEviction extends AbstractEviction {
     }
     hotScanCnt += initialMaxScan - maxScan;
     handHot = hand;
-    return hand;
+    return null;
   }
 
   private Entry runHandHot() {

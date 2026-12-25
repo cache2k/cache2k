@@ -141,6 +141,55 @@ public class IdleScanTest {
   }
 
   /**
+   * An entry that is read more often than the idle scan time is not evicted, also when it is
+   * the only entry. After the reads stop it is evicted. See GitHub issue #206: the scan of
+   * the hot clock wrapped around to the entry whose hit counter it had just reset and
+   * evicted it.
+   */
+  @Test
+  public void accessedEntryStays() throws InterruptedException {
+    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
+    Cache<Integer, Integer> cache = idleScanCache(clock);
+    cache.put(1, 1);
+    for (int i = 0; i < 50; i++) {
+      clock.sleep(100);
+      assertThat(cache.get(1)).as("read 100ms ago, read " + i).isEqualTo(1);
+    }
+    clock.sleep(7_000);
+    assertThat(cache.asMap().size()).as("evicted after reads stopped, %s", cache).isEqualTo(0);
+    assertThat(cache.toString()).contains("idleEvicted=1");
+    cache.close();
+  }
+
+  /**
+   * Entries that are read stay, the others are evicted.
+   */
+  @Test
+  public void accessedAndIdleEntries() throws InterruptedException {
+    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
+    Cache<Integer, Integer> cache = idleScanCache(clock);
+    for (int i = 1; i <= 5; i++) {
+      cache.put(i, i);
+    }
+    for (int i = 0; i < 50; i++) {
+      clock.sleep(100);
+      assertThat(cache.get(1)).as("read 100ms ago, read " + i).isEqualTo(1);
+      assertThat(cache.get(2)).as("read 100ms ago, read " + i).isEqualTo(2);
+    }
+    assertThat(cache.asMap().keySet()).containsExactlyInAnyOrder(1, 2);
+    cache.close();
+  }
+
+  private static Cache<Integer, Integer> idleScanCache(SimulatedClock clock) {
+    return of(Integer.class, Integer.class)
+      .timeReference(clock)
+      .scheduler(clock)
+      .executor(clock.wrapExecutor(Runnable::run))
+      .idleScanTime(1_000, MILLISECONDS)
+      .build();
+  }
+
+  /**
    * Idle scan with a segmented eviction, see {@link org.cache2k.core.SegmentedEviction}:
    * scan rounds start and scan in all segments.
    */

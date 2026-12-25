@@ -26,9 +26,13 @@ public class IdleScanPlaybackIT {
     // assertEquals(47671, res.hitCount);
     // assertEquals(3851, res.maxSize);
     // assertEquals(1398, res.getAverageSize());
-    assertEquals(47108, res.hitCount);
-    assertEquals(3483, res.maxSize);
-    assertEquals(1373, res.getAverageSize());
+    // before the fix of #206, which evicted hot entries with hits:
+    // assertEquals(47108, res.hitCount);
+    // assertEquals(3483, res.maxSize);
+    // assertEquals(1373, res.getAverageSize());
+    assertEquals(47121, res.hitCount);
+    assertEquals(3479, res.maxSize);
+    assertEquals(1374, res.getAverageSize());
   }
 
   @Test
@@ -36,7 +40,8 @@ public class IdleScanPlaybackIT {
     int[] trace = Trace.WEBLOG424_NOROBOTS.get();
     TimeTracePlaybackIT.PlaybackResult res =
       TimeTracePlaybackIT.runWithCache2k(1000, 46 * 60, trace);
-    assertEquals(46899, res.hitCount);
+    // before the fix of #206: 46899
+    assertEquals(46934, res.hitCount);
     assertEquals(1000, res.maxSize);
     assertEquals(954, res.getAverageSize());
   }
