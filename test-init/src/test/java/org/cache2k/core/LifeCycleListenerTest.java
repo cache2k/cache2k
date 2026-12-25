@@ -53,8 +53,8 @@ public class LifeCycleListenerTest {
   }
 
   /**
-   * A cache that fails to close stays in the manager, the manager closes the other caches
-   * and throws the exception.
+   * A cache that fails to close is removed from the manager, the manager closes the other
+   * caches and throws the exception.
    */
   @Test
   public void cacheCloseFails() {

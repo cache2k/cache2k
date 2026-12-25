@@ -9,7 +9,6 @@ import org.cache2k.CacheClosedException;
 import org.cache2k.CacheException;
 import org.cache2k.CacheManager;
 import org.cache2k.config.Cache2kConfig;
-import org.cache2k.core.api.InternalCacheCloseContext;
 import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.core.spi.CacheLifeCycleListener;
@@ -113,9 +112,12 @@ public class CacheManagerImpl extends CacheManager {
     }
   }
 
-  public <K, V> void sendClosedEvent(Cache<K, V> c, InternalCacheCloseContext ctx) {
+  /**
+   * Send the closed event to every listener, an exception is collected in the context.
+   */
+  <K, V> void sendClosedEvent(Cache<K, V> c, CacheCloseContext ctx) {
     for (CacheLifeCycleListener e : CACHE_LIFE_CYCLE_LISTENERS) {
-      e.cacheClosed(c, ctx);
+      ctx.run(() -> e.cacheClosed(c, ctx));
     }
   }
 
@@ -292,13 +294,8 @@ public class CacheManagerImpl extends CacheManager {
       suppressedExceptions.add(t);
     }
     ((Cache2kCoreProviderImpl) PROVIDER).removeManager(this);
-    synchronized (lock) {
-      for (Cache c : cacheNames.values()) {
-        log.warn("unable to close cache: " + c.getName());
-      }
-    }
+    assert cacheNames.isEmpty() : "caches left: " + cacheNames.keySet();
     eventuallyThrowException(suppressedExceptions);
-    assert cacheNames.size() == 0;
     cacheNames = null;
   }
 
@@ -330,12 +327,26 @@ public class CacheManagerImpl extends CacheManager {
     }
     String text = "Exception(s) during shutdown";
     if (suppressedExceptions.size() > 1) {
-      text = " (" + (suppressedExceptions.size() - 1) + " more suppressed exceptions)";
+      text += " (" + (suppressedExceptions.size() - 1) + " more suppressed exceptions)";
     }
     if (error != null) {
-      throw new CacheInternalError(text, error);
+      throw addSuppressed(new CacheInternalError(text, error), suppressedExceptions);
     }
-    throw new CacheException(text, suppressedExceptions.get(0));
+    throw addSuppressed(
+      new CacheException(text, suppressedExceptions.get(0)), suppressedExceptions);
+  }
+
+  /**
+   * Add the exceptions except the cause, also when wrapped in an {@link ExecutionException}.
+   */
+  private static <T extends Throwable> T addSuppressed(T exception, List<Throwable> list) {
+    Throwable cause = exception.getCause();
+    for (Throwable t : list) {
+      if (t != cause && !(t instanceof ExecutionException && t.getCause() == cause)) {
+        exception.addSuppressed(t);
+      }
+    }
+    return exception;
   }
 
   @Override

@@ -71,6 +71,39 @@ public class CacheManagerImplTest {
     fail("exception expected");
   }
 
+  /**
+   * The message counts the other exceptions, which are added as suppressed.
+   */
+  @Test
+  public void eventuallyThrowException_suppressed() {
+    List<Throwable> li = new ArrayList<>();
+    IllegalArgumentException first = new IllegalArgumentException();
+    IllegalStateException second = new IllegalStateException();
+    li.add(first);
+    li.add(second);
+    assertThatThrownBy(() -> eventuallyThrowException(li))
+      .isInstanceOf(CacheException.class)
+      .hasMessage("Exception(s) during shutdown (1 more suppressed exceptions)")
+      .hasCause(first)
+      .satisfies(ex -> assertThat(ex.getSuppressed()).containsExactly(second));
+  }
+
+  /**
+   * An error is the cause, the other exceptions are suppressed.
+   */
+  @Test
+  public void eventuallyThrowException_errorSuppressed() {
+    List<Throwable> li = new ArrayList<>();
+    IllegalArgumentException exception = new IllegalArgumentException();
+    LinkageError error = new LinkageError();
+    li.add(exception);
+    li.add(new ExecutionException(error));
+    assertThatThrownBy(() -> eventuallyThrowException(li))
+      .isInstanceOf(CacheInternalError.class)
+      .hasCause(error)
+      .satisfies(ex -> assertThat(ex.getSuppressed()).containsExactly(exception));
+  }
+
   @Test(expected = CacheInternalError.class)
   public void eventuallyThrowException_ExceptionAndError() {
     List<Throwable> li = new ArrayList<>();
@@ -130,11 +163,11 @@ public class CacheManagerImplTest {
   }
 
   /**
-   * A cache that fails to close is closed, but stays in the manager. It is not listed as
-   * active. The manager is not closed: its close fails with an assertion, see TODO.md.
+   * A cache that fails to close is closed and removed from the manager: the name can be used
+   * again and the manager closes.
    */
   @Test
-  public void closeFailsNotActive() {
+  public void closeFailsRemovedFromManager() {
     CacheManager mgr = CacheManager.getInstance(getClass().getSimpleName() + "-closeFails");
     Cache<Integer, Integer> failing = Cache2kBuilder.of(Integer.class, Integer.class)
       .manager(mgr)
@@ -151,7 +184,14 @@ public class CacheManagerImplTest {
     assertThat(failing.isClosed()).isTrue();
     assertThat(mgr.getActiveCaches()).containsExactly(other);
     assertThat(mgr.toString()).contains("activeCaches=[other]");
-    other.close();
+    Cache<Integer, Integer> again = Cache2kBuilder.of(Integer.class, Integer.class)
+      .manager(mgr)
+      .name("failing")
+      .build();
+    assertThat(mgr.getActiveCaches()).containsExactlyInAnyOrder(other, again);
+    mgr.close();
+    assertThat(again.isClosed()).isTrue();
+    assertThat(mgr.toString()).contains("closed=true");
   }
 
   static class CloseFailsLoader implements CacheLoader<Integer, Integer>, AutoCloseable {

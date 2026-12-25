@@ -7,8 +7,10 @@ import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheException;
 import org.cache2k.CacheEntry;
+import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.expiry.ExpiryPolicy;
 import org.cache2k.io.CacheLoader;
+import org.cache2k.io.CacheWriter;
 import org.cache2k.io.LoadExceptionInfo;
 import org.cache2k.io.ResiliencePolicy;
 import org.cache2k.operation.Scheduler;
@@ -80,6 +82,66 @@ public class CustomizationClosedTest extends TestingBase {
     assertThatCode(c::close)
       .isInstanceOf(CacheException.class)
       .hasMessageContaining("loader.close() exception");
+  }
+
+  /**
+   * The close is best effort: a customization that fails to close does not leave the
+   * customizations open that are closed after it.
+   */
+  @Test
+  public void closeExceptionOthersClosed() {
+    Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
+      .loader(new ThrowingCloseLoader())
+      .resiliencePolicy(new MyResiliencePolicy())
+      .timeReference(new MyTimeReference())
+      .build();
+    assertThatCode(c::close)
+      .isInstanceOf(CacheException.class)
+      .hasMessageContaining("loader.close() exception");
+    assertThat(unclosed.get())
+      .as("all closed")
+      .isEqualTo(0);
+  }
+
+  /**
+   * The wired cache closes the writer and listeners also when the loader fails to close.
+   * The first exception is thrown, the following are suppressed.
+   */
+  @Test
+  public void closeExceptionWiredOthersClosed() {
+    Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
+      .loader(new ThrowingCloseLoader())
+      .writer(new ThrowingCloseWriter())
+      .addListener(new MyCreatedListener())
+      .build();
+    assertThatCode(c::close)
+      .isInstanceOf(CacheException.class)
+      .hasMessageContaining("loader.close() exception")
+      .satisfies(ex -> assertThat(ex.getSuppressed())
+        .singleElement()
+        .satisfies(suppressed ->
+          assertThat(suppressed).hasMessageContaining("writer.close() exception")));
+    assertThat(unclosed.get())
+      .as("all closed")
+      .isEqualTo(0);
+  }
+
+  static class ThrowingCloseWriter implements CacheWriter<Integer, Integer>, AutoCloseable {
+    @Override
+    public void write(Integer key, Integer value) { }
+
+    @Override
+    public void delete(Integer key) { }
+
+    @Override
+    public void close() throws Exception {
+      throw new Exception("ouch");
+    }
+  }
+
+  class MyCreatedListener extends Common implements CacheEntryCreatedListener<Integer, Integer> {
+    @Override
+    public void onEntryCreated(Cache<Integer, Integer> cache, CacheEntry<Integer, Integer> entry) { }
   }
 
   static class ThrowingCloseLoader implements CacheLoader<Integer, Integer>, AutoCloseable {

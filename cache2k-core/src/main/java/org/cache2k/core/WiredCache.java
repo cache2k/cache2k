@@ -736,6 +736,10 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     heapCache.clear();
   }
 
+  /**
+   * Closes all parts, also when closing a part fails, and throws the first exception, see
+   * {@link CacheCloseContext}.
+   */
   @Override
   public void close() {
     try {
@@ -743,27 +747,22 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     } catch (CacheClosedException ex) {
       return;
     }
-    heapCache.closePart2(this);
-    closeCustomization(asyncLoader, "asyncLoader");
-    closeCustomization(writer, "writer");
-    if (syncEntryCreatedListeners != null) {
-      for (Object l : syncEntryCreatedListeners) {
-        closeCustomization(l, "entryCreatedListener");
-      }
-    }
-    if (syncEntryUpdatedListeners != null) {
-      for (Object l : syncEntryUpdatedListeners) {
-        closeCustomization(l, "entryUpdatedListener");
-      }
-    }
-    if (syncEntryRemovedListeners != null) {
-      for (Object l : syncEntryRemovedListeners) {
-        closeCustomization(l, "entryRemovedListener");
-      }
-    }
-    if (syncEntryExpiredListeners != null) {
-      for (Object l : syncEntryExpiredListeners) {
-        closeCustomization(l, "entryExpiredListener");
+    CacheCloseContext ctx = new CacheCloseContext(this);
+    heapCache.closePart2(this, ctx);
+    ctx.closeCustomization(asyncLoader, "asyncLoader");
+    ctx.closeCustomization(writer, "writer");
+    closeListeners(ctx, syncEntryCreatedListeners, "entryCreatedListener");
+    closeListeners(ctx, syncEntryUpdatedListeners, "entryUpdatedListener");
+    closeListeners(ctx, syncEntryRemovedListeners, "entryRemovedListener");
+    closeListeners(ctx, syncEntryExpiredListeners, "entryExpiredListener");
+    ctx.throwIfFailed();
+  }
+
+  private static void closeListeners(CacheCloseContext ctx, Object @Nullable [] listeners,
+                                     String name) {
+    if (listeners != null) {
+      for (Object l : listeners) {
+        ctx.closeCustomization(l, name);
       }
     }
   }

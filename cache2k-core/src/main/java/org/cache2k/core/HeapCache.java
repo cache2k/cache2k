@@ -380,7 +380,6 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       closing = true;
       return null;
     });
-    closeCustomization(loaderExecutor, "loaderExecutor");
     cancelTimerJobs();
   }
 
@@ -391,20 +390,27 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     } catch (CacheClosedException ex) {
       return;
     }
-    closePart2(this);
+    CacheCloseContext ctx = new CacheCloseContext(this);
+    closePart2(this, ctx);
+    ctx.throwIfFailed();
   }
 
-  public void closePart2(InternalCache userCache) {
+  /**
+   * Close all parts, also when closing a part fails, the exceptions are collected in the
+   * context. The cache is always removed from its manager, so the name can be used again.
+   */
+  void closePart2(InternalCache userCache, CacheCloseContext ctx) {
+    ctx.closeCustomization(loaderExecutor, "loaderExecutor");
     executeWithGlobalLock((Supplier<Void>) () -> {
-      eviction.close(HeapCache.this);
-      timing.close(HeapCache.this);
-      hash.close();
-      closeCustomization(loader, "loader");
-      closeCustomization(clock, "timeReference");
+      ctx.run(() -> eviction.close(ctx));
+      ctx.run(() -> timing.close(ctx));
+      ctx.run(hash::close);
+      ctx.closeCustomization(loader, "loader");
+      ctx.closeCustomization(clock, "timeReference");
       for (CacheClosedListener s : cacheClosedListeners) {
-        Util.waitFor(s.onCacheClosed(userCache));
+        ctx.run(() -> Util.waitFor(s.onCacheClosed(userCache)));
       }
-      manager.sendClosedEvent(userCache, userCache);
+      manager.sendClosedEvent(userCache, ctx);
       manager.cacheClosed(userCache);
       return null;
     }, false);
