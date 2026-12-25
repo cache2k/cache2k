@@ -7,6 +7,8 @@ import org.cache2k.Cache;
 import org.cache2k.CacheEntry;
 import org.cache2k.CacheException;
 import org.cache2k.event.CacheEntryCreatedListener;
+import org.cache2k.event.CacheEntryEvictedListener;
+import org.cache2k.event.CacheEntryExpiredListener;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.CacheLoaderException;
 import org.cache2k.io.CacheWriter;
@@ -273,6 +275,108 @@ public class WiredCacheEdgeTest extends TestingBase {
     }
     assertThat(((org.cache2k.core.api.InternalCache<Integer, Integer>) c).getEntryState(1))
       .doesNotContain("processing=");
+  }
+
+  /**
+   * An exception set by an entry processor is not written by the writer.
+   */
+  @Test
+  public void exceptionFromEntryProcessorNotWritten() {
+    AtomicInteger writes = new AtomicInteger();
+    Cache<Integer, Integer> c = builder()
+      .writer(new CacheWriter<Integer, Integer>() {
+        @Override
+        public void write(Integer key, Integer value) {
+          writes.incrementAndGet();
+        }
+
+        @Override
+        public void delete(Integer key) { }
+      })
+      .resiliencePolicy(new ResiliencePolicy<Integer, Integer>() {
+        @Override
+        public long suppressExceptionUntil(Integer key,
+                                           LoadExceptionInfo<Integer, Integer> loadExceptionInfo,
+                                           CacheEntry<Integer, Integer> cachedEntry) {
+          return 0;
+        }
+
+        @Override
+        public long retryLoadAfter(Integer key,
+                                   LoadExceptionInfo<Integer, Integer> loadExceptionInfo) {
+          return ExpiryTimeValues.ETERNAL;
+        }
+      })
+      .build();
+    c.invoke(1, entry -> entry.setException(new IllegalStateException("set")));
+    assertThat(writes.get()).isEqualTo(0);
+    assertThat(c.peekEntry(1).getException()).isInstanceOf(IllegalStateException.class);
+  }
+
+  /**
+   * The resilience policy throws for an exception set by an entry processor. The exception
+   * of the policy is propagated, nothing is stored.
+   */
+  @Test
+  public void resiliencePolicyExceptionOnSetException() {
+    Cache<Integer, Integer> c = builder()
+      .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) -> { })
+      .resiliencePolicy(new ResiliencePolicy<Integer, Integer>() {
+        @Override
+        public long suppressExceptionUntil(Integer key,
+                                           LoadExceptionInfo<Integer, Integer> loadExceptionInfo,
+                                           CacheEntry<Integer, Integer> cachedEntry) {
+          return 0;
+        }
+
+        @Override
+        public long retryLoadAfter(Integer key,
+                                   LoadExceptionInfo<Integer, Integer> loadExceptionInfo) {
+          throw new IllegalArgumentException("policy");
+        }
+      })
+      .build();
+    assertThatCode(() -> c.invoke(1, entry -> entry.setException(new IllegalStateException())))
+      .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    assertThat(c.containsKey(1)).isFalse();
+  }
+
+  /**
+   * An exception of a synchronous expiry listener, called when an entry processor expires
+   * the entry, is propagated to the caller. The entry is expired anyway.
+   */
+  @Test
+  public void expiryListenerExceptionPropagated() {
+    Cache<Integer, Integer> c = builder()
+      .addListener((CacheEntryExpiredListener<Integer, Integer>) (cache, entry) -> {
+        throw new IllegalStateException("listener");
+      })
+      .build();
+    c.put(1, 1);
+    assertThatCode(() -> c.invoke(1, entry -> entry.setExpiryTime(ExpiryTimeValues.NOW)))
+      .isInstanceOf(CacheException.class)
+      .hasRootCauseInstanceOf(IllegalStateException.class);
+    assertThat(c.containsKey(1)).isFalse();
+  }
+
+  /**
+   * An exception of a synchronous eviction listener is logged, the operation that caused
+   * the eviction completes.
+   */
+  @Test
+  public void evictionListenerExceptionLogged() {
+    AtomicInteger evictions = new AtomicInteger();
+    Cache<Integer, Integer> c = builder()
+      .entryCapacity(1)
+      .addListener((CacheEntryEvictedListener<Integer, Integer>) (cache, entry) -> {
+        evictions.incrementAndGet();
+        throw new IllegalStateException("listener");
+      })
+      .build();
+    c.put(1, 1);
+    c.put(2, 2);
+    assertThat(evictions.get()).isEqualTo(1);
+    assertThat(c.asMap()).hasSize(1);
   }
 
 }

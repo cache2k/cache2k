@@ -3,11 +3,13 @@
 
 package org.cache2k.core;
 
+import org.cache2k.config.Cache2kConfig;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.cache2k.config.Cache2kConfig.UNSET_LONG;
 import static org.cache2k.core.eviction.EvictionFactory.determineSegmentCount;
 
@@ -87,6 +89,18 @@ public class InternalCache2kBuilderTest {
       false, 12, true, 1000000,
       UNSET_LONG, 32);
     assertThat(segs).isEqualTo(32);
+  }
+
+  /**
+   * Time reference and executor of the build context are available only after the
+   * build has set them.
+   */
+  @Test
+  public void timeReferenceAndExecutorNotSetYet() {
+    InternalCache2kBuilder<Object, Object> b =
+      new InternalCache2kBuilder<>(new Cache2kConfig<>(), null);
+    assertThatThrownBy(b::getTimeReference).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(b::getExecutor).isInstanceOf(IllegalStateException.class);
   }
 
 }

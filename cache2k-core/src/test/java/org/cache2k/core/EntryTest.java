@@ -6,6 +6,8 @@ package org.cache2k.core;
 import org.cache2k.core.timing.TimerTask;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.Cache;
+import org.cache2k.Cache2kBuilder;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -308,6 +310,24 @@ public class EntryTest {
     e.setHot(true);
     e.setCompressedWeight(4711);
     assertThat(e.getScanRound()).isEqualTo(15);
+  }
+
+  /**
+   * A key whose hash code differs from the stored hash code was mutated after the insert.
+   */
+  @Test
+  public void keyMutationInToString() {
+    Cache<Object, Object> cache = Cache2kBuilder.forUnknownTypes().build();
+    try {
+      HeapCache<Object, Object> hc = cache.requestInterface(HeapCache.class);
+      String key = "key";
+      Entry<Object, Object> e = new Entry<>(key, HeapCache.spreadHash(key.hashCode()));
+      assertThat(e.toString(hc)).doesNotContain("keyMutation");
+      e = new Entry<>(key, HeapCache.spreadHash(key.hashCode()) + 1);
+      assertThat(e.toString(hc)).contains("keyMutation=true");
+    } finally {
+      cache.close();
+    }
   }
 
 }

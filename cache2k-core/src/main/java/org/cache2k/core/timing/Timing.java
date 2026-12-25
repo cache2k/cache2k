@@ -120,6 +120,13 @@ public abstract class Timing<K, V> implements NeedsClose {
 
   public long getExpiryAfterWriteTicks() { return ExpiryPolicy.ETERNAL; }
 
+  /**
+   * The time timer events may lag behind, in ticks, or -1 if there is no timer.
+   *
+   * @see Timer#getLagTicks()
+   */
+  public long getTimerLagTicks() { return -1; }
+
   public long limitExpiryTime(long now, long expiryTime) { return expiryTime; }
 
   /**

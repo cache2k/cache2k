@@ -173,4 +173,46 @@ public class ClockProEvictionTest extends TestingBase {
     assertThat(countEntriesViaIteration()).isEqualTo(size);
   }
 
+  /**
+   * Two evicted keys with the same hash code share one ghost entry: the ghost is only
+   * moved to the front of the ghost list for the second key. Both keys must be on the cold
+   * clock at the same time, if the first is evicted before the second is inserted, the
+   * second is a ghost hit and goes to the hot clock.
+   */
+  @Test
+  public void evictKeysWithSameHashCode() {
+    final int size = 100;
+    Cache<Object, Integer> c = builder(Object.class, Integer.class)
+      .eternal(true)
+      .entryCapacity(size)
+      .build();
+    for (int i = 0; i < size * 2; i++) {
+      c.put(-i - 1, i);
+    }
+    c.put(new CollidingKey(1), 1);
+    c.put(new CollidingKey(2), 2);
+    for (int i = 0; i < size * 2; i++) {
+      c.put(i, i);
+    }
+    assertThat(c.containsKey(new CollidingKey(1))).isFalse();
+    assertThat(c.containsKey(new CollidingKey(2))).isFalse();
+    assertThat(c.asMap()).hasSize(size);
+  }
+
+  static final class CollidingKey {
+
+    private final int id;
+
+    CollidingKey(int id) { this.id = id; }
+
+    @Override
+    public boolean equals(Object o) {
+      return o instanceof CollidingKey && ((CollidingKey) o).id == id;
+    }
+
+    @Override
+    public int hashCode() { return 4711; }
+
+  }
+
 }

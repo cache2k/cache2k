@@ -23,6 +23,8 @@ import java.util.function.Supplier;
  */
 public class Util {
 
+  private Util() { }
+
   public static final String NAME_SEPARATOR = ":";
 
   public static String compactFullName(CacheManager mgr, String cacheName) {

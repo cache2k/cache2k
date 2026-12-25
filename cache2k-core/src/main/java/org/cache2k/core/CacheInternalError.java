@@ -12,10 +12,6 @@ package org.cache2k.core;
  */
 public class CacheInternalError extends Error {
 
-  public CacheInternalError(String message) {
-    super(message);
-  }
-
   public CacheInternalError(String message, Throwable cause) {
     super(message, cause);
   }

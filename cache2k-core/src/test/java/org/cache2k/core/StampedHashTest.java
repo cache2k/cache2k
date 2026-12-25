@@ -126,4 +126,21 @@ public class StampedHashTest {
 
   private static final int HASH = 4711;
 
+  /**
+   * Insert and expansion after close, e.g. by a put that races with closing the cache.
+   */
+  @Test
+  public void insertAndRehashAfterClose() {
+    Cache<Object, Object> cache = Cache2kBuilder.forUnknownTypes().build();
+    try {
+      StampedHash<String, Object> ht = new StampedHash<>(cache);
+      ht.close();
+      assertThatThrownBy(() -> ht.insertWithinLock(new Entry<>("a", HASH), HASH, HASH))
+        .isInstanceOf(CacheClosedException.class);
+      assertThatThrownBy(ht::rehash).isInstanceOf(CacheClosedException.class);
+    } finally {
+      cache.close();
+    }
+  }
+
 }

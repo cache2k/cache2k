@@ -65,6 +65,11 @@ public class StaticTiming<K, V> extends Timing<K, V> {
   }
 
   @Override
+  public long getTimerLagTicks() {
+    return timer.getLagTicks();
+  }
+
+  @Override
   public void setTarget(TimerEventListener<K, V> target) {
     assert this.target == null;
     this.target = target;

@@ -7,6 +7,7 @@ import org.cache2k.Cache;
 import org.cache2k.event.CacheEntryCreatedListener;
 import org.cache2k.event.CacheEventListenerException;
 import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.io.AsyncBulkCacheLoader;
 import org.cache2k.io.AsyncCacheLoader;
 import org.cache2k.io.BulkCacheLoader;
 import org.cache2k.io.CacheLoaderException;
@@ -18,6 +19,8 @@ import org.junit.experimental.categories.Category;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -198,6 +201,55 @@ public class BulkExceptionTest extends TestingBase {
       .addListener((CacheEntryCreatedListener<Integer, Integer>) (cache, entry) ->
         listener.accept(entry.getKey()))
       .build();
+  }
+
+  /**
+   * A bulk loader that completes a key that was not requested gets an exception, the
+   * requested keys are loaded normally.
+   */
+  @Test
+  public void bulkCallbackForKeyNotRequested() {
+    AtomicReference<Throwable> callbackException = new AtomicReference<>();
+    Cache<Integer, Integer> c = builder()
+      .bulkLoader((AsyncBulkCacheLoader<Integer, Integer>) (keys, context, callback) -> {
+        try {
+          callback.onLoadSuccess(4711, 4711);
+        } catch (Throwable t) {
+          callbackException.set(t);
+        }
+        for (Integer key : keys) {
+          callback.onLoadSuccess(key, key);
+        }
+      })
+      .build();
+    assertThat(c.getAll(Arrays.asList(1, 2))).containsEntry(1, 1).containsEntry(2, 2);
+    assertThat(callbackException.get())
+      .isInstanceOf(IllegalStateException.class)
+      .hasMessageContaining("not part of request");
+    assertThat(c.containsKey(4711)).isFalse();
+  }
+
+  /**
+   * An eternal cache without resilience policy does not suppress a load exception, even
+   * if a value is present.
+   */
+  @Test
+  public void eternalNoSuppression() {
+    AtomicBoolean fail = new AtomicBoolean();
+    Cache<Integer, Integer> c = builder()
+      .eternal(true)
+      .loader(key -> {
+        if (fail.get()) {
+          throw new IllegalStateException("load");
+        }
+        return key;
+      })
+      .build();
+    assertThat(c.get(1)).isEqualTo(1);
+    fail.set(true);
+    assertThatCode(() -> c.reloadAll(Arrays.asList(1)).get())
+      .hasRootCauseInstanceOf(IllegalStateException.class);
+    assertThat(c.containsKey(1)).as("exception expires immediately").isFalse();
   }
 
 }

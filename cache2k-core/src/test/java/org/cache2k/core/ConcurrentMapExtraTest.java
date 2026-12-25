@@ -4,10 +4,12 @@
 package org.cache2k.core;
 
 import org.cache2k.Cache;
+import org.cache2k.processor.EntryProcessingException;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
+import java.io.IOException;
 import java.util.AbstractMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentMap;
@@ -117,6 +119,26 @@ public class ConcurrentMapExtraTest {
     assertThat(map.computeIfAbsent(2, key -> null)).isNull();
     assertThat(map.containsKey(2)).isFalse();
     cache.close();
+  }
+
+  /**
+   * A checked exception, thrown sneaky by the mapping function, is propagated wrapped,
+   * since it cannot be rethrown as is.
+   */
+  @Test
+  public void computeCheckedException() {
+    Cache<Integer, String> cache = of(Integer.class, String.class).build();
+    ConcurrentMap<Integer, String> map = cache.asMap();
+    assertThatThrownBy(() -> map.compute(1, (key, value) -> sneakyThrow(new IOException())))
+      .isInstanceOf(EntryProcessingException.class)
+      .hasCauseInstanceOf(IOException.class);
+    assertThat(map.containsKey(1)).isFalse();
+    cache.close();
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T extends Throwable, R> R sneakyThrow(Throwable t) throws T {
+    throw (T) t;
   }
 
 }

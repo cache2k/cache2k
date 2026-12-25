@@ -7,9 +7,12 @@ import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.timing.DefaultTimer;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
+
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.cache2k.core.CacheBaseInfo.formatMillisPerLoad;
@@ -64,6 +67,35 @@ public class CacheBaseInfoTest {
       .build();
     assertThat(c.toString()).contains("maximumWeight=unlimited");
     c.close();
+  }
+
+  /**
+   * The timer lag is in the statistics, -1 if the cache has no timer.
+   */
+  @Test
+  public void timerLag() {
+    Cache<Integer, Integer> c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .eternal(true)
+      .build();
+    assertThat(info(c).getTimerLagMillis()).isEqualTo(-1);
+    assertThat(c.toString()).contains("timerLagMillis=-1, ");
+    c.close();
+    c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .expireAfterWrite(5, TimeUnit.MINUTES)
+      .build();
+    assertThat(info(c).getTimerLagMillis()).isEqualTo(DefaultTimer.DEFAULT_TIMER_LAG_MILLIS);
+    c.close();
+    c = Cache2kBuilder.of(Integer.class, Integer.class)
+      .expireAfterWrite(5, TimeUnit.MINUTES)
+      .timerLag(1234, TimeUnit.MILLISECONDS)
+      .build();
+    assertThat(info(c).getTimerLagMillis()).isEqualTo(1234);
+    assertThat(c.toString()).contains("timerLagMillis=1234, ");
+    c.close();
+  }
+
+  private static InternalCacheInfo info(Cache<?, ?> c) {
+    return c.requestInterface(InternalCache.class).getInfo();
   }
 
 }

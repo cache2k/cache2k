@@ -159,6 +159,11 @@ class CacheBaseInfo implements InternalCacheInfo {
   @Override
   public long getTimerEventCount() { return metrics.getTimerEventCount(); }
   @Override
+  public long getTimerLagMillis() {
+    long lagTicks = heapCache.getTiming().getTimerLagTicks();
+    return lagTicks < 0 ? -1 : cache.getClock().ticksToMillisCeiling(lagTicks);
+  }
+  @Override
   public double getHitRate() {
     long cnt = getGetCount();
     return cnt == 0 ? 0.0 : ((cnt - missCnt) * 100D / cnt);
@@ -239,6 +244,7 @@ class CacheBaseInfo implements InternalCacheInfo {
       .append("removeByClear=").append(getClearedEntriesCount()).append(", ")
       .append("evict=").append(getEvictedCount()).append(", ")
       .append("timer=").append(getTimerEventCount()).append(", ")
+      .append("timerLagMillis=").append(getTimerLagMillis()).append(", ")
       .append("goneSpin=").append(getGoneSpinCount()).append(", ")
       .append("hitRate=").append(getHitRateString()).append(", ")
       .append("msecs/load=").append(formatMillisPerLoad(getMillisPerLoad())).append(", ")

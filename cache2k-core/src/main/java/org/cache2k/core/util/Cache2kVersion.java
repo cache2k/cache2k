@@ -15,6 +15,8 @@ import java.util.Properties;
  */
 public class Cache2kVersion {
 
+  private Cache2kVersion() { }
+
   private static String version = "<unknown>";
 
   static {

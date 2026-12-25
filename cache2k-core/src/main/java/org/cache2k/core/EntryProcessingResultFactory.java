@@ -13,6 +13,8 @@ import org.cache2k.processor.EntryProcessingResult;
 @SuppressWarnings("Convert2Diamond")
 public class EntryProcessingResultFactory {
 
+  private EntryProcessingResultFactory() { }
+
   public static <R> EntryProcessingResult<R> result(R result) {
     return new EntryProcessingResult<R>() {
       @Override

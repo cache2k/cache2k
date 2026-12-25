@@ -22,7 +22,6 @@ import org.cache2k.event.CacheEntryRemovedListener;
 import org.cache2k.event.CacheEntryUpdatedListener;
 import org.cache2k.io.CacheWriter;
 import org.cache2k.io.CacheWriterException;
-import org.cache2k.CustomizationException;
 import org.cache2k.io.AsyncCacheLoader;
 import org.cache2k.core.operation.ExaminationEntry;
 import org.cache2k.core.operation.Progress;
@@ -1537,11 +1536,6 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   public void failure(RuntimeException t) {
     semanticCallback++;
     mutationAbort(t);
-  }
-
-  public void examinationAbort(CustomizationException t) {
-    exceptionToPropagate = t;
-    abort();
   }
 
   public void mutationAbort(RuntimeException t) {

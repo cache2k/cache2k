@@ -200,6 +200,13 @@ public interface InternalCacheInfo {
   long getTimerEventCount();
 
   /**
+   * The time in milliseconds timer events may lag behind, see
+   * {@link org.cache2k.Cache2kBuilder#timerLag}, or -1 if the cache has no timer, which is
+   * the case if it does not need one for expiry or refresh.
+   */
+  long getTimerLagMillis();
+
+  /**
    * Hit rate of the cache
    */
   double getHitRate();
