@@ -33,7 +33,12 @@ import static org.cache2k.expiry.ExpiryTimeValues.ETERNAL;
 @Category(FastTests.class)
 public class TimingUnitTest {
 
-  private static final Entry ENTRY = new Entry();
+  private static final Entry ENTRY = newEntry();
+
+  /** An entry with a key, the expiry calculation passes the key to the policy */
+  private static Entry newEntry() {
+    return new Entry<>("key", 0);
+  }
   private static final long NOW = 10000000;
   private static final TimeReference CLOCK = TimeReference.DEFAULT;
 
@@ -156,7 +161,7 @@ public class TimingUnitTest {
         .sharpExpiry(true)
         .config()
     );
-    Entry e = new Entry();
+    Entry e = newEntry();
     long t = h.calculateExpiry(e, null, NOW);
     assertThat(t).isEqualTo(-NOW - 1);
   }
@@ -173,7 +178,7 @@ public class TimingUnitTest {
         .expireAfterWrite(5, MINUTES)
         .config()
     );
-    Entry e = new Entry();
+    Entry e = newEntry();
     long t = h.calculateExpiry(e, null, NOW);
     assertThat(t).isNotEqualTo(MAX_VALUE);
     assertThat(t).isEqualTo(NOW + MINUTES.toMillis(5));
@@ -195,7 +200,7 @@ public class TimingUnitTest {
         .expireAfterWrite(duration, MILLISECONDS)
         .config()
     );
-    Entry e = new Entry();
+    Entry e = newEntry();
     long t = h.calculateExpiry(e, null, NOW);
     assertThat(t).isNotEqualTo(MAX_VALUE);
     assertThat(t)
@@ -226,7 +231,7 @@ public class TimingUnitTest {
         .expireAfterWrite(duration, MILLISECONDS)
         .config()
     );
-    Entry e = new Entry();
+    Entry e = newEntry();
     long t = h.calculateExpiry(e, null, NOW);
     assertThat(t).isNotEqualTo(MAX_VALUE);
     assertThat(t)
@@ -261,7 +266,7 @@ public class TimingUnitTest {
         .expireAfterWrite(duration, MILLISECONDS)
         .config()
     );
-    Entry e = new Entry();
+    Entry e = newEntry();
     long later = sharpPointInTime - duration - 1;
     long t = h.calculateExpiry(e, null, later);
     assertThat(abs(t)).isGreaterThan(NOW);

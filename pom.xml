@@ -57,6 +57,7 @@
     <module>test-parent</module>
     <module>cache2k-jcache-tests</module>
     <module>cache2k-stress-tests</module>
+    <module>cache2k-regression-benchmark</module>
     <module>test-init</module>
     <module>test-kotlin</module>
     <!-- only active with jdk11

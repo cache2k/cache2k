@@ -83,6 +83,12 @@ import java.util.function.Function;
  * and {@link #replaceIfEquals}. To allow arbitrary semantics that operate atomically on an
  * {@link EntryProcessor} can be implemented and executed via {@link Cache#invoke}.
  *
+ * <p><b>Int and long keys:</b> For a cache with {@code Integer} or {@code Long} keys,
+ * {@link IntCache} and {@link LongCache} offer the operations with a single key with a
+ * primitive key, see there for when this helps. They are not a {@code Cache}; the operations
+ * without a single key they share with this interface through {@link AnyCache}. This
+ * interface documents all operations of a cache, also those declared in {@link AnyCache}.
+ *
  * <p><b>Compatibility:</b> Future versions of cache2k may introduce new methods to this interface.
  * To improve upward compatibility applications that need to implement this interface should use
  * {@link AbstractCache} or {@link ForwardingCache}.
@@ -95,7 +101,7 @@ import java.util.function.Function;
  * @see <a href="https://cache2k.org>cache2k homepage</a>
  * @see <a href="https://cache2k.org/docs/latest/user-guide.html">cache2k User Guide</a>
  */
-public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, AutoCloseable {
+public interface Cache<K, V> extends AnyCache<K, V>, KeyValueSource<K, V> {
 
   /**
    * A configured or generated name of this cache instance. A cache in close state will still
@@ -579,9 +585,17 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * <p>If the expiry time is in the past, the entry will expire immediately and
    * refresh ahead is triggered, if enabled.
    *
-   * <p>Although the special time value {@link org.cache2k.expiry.Expiry#NOW} will lead
-   * to an effective removal of the cache entry, the writer is not called, since the
-   * method is for cache control only.
+   * <p>The special time value {@link org.cache2k.expiry.Expiry#NOW} removes the entry from
+   * the cache, but not from the system of record: in contrast to {@link #remove(Object)} the
+   * {@link CacheWriter} is not called, since the method is for cache control only. This removes
+   * an entry from the cache only, e.g. in write through operation. It works in every
+   * configuration, also without expiry and with {@link Cache2kBuilder#eternal(boolean)}.
+   *
+   * <p>A cache without expiry, configured with {@link Cache2kBuilder#eternal(boolean)} and
+   * without an expiry policy, has no timer. It only accepts the time values
+   * {@link org.cache2k.expiry.Expiry#NOW} and {@link org.cache2k.expiry.Expiry#ETERNAL},
+   * every other value throws an {@link IllegalArgumentException}, also a point in time in the
+   * past and {@link org.cache2k.expiry.Expiry#REFRESH}.
    *
    * <p>It is possible to insert a value and set a custom expiry time atomically
    * via {@link Cache#invoke(Object, EntryProcessor)} and
@@ -594,7 +608,9 @@ public interface Cache<K, V> extends DataAware<K, V>, KeyValueSource<K, V>, Auto
    * @param time millis since epoch or as defined by {@link org.cache2k.operation.TimeReference}.
    *             Some values have special meanings, see {@link ExpiryTimeValues}
    * @throws IllegalArgumentException if expiry was disabled via
-   *                                  {@link Cache2kBuilder#eternal(boolean)}
+   *                                  {@link Cache2kBuilder#eternal(boolean)} and the time is
+   *                                  not {@link org.cache2k.expiry.Expiry#NOW} or
+   *                                  {@link org.cache2k.expiry.Expiry#ETERNAL}
    */
   void expireAt(K key, long time);
 

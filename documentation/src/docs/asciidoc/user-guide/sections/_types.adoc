@@ -45,6 +45,44 @@ The additional generated class as in the previous version is not needed, which s
 
 The key type needs to implement `equals()` and `hashCode()`. Arrays are not valid for keys.
 
+=== Int and Long Keys
+
+A cache with the key type `Integer` or `Long` stores the key in the cache entry and keeps no
+key object, which saves memory and time. This needs nothing but the key type: every
+`Cache<Integer, V>` and `Cache<Long, V>` does it.
+
+In addition, {api_link}/IntCache.html[`IntCache`] and {api_link}/LongCache.html[`LongCache`]
+offer every operation with a single key with an `int` or `long` key, so the call needs no
+boxing of the key. `Cache2kBuilder.buildForIntKey()` and `Cache2kBuilder.buildForLongKey()`
+return them:
+
+[source,java]
+----
+    LongCache<String> cache =
+      Cache2kBuilder.of(Long.class, String.class)
+        .eternal(true)
+        .buildForLongKey();
+    cache.put(123L, "hello");
+    String value = cache.get(123L);
+----
+
+The benefit is limited: it only saves the boxing at the call. When the JIT inlines the call,
+it often removes the boxing anyway; when not, e.g. deep in an application, a boxed key is
+allocated on every call (16 bytes for an `Integer`, 24 for a `Long`, except for -128 to 127).
+Operations that hand out the key, e.g. to a loader, listener or entry processor, use a boxed
+key in either case. With loaders, writers or listeners only `get` and `peek` avoid the boxing,
+when the value is in the cache.
+
+`IntCache` and `LongCache` are no `Cache`. The operations without a single key, e.g. `getAll`,
+`asMap` or `close`, they share with `Cache` through `AnyCache`. So a call with a primitive key
+always selects the specialized method, also for a cache with `Integer` or `Long` values, e.g.
+`cache.put(1, 1)`. To pass the cache to code that expects a `Cache`, use
+`cache.requestInterface(Cache.class)`; the other way, `requestInterface(IntCache.class)` on a
+`Cache` with `Integer` keys returns the `IntCache`. Both are the same cache.
+
+A `CacheWrapper` for such a cache should implement the specialized interface. Otherwise
+`buildForIntKey()` or `buildForLongKey()` wraps the cache once more.
+
 === Value Type
 
 Using arrays as values is discouraged, because some cache operations testing for value equality,

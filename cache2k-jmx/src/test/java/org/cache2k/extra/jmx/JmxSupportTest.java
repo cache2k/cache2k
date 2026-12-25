@@ -107,7 +107,7 @@ public class JmxSupportTest {
     checkAttribute("CapacityLimit", 1802L);
     checkAttribute("MaximumWeight", -1L);
     checkAttribute("TotalWeight", 0L);
-    checkAttribute("Implementation", "HeapCache");
+    checkAttribute("Implementation", "LongHeapCache");
     checkAttribute("ClearedTime", null);
     checkAttribute("LoaderPresent", false);
     checkAttribute("WeigherPresent", false);

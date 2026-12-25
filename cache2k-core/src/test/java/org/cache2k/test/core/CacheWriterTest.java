@@ -5,6 +5,7 @@ package org.cache2k.test.core;
 
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
+import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.CacheWriter;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.category.FastTests;
@@ -47,6 +48,35 @@ public class CacheWriterTest extends TestingBase {
     c.put(1, 2);
     assertThat((int) w.count.get(1)).isEqualTo(2);
     assertThat((int) w.content.get(1)).isEqualTo(2);
+  }
+
+  /**
+   * {@code expireAt(key, NOW)} removes the entry from the cache only, the writer is not
+   * called, in contrast to {@code remove}. Works without expiry configured and in an eternal
+   * cache, which accepts no other expiry time than {@code NOW} and {@code ETERNAL}.
+   */
+  @Test
+  public void expireAtNowDoesNotCallWriter() {
+    expireAtNowDoesNotCallWriter(builder(Integer.class, Integer.class));
+  }
+
+  @Test
+  public void expireAtNowDoesNotCallWriterEternal() {
+    expireAtNowDoesNotCallWriter(builder(Integer.class, Integer.class).eternal(true));
+  }
+
+  private void expireAtNowDoesNotCallWriter(Cache2kBuilder<Integer, Integer> b) {
+    MyWriter w = new MyWriter();
+    Cache<Integer, Integer> c = b.writer(w).build();
+    c.put(1, 1);
+    c.put(2, 2);
+    c.expireAt(1, ExpiryTimeValues.NOW);
+    assertThat(c.containsKey(1)).isFalse();
+    assertThat(w.deletedCount).isEmpty();
+    assertThat(w.content).containsEntry(1, 1);
+    c.remove(2);
+    assertThat(w.deletedCount).containsEntry(2, 1);
+    assertThat(w.content).doesNotContainKey(2);
   }
 
   @Test

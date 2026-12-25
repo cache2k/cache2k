@@ -19,7 +19,10 @@ A simple example would be a cache that contains formatted time stamps `Cache<Dat
 Generating or loading the value again, would always lead to the same result.
 If that is the case, it is a good idea to set `eternal(true)`. Since no expiry
 is the default this will not alter the cache semantics, however, setting eternal documents that
-expiry is never needed. The cache will not initialize any timer data structures.
+expiry is never needed. The cache will not initialize any timer data structures. Hence, with
+`eternal(true)`, `Cache.expireAt` and `MutableCacheEntry.setExpiryTime` only accept
+`Expiry.NOW`, which removes the entry, and `Expiry.ETERNAL`. Any other value throws an
+`IllegalArgumentException`.
 
 ==== Expiry after write / time to live
 

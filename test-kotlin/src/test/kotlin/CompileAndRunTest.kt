@@ -6,6 +6,8 @@ import org.assertj.core.api.Assertions.assertThatCode
 import org.cache2k.AbstractCache
 import org.cache2k.Cache
 import org.cache2k.Cache2kBuilder
+import org.cache2k.IntCache
+import org.cache2k.LongCache
 import org.junit.jupiter.api.Test
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Consumer
@@ -73,6 +75,27 @@ class CompileAndRunTest {
     private class EverMissingCache<K : Any, V : Any> : AbstractCache<K, V>() {
         override fun peek(key: K): V? = null
         override fun get(key: K): V? = null
+    }
+
+    /**
+     * Int and long keys: Kotlin selects the overloads with primitive keys.
+     */
+    @Test
+    fun intCache() {
+        val cache: IntCache<String> = object : Cache2kBuilder<Int, String>() { }.buildForIntKey()
+        cache.put(1, "a")
+        assertThat(cache.get(1)).isEqualTo("a")
+        assertThat(cache.containsKey(1)).isTrue()
+        val longCache: LongCache<String> = object : Cache2kBuilder<Long, String>() { }.buildForLongKey()
+        longCache.put(1L, "a")
+        assertThat(longCache.get(1L)).isEqualTo("a")
+        // an Int value is not ambiguous, IntCache has no put(Integer, V)
+        val intValues: IntCache<Int> = object : Cache2kBuilder<Int, Int>() { }.buildForIntKey()
+        intValues.put(1, 2)
+        assertThat(intValues.get(1)).isEqualTo(2)
+        cache.close()
+        longCache.close()
+        intValues.close()
     }
 
 }

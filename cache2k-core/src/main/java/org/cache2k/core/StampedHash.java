@@ -100,7 +100,7 @@ public class StampedHash<K, V> {
   /**
    * Lookup the entry in the hash table and return it. First tries an optimistic read.
    */
-  public Entry<K, V> lookup(K key, int hash, int keyValue) {
+  public Entry<K, V> lookup(K key, int hash, long keyValue) {
     StampedLock[] locks = this.locks;
     int si = hash & LOCK_MASK;
     StampedLock l = locks[si];
@@ -146,7 +146,12 @@ public class StampedHash<K, V> {
     }
   }
 
-  protected boolean keyObjIsEqual(K key, Entry e) {
+  /**
+   * True, if the key object is equal. With int and long keys both are null, the key is
+   * stored in {@link Entry#hashCode}. Not overridden in subclasses, so the call is
+   * monomorphic when caches with different key types are used.
+   */
+  private boolean keyObjIsEqual(K key, Entry e) {
     Object ek;
     return (ek = e.getKeyObj()) == key || (ek.equals(key));
   }
@@ -154,7 +159,7 @@ public class StampedHash<K, V> {
   /**
    * Insert an entry. Checks if an entry already exists.
    */
-  public Entry<K, V> insertWithinLock(Entry<K, V> e, int hash, int keyValue) {
+  public Entry<K, V> insertWithinLock(Entry<K, V> e, int hash, long keyValue) {
     K key = e.getKeyObj();
     int si = hash & LOCK_MASK;
     Entry<K, V> f; Object ek; Entry<K, V>[] tab = entries;
@@ -176,7 +181,7 @@ public class StampedHash<K, V> {
   }
 
   /**
-   * Checks whether expansion is needed and expand when {@link #insertWithinLock(Entry, int, int)}
+   * Checks whether expansion is needed and expand when {@link #insertWithinLock(Entry, int, long)}
    * is used. No lock may be hold when calling this method, since the table must be locked
    * completely using the proper lock order.
    *
@@ -303,11 +308,11 @@ public class StampedHash<K, V> {
 
   /**
    * Return the spreaded hash code from the hash code that is stored in the entry.
-   * For integer keys we store the key directly, so we need to calculate the spread
+   * For int and long keys we store the key directly, so we need to calculate the spread
    * again.
    */
-  protected int spreadHashFromEntry(int hc) {
-    return hc;
+  protected int spreadHashFromEntry(long hc) {
+    return (int) hc;
   }
 
   /**

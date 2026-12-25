@@ -77,11 +77,14 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   private volatile Object valueOrWrapper;
 
   /**
-   * Either the spreaded hash code or the integer key in case keys are integers.
+   * Either the spreaded hash code or the key in case keys are integers or longs, see
+   * {@link IntKeyEntry} and {@link LongKeyEntry}. The hash table and the eviction derive
+   * an int hash from it.
    *
    * @see HeapCache#spreadHash(int)
+   * @see #intHash()
    */
-  public final int hashCode;
+  public final long hashCode;
 
   /**
    * Hash implementation: Link to another entry in the same hash table slot when the hash
@@ -124,7 +127,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   /** Marker for Clock-PRO clock */
   private int hotAndWeight;
 
-  public Entry(K key, int hashCode) {
+  public Entry(K key, long hashCode) {
     this.key = key;
     this.hashCode = hashCode;
   }
@@ -276,16 +279,42 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     }
   }
 
+  /**
+   * The key object, or the boxed key of an {@link IntKeyEntry} or {@link LongKeyEntry}.
+   * These keep the key in {@link #hashCode}, which does not tell whether it was an int
+   * or a long key, so the entry class marks the key type. Callers often have only the
+   * entry and not the cache, so the entry needs to know the key type itself.
+   * The method is final and uses type checks instead of overriding, so the call stays
+   * monomorphic when caches with different key types are used. The checks only run
+   * without a key object.
+   */
   @SuppressWarnings("unchecked")
-  public K getKey() {
-    if (key == null) {
-      return (K) Integer.valueOf(hashCode);
+  public final K getKey() {
+    K k = key;
+    if (k != null) {
+      return k;
     }
-    return key;
+    if (this instanceof IntKeyEntry) {
+      return (K) Integer.valueOf((int) hashCode);
+    }
+    assert this instanceof LongKeyEntry;
+    return (K) Long.valueOf(hashCode);
   }
 
   /**
-   * Get the raw object reference. Is {@code null} for the {@link IntHeapCache}.
+   * An int hash of the stored hash code or key, for data structures that only need an
+   * int, like the eviction segments and the ghost table. A value in the int range, e.g. a
+   * spread hash code or an int key, is returned unchanged, otherwise the high bits are mixed in.
+   */
+  public final int intHash() {
+    long v = hashCode;
+    int low = (int) v;
+    return low ^ (int) ((v - low) >>> 32);
+  }
+
+  /**
+   * Get the raw object reference. Is {@code null} for the {@link IntHeapCache} and
+   * the {@link LongHeapCache}.
    */
   public K getKeyObj() {
     return key;

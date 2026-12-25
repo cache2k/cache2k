@@ -193,7 +193,9 @@ public interface MutableCacheEntry<K, V> extends CacheEntry<K, V> {
    *                          needs to do an operation to supply it. After completion,
    *                          the entry processor will be executed again.
    * @throws IllegalArgumentException if expiry was disabled via
-   *                                  {@link org.cache2k.Cache2kBuilder#eternal(boolean)}
+   *                                  {@link org.cache2k.Cache2kBuilder#eternal(boolean)} and the
+   *                                  time is not {@link org.cache2k.expiry.Expiry#NOW} or
+   *                                  {@link org.cache2k.expiry.Expiry#ETERNAL}
    */
   MutableCacheEntry<K, V> setExpiryTime(long t);
 

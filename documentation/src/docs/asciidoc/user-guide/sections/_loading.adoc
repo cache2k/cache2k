@@ -95,7 +95,12 @@ Priority is on data consistency.
 
 `Cache.expireAt(key, Expiry.NOW)`::
 
-The entry is expired immediately.
+The entry is expired immediately and removed from the cache, but not from the system of record:
+in contrast to `Cache.remove()`, `CacheWriter.delete()` is not called. Use it to remove an entry
+from the cache only, e.g. in write through operation. This works in every configuration, also
+without expiry and in an eternal cache. A cache without expiry (`eternal(true)` and no expiry
+policy) accepts only `Expiry.NOW` and `Expiry.ETERNAL` in `expireAt`, any other value throws an
+`IllegalArgumentException`.
 
 `Cache.expireAt(key, Expiry.REFRESH)`::
 

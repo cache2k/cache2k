@@ -35,7 +35,7 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public boolean updateWeight(Entry e) {
-    int hc = e.hashCode;
+    int hc = e.intHash();
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;
     int idx = hc & mask;
@@ -44,7 +44,7 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
-    int hc = e.hashCode;
+    int hc = e.intHash();
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;
     int idx = hc & mask;
@@ -67,14 +67,14 @@ public class SegmentedEviction implements Eviction {
   private static boolean pendingInSegment(Object pendingEviction, int mask, int idx) {
     if (pendingEviction == null) { return true; }
     for (Entry e : (Entry[]) pendingEviction) {
-      if (e != null && (e.hashCode & mask) != idx) { return false; }
+      if (e != null && (e.intHash() & mask) != idx) { return false; }
     }
     return true;
   }
 
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
-    int hc = e.hashCode;
+    int hc = e.intHash();
     Eviction[] sgs = segments;
     int mask = sgs.length - 1;
     int idx = hc & mask;

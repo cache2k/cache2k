@@ -197,6 +197,9 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
     if (keyType == Integer.class) {
       bc = (HeapCache<K, V>)
         new IntHeapCache<>((InternalCacheBuildContext<Integer, V>) this);
+    } else if (keyType == Long.class) {
+      bc = (HeapCache<K, V>)
+        new LongHeapCache<>((InternalCacheBuildContext<Long, V>) this);
     } else {
       bc = new HeapCache<>(this);
     }
@@ -219,7 +222,13 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
 
     WiredCache<K, V> wc = null;
     if (wiredCache) {
-      wc = new WiredCache<>();
+      if (keyType == Integer.class) {
+        wc = (WiredCache<K, V>) new IntWiredCache<V>();
+      } else if (keyType == Long.class) {
+        wc = (WiredCache<K, V>) new LongWiredCache<V>();
+      } else {
+        wc = new WiredCache<>();
+      }
       wc.heapCache = bc;
       cache = wc;
     }

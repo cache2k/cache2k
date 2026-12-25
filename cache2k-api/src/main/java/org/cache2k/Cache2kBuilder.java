@@ -993,4 +993,50 @@ public class Cache2kBuilder<K, V>
     return CacheManager.PROVIDER.createCache(getManager(), cfg());
   }
 
+  /**
+   * Builds a cache with {@code int} keys and returns its {@link IntCache} interface, which has
+   * limited benefits, see there. The cache is the same as with {@link #build()}, which returns
+   * its {@link Cache} interface. If a {@link org.cache2k.config.CacheWrapper} returns a cache
+   * that does not implement {@link IntCache}, it is wrapped, so it is better that the wrapper
+   * implements it.
+   *
+   * @throws IllegalArgumentException if the key type is not {@code Integer}
+   * @see #build()
+   * @since 3.0
+   */
+  @SuppressWarnings("unchecked")
+  public final IntCache<V> buildForIntKey() {
+    checkKeyType(Integer.class);
+    Cache<Integer, V> cache = (Cache<Integer, V>) build();
+    return cache instanceof IntCache
+      ? (IntCache<V>) cache : new IntCacheForwarder<>(cache);
+  }
+
+  /**
+   * Builds a cache with {@code long} keys and returns its {@link LongCache} interface, which has
+   * limited benefits, see there. The cache is the same as with {@link #build()}, which returns
+   * its {@link Cache} interface. If a {@link org.cache2k.config.CacheWrapper} returns a cache
+   * that does not implement {@link LongCache}, it is wrapped, so it is better that the wrapper
+   * implements it.
+   *
+   * @throws IllegalArgumentException if the key type is not {@code Long}
+   * @see #build()
+   * @since 3.0
+   */
+  @SuppressWarnings("unchecked")
+  public final LongCache<V> buildForLongKey() {
+    checkKeyType(Long.class);
+    Cache<Long, V> cache = (Cache<Long, V>) build();
+    return cache instanceof LongCache
+      ? (LongCache<V>) cache : new LongCacheForwarder<>(cache);
+  }
+
+  private void checkKeyType(Class<?> expected) {
+    @Nullable CacheType<K> type = cfg().getKeyType();
+    if (type == null || type.getType() != expected) {
+      throw new IllegalArgumentException(
+        expected.getSimpleName() + " key type expected, was: " + type);
+    }
+  }
+
 }

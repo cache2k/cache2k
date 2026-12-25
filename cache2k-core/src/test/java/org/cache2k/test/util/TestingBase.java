@@ -353,7 +353,7 @@ public class TestingBase {
 
   protected InternalCache getInternalCache() {
     provideCache();
-    return (InternalCache) cache;
+    return (InternalCache) cache.requestInterface(InternalCache.class);
   }
 
   protected void printStats() {

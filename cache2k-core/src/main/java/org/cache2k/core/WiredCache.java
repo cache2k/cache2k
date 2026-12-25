@@ -402,21 +402,37 @@ public class WiredCache<K, V> extends BaseCache<K, V>
     return heapCache.lookupEntry(key);
   }
 
+  /**
+   * The fresh value or wrapper of the entry found by the quick lookup, or {@code null} if
+   * there is no entry or no fresh value, then the operation needs to run as entry action.
+   */
+  final @Nullable Object quickFreshValueOrWrapper(@Nullable Entry<K, V> e) {
+    if (e == null) {
+      return null;
+    }
+    Object v = e.getRawValueOrWrapper();
+    if (v != null && !(v instanceof ValueWrapper)) {
+      return v;
+    }
+    return Entry.freshValueOrWrapper(v, getClock());
+  }
+
   @Override
   public @Nullable V get(K key) {
     Entry<K, V> e = lookupQuick(key);
-    if (e != null) {
-      Object v = e.getRawValueOrWrapper();
-      if (v != null && !(v instanceof ValueWrapper)) {
-        return (V) v;
-      }
-      v = Entry.freshValueOrWrapper(v, getClock());
-      if (v != null) {
-        return returnValue(v);
-      }
+    Object v = quickFreshValueOrWrapper(e);
+    if (v != null) {
+      return returnValue(v);
     }
+    return getAfterQuickMiss(key, e);
+  }
+
+  /**
+   * {@link #get(Object)} after the quick lookup found no fresh value in the heap.
+   */
+  final @Nullable V getAfterQuickMiss(K key, @Nullable Entry<K, V> e) {
     return returnValue(execute(key, e, ops.get(key)));
-   }
+  }
 
   /**
    * This takes four different execution paths depending on cache setup and
@@ -642,17 +658,17 @@ public class WiredCache<K, V> extends BaseCache<K, V>
 
   @Override
   public @Nullable V peek(K key) {
-    Entry<K, V> e = lookupQuick(key);
-    if (e != null) {
-      Object v = e.getRawValueOrWrapper();
-      if (v != null && !(v instanceof ValueWrapper)) {
-        return (V) v;
-      }
-      v = Entry.freshValueOrWrapper(v, getClock());
-      if (v != null) {
-        return returnValue(v);
-      }
+    Object v = quickFreshValueOrWrapper(lookupQuick(key));
+    if (v != null) {
+      return returnValue(v);
     }
+    return peekAfterQuickMiss(key);
+  }
+
+  /**
+   * {@link #peek(Object)} after the quick lookup found no fresh value in the heap.
+   */
+  final @Nullable V peekAfterQuickMiss(K key) {
     return returnValue(execute(key, ops.peek(key)));
   }
 

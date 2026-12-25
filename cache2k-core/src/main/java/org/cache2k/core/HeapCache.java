@@ -171,6 +171,13 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   protected final StampedHash<K, V> hash;
 
+  /**
+   * False for int and long keyed caches, which keep the key in {@link Entry#hashCode} and no
+   * key object. A field and not a virtual method, so the lookup has no virtual call when
+   * caches with different key types are used.
+   */
+  private final boolean keyObjInEntry;
+
   private volatile boolean closing = true;
 
   protected CacheType keyType;
@@ -223,8 +230,17 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /** called from CacheBuilder */
-  @SuppressWarnings("unchecked")
   public HeapCache(InternalCacheBuildContext<K, V> ctx) {
+    this(ctx, true);
+  }
+
+  /**
+   * @param keyObjInEntry false, if the entries keep the key in {@link Entry#hashCode}
+   *                      and no key object
+   */
+  @SuppressWarnings("unchecked")
+  protected HeapCache(InternalCacheBuildContext<K, V> ctx, boolean keyObjInEntry) {
+    this.keyObjInEntry = keyObjInEntry;
     Cache2kConfig<K, V> cfg = ctx.getConfig();
     assert cfg.getValueType() != null;
     assert cfg.getKeyType() != null;
@@ -493,7 +509,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   @Override
   public @Nullable V get(K key) {
     int hc = spreadHash(key.hashCode());
-    int val = toStoredHashCodeOrKey(key, hc);
+    return getInternal(key, hc, toStoredHashCodeOrKey(key, hc));
+  }
+
+  /**
+   * Implementation of {@link #get}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final @Nullable V getInternal(@Nullable K key, int hc, long val) {
     if (loader == null) {
       return peekValue(key, hc, val);
     }
@@ -614,7 +637,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * The entry, if it has fresh data, otherwise the result of the load, which might
    * not be stored in the entry if a put or remove neutralised the load.
    */
-  protected ExaminationEntry<K, V> getEntryInternal(K key, int hc, int val) {
+  protected ExaminationEntry<K, V> getEntryInternal(@Nullable K key, int hc, long val) {
     if (loader == null) {
       return peekEntryInternal(key, hc, val);
     }
@@ -651,7 +674,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     if (loadedValueOrException == null) {
       return null;
     }
-    return new LoadResult<>(key, loadedValueOrException);
+    return new LoadResult<>(key != null ? key : keyObjFromEntry(e), loadedValueOrException);
   }
 
   /**
@@ -763,7 +786,14 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   @Override
   public @Nullable V peekAndPut(K key, V value) {
     int hc = spreadHash(key.hashCode());
-    int val = toStoredHashCodeOrKey(key, hc);
+    return peekAndPutInternal(key, hc, toStoredHashCodeOrKey(key, hc), value);
+  }
+
+  /**
+   * Implementation of {@link #peekAndPut}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final @Nullable V peekAndPutInternal(@Nullable K key, int hc, long val, V value) {
     boolean hasFreshData;
     Object previousValue = null;
     Entry<K, V> e;
@@ -793,9 +823,18 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public @Nullable V peekAndReplace(K key, V value) {
+    int hc = spreadHash(key.hashCode());
+    return peekAndReplaceInternal(key, hc, toStoredHashCodeOrKey(key, hc), value);
+  }
+
+  /**
+   * Implementation of {@link #peekAndReplace}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final @Nullable V peekAndReplaceInternal(@Nullable K key, int hc, long val, V value) {
     Entry<K, V> e;
     for (;;) {
-      e = lookupEntry(key);
+      e = lookupEntry(key, hc, val);
       if (e == null) { break; }
       synchronized (e) {
         e.waitForProcessing();
@@ -832,19 +871,22 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public boolean replace(K key, V newValue) {
-    return replace(key, false, null, newValue);
+    int hc = spreadHash(key.hashCode());
+    return replaceInternal(key, hc, toStoredHashCodeOrKey(key, hc), false, null, newValue);
   }
 
   @Override
   public boolean replaceIfEquals(K key, V oldValue, V newValue) {
-    return replace(key, true, oldValue, newValue);
+    int hc = spreadHash(key.hashCode());
+    return replaceInternal(key, hc, toStoredHashCodeOrKey(key, hc), true, oldValue, newValue);
   }
 
   /**
    * replace if value matches. if value not matches, return the existing entry or the dummy entry.
    */
-  protected boolean replace(K key, boolean compare, V oldValue, V newValue) {
-    Entry<K, V> e = lookupEntry(key);
+  protected final boolean replaceInternal(@Nullable K key, int hc, long val,
+                                         boolean compare, V oldValue, V newValue) {
+    Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       metrics.peekMiss();
       return false;
@@ -875,7 +917,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return peekEntryInternal(key, hc, toStoredHashCodeOrKey(key, hc));
   }
 
-  protected final Entry<K, V> peekEntryInternal(K key, int hc, int val) {
+  protected final Entry<K, V> peekEntryInternal(@Nullable K key, int hc, long val) {
     Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       metrics.peekMiss();
@@ -889,11 +931,11 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /**
-   * Same as {@link #peekEntryInternal(Object, int, int)}, but returns the value, read with
+   * Same as {@link #peekEntryInternal(Object, int, long)}, but returns the value, read with
    * the freshness check, or {@code null}.
    */
   @SuppressWarnings("unchecked")
-  private @Nullable V peekValue(K key, int hc, int val) {
+  private @Nullable V peekValue(@Nullable K key, int hc, long val) {
     Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       metrics.peekMiss();
@@ -913,7 +955,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public boolean containsKey(K key) {
-    Entry e = lookupEntry(key);
+    int hc = spreadHash(key.hashCode());
+    return containsKeyInternal(key, hc, toStoredHashCodeOrKey(key, hc));
+  }
+
+  /**
+   * Implementation of {@link #containsKey}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final boolean containsKeyInternal(@Nullable K key, int hc, long val) {
+    Entry e = lookupEntry(key, hc, val);
     if (e != null) {
       metrics.heapHitButNoRead();
       return e.hasFreshData(clock);
@@ -924,7 +975,15 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   @Override
   public @Nullable V peek(K key) {
     int hc = spreadHash(key.hashCode());
-    return peekValue(key, hc, toStoredHashCodeOrKey(key, hc));
+    return peekInternal(key, hc, toStoredHashCodeOrKey(key, hc));
+  }
+
+  /**
+   * Implementation of {@link #peek}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final @Nullable V peekInternal(@Nullable K key, int hc, long val) {
+    return peekValue(key, hc, val);
   }
 
   @Override
@@ -937,10 +996,20 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   @Override
   public V computeIfAbsent(K key, Function<? super K, ? extends V> function) {
+    int hc = spreadHash(key.hashCode());
+    return computeIfAbsentInternal(key, hc, toStoredHashCodeOrKey(key, hc), function);
+  }
+
+  /**
+   * Implementation of {@link #computeIfAbsent}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final V computeIfAbsentInternal(@Nullable K key, int hc, long val,
+                                           Function<? super K, ? extends V> function) {
     Entry<K, V> e;
     Entry.ProcessingOwner owner;
     for (;;) {
-      e = lookupOrNewEntry(key);
+      e = lookupOrNewEntry(key, hc, val);
       assert e != null;
       Object v = e.getRawValueOrWrapper();
       if (v != null && !(v instanceof ValueWrapper)) {
@@ -964,15 +1033,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
       }
     }
     metrics.peekMiss();
+    K keyObj = key != null ? key : keyObjFromEntry(e);
     boolean finished = false;
     long t = 0, t0 = 0;
     V value;
     try {
       if (!isModificationTimeNeeded()) {
-        value = function.apply(key);
+        value = function.apply(keyObj);
       } else {
         t0 = clock.ticks();
-        value = function.apply(key);
+        value = function.apply(keyObj);
         if (!metrics.isDisabled()) {
           t = clock.ticks();
         }
@@ -990,8 +1060,17 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public boolean putIfAbsent(K key, V value) {
+    int hc = spreadHash(key.hashCode());
+    return putIfAbsentInternal(key, hc, toStoredHashCodeOrKey(key, hc), value);
+  }
+
+  /**
+   * Implementation of {@link #putIfAbsent}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final boolean putIfAbsentInternal(@Nullable K key, int hc, long val, V value) {
     for (;;) {
-      Entry<K, V> e = lookupOrNewEntry(key);
+      Entry<K, V> e = lookupOrNewEntry(key, hc, val);
       synchronized (e) {
         e.waitForProcessing();
         if (e.isGone()) {
@@ -1010,8 +1089,17 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public void put(K key, V value) {
+    int hc = spreadHash(key.hashCode());
+    putInternal(key, hc, toStoredHashCodeOrKey(key, hc), value);
+  }
+
+  /**
+   * Implementation of {@link #put}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final void putInternal(@Nullable K key, int hc, long val, V value) {
     for (;;) {
-      Entry<K, V> e = lookupOrNewEntry(key);
+      Entry<K, V> e = lookupOrNewEntry(key, hc, val);
       synchronized (e) {
         e.waitForProcessingOrNeutralizeLoad();
         if (e.isGone()) {
@@ -1029,7 +1117,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   @Override
   public boolean containsAndRemove(K key) {
-    Entry<K, V> e = lookupEntryNoHitRecord(key);
+    int hc = spreadHash(key.hashCode());
+    return containsAndRemoveInternal(key, hc, toStoredHashCodeOrKey(key, hc));
+  }
+
+  /**
+   * Implementation of {@link #containsAndRemove}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final boolean containsAndRemoveInternal(@Nullable K key, int hc, long val) {
+    Entry<K, V> e = lookupEntryNoHitRecord(key, hc, val);
     if (e == null) {
       return false;
     }
@@ -1049,7 +1146,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    */
   @Override
   public boolean removeIfEquals(K key, V value) {
-    Entry<K, V> e = lookupEntry(key);
+    int hc = spreadHash(key.hashCode());
+    return removeIfEqualsInternal(key, hc, toStoredHashCodeOrKey(key, hc), value);
+  }
+
+  /**
+   * Implementation of {@link #removeIfEquals}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final boolean removeIfEqualsInternal(@Nullable K key, int hc, long val, V value) {
+    Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       metrics.peekMiss();
       return false;
@@ -1080,7 +1186,16 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   public @Nullable V peekAndRemove(K key) {
-    Entry<K, V> e = lookupEntry(key);
+    int hc = spreadHash(key.hashCode());
+    return peekAndRemoveInternal(key, hc, toStoredHashCodeOrKey(key, hc));
+  }
+
+  /**
+   * Implementation of {@link #peekAndRemove}. The key object is null for int and
+   * long keyed caches.
+   */
+  protected final @Nullable V peekAndRemoveInternal(@Nullable K key, int hc, long val) {
+    Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       metrics.peekMiss();
       return null;
@@ -1245,7 +1360,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return lookupOrNewEntry(key, hc, toStoredHashCodeOrKey(key, hc));
   }
 
-  protected Entry<K, V> lookupOrNewEntry(K key, int hc, int val) {
+  protected Entry<K, V> lookupOrNewEntry(K key, int hc, long val) {
     Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
       return insertNewEntry(key, hc, val);
@@ -1290,7 +1405,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return lookupEntryNoHitRecord(key, hc, toStoredHashCodeOrKey(key, hc));
   }
 
-  protected final Entry<K, V> lookupEntry(K key, int hc, int val) {
+  protected final Entry<K, V> lookupEntry(K key, int hc, long val) {
     Entry<K, V> e = lookupEntryNoHitRecord(key, hc, val);
     if (e != null) {
       recordHit(e);
@@ -1299,19 +1414,20 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return null;
   }
 
-  protected final Entry<K, V> lookupEntryNoHitRecord(K key, int hc, int val) {
-    return hash.lookup(toEntryKey(key), hc, val);
+  protected final Entry<K, V> lookupEntryNoHitRecord(K key, int hc, long val) {
+    return hash.lookup(keyObjInEntry ? key : null, hc, val);
   }
 
   /**
    * Insert new entry in all structures (hash and eviction). The insert at the eviction
    * needs to be done under the same lock, to allow a check of the consistency.
    */
-  protected Entry<K, V> insertNewEntry(K key, int hc, int val) {
-    Entry<K, V> e = new Entry<>(toEntryKey(key), val);
+  protected Entry<K, V> insertNewEntry(K key, int hc, long val) {
+    Entry<K, V> e = newEntry(key, val);
     Entry<K, V> e2;
     assert e.isVirgin();
-    Object pendingEviction = eviction.evictEventuallyBeforeInsertOnSegment(val);
+    int evictionHint = e.intHash();
+    Object pendingEviction = eviction.evictEventuallyBeforeInsertOnSegment(evictionHint);
     try {
       StampedLock l = hash.getSegmentLock(hc);
       long stamp = l.writeLock();
@@ -1326,7 +1442,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         l.unlockWrite(stamp);
       }
     } finally {
-      eviction.completeEviction(val, pendingEviction);
+      eviction.completeEviction(evictionHint, pendingEviction);
     }
     hash.checkExpand(hc);
     return e2;
@@ -2099,21 +2215,32 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   /**
-   * We store either the spread hash code or the raw integer key in the hash table
+   * We store either the spread hash code or the raw int or long key in the hash table.
+   * Type checks instead of overriding, so the call stays monomorphic when caches with
+   * different key types are used.
    */
-  public int toStoredHashCodeOrKey(K key, int hc) {
-    return hc;
+  public final long toStoredHashCodeOrKey(K key, int hc) {
+    if (keyObjInEntry) {
+      return hc;
+    }
+    if (key instanceof Integer) {
+      return ((Integer) key).intValue();
+    }
+    return ((Long) key).longValue();
   }
 
   /**
-   * The key object or null, for integer keyed caches
+   * Create a new entry, the key is stored in the entry or in its hash code field.
+   *
+   * @param key the key object, may be null for int and long keyed caches
+   * @param val the stored hash code or key, see {@link #toStoredHashCodeOrKey}
    */
-  public K toEntryKey(K key) {
-    return key;
+  protected Entry<K, V> newEntry(K key, long val) {
+    return new Entry<>(key, val);
   }
 
   public int spreadHashFromEntry(Entry e) {
-    return e.hashCode;
+    return (int) e.hashCode;
   }
 
   /**

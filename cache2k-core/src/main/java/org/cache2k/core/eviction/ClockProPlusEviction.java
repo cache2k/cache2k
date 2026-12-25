@@ -170,7 +170,7 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   private void insertCopyIntoGhosts(Entry e) {
-    int hc = e.hashCode;
+    int hc = e.intHash();
     Ghost g = lookupGhost(hc);
     if (g != null) {
       Ghost.moveToFront(ghostHead, g);
@@ -207,7 +207,7 @@ public class ClockProPlusEviction extends AbstractEviction {
 
   @Override
   protected void insertIntoReplacementList(Entry e) {
-    Ghost g = lookupGhost(e.hashCode);
+    Ghost g = lookupGhost(e.intHash());
     if (g != null) {
       /*
        * don't remove ghosts here, save object allocations.
