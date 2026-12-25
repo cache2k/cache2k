@@ -216,7 +216,7 @@ public class ClockProPlusEviction extends AbstractEviction {
        */
       ghostHits++;
     }
-    e.setScanRound(idleScanRound);
+    e.setIdleStamp(insertIdleStamp);
     if (g != null || (coldSize == 0 && hotSize < getHotMax())) {
       e.setHot(true);
       hotSize++;
@@ -245,36 +245,48 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   /**
-   * Entry has hits, reset hit counter and mark
+   * The eviction steps over an entry and sets its hit counter. The idle scan needs to stamp it
+   * again before it may evict it, the hits since its last idle scan are gone.
    */
   private void stepOver(Entry e, long hits) {
     e.hitCnt = hits;
-    e.setScanRound(idleScanRound);
+    e.clearIdleStamp();
   }
 
   /**
-   * Scan the hot clock for an entry without hits since the last scan. Entries with hits are
-   * stepped over, which resets the hit counter.
+   * Scan the hot clock for an idle entry: its last idle scan or insert is at least one idle
+   * scan time ago, and it had no hits since. Due entries with hits and entries without a
+   * stamp are stamped and their hit counter is reset. The scan stops at the first entry that
+   * is not due: the entries after it were stamped later. So an entry is evicted at the earliest
+   * one idle scan time after its last scan, regardless of entries before it that leave the
+   * cache.
    *
-   * @return an entry without hits, or {@code null} if none was found within {@code maxScan}.
-   *         The hand may wrap around within one call, so the entry under the hand at the end
-   *         may be one that was just stepped over, it is never returned (GitHub issue #206).
+   * @return an idle entry, or {@code null} if none was found within {@code maxScan}, or the
+   *         scan reached an entry that is not due. The hand may wrap around within one call,
+   *         an entry that was just stamped is not due and never returned (GitHub issue #206).
    */
   protected @Nullable Entry findIdleInHot(int maxScan) {
     hotRunCnt++;
     int initialMaxScan = maxScan;
     Entry hand = handHot;
     while (maxScan-- > 0) {
-      long hitCnt = hand.hitCnt;
-      if (hitCnt == 0) {
-        handHot = hand.next;
-        hotScanCnt += initialMaxScan - maxScan;
-        return hand;
+      if (hand.hasIdleStamp()) {
+        if (!isIdleDue(hand)) {
+          hotScanCnt += initialMaxScan - maxScan - 1;
+          handHot = hand;
+          return null;
+        }
+        if (hand.hitCnt == 0) {
+          handHot = hand.next;
+          hotScanCnt += initialMaxScan - maxScan;
+          return hand;
+        }
       }
-      stepOver(hand, 0);
+      hand.hitCnt = 0;
+      hand.setIdleStamp(idleStamp);
       hand = hand.next;
     }
-    hotScanCnt += initialMaxScan - maxScan;
+    hotScanCnt += initialMaxScan;
     handHot = hand;
     return null;
   }
@@ -312,7 +324,7 @@ public class ClockProPlusEviction extends AbstractEviction {
       hand = hand.next;
     }
     this.hotHits = hotHits;
-    long scanCount = initialMaxScan - maxScan;
+    long scanCount = initialMaxScan - Math.max(0, maxScan);
     hotScanCnt += scanCount;
     handHot = hand;
     return coldCandidate;

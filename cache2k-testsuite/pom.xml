@@ -51,6 +51,10 @@
         <configuration>
           <testSourceDirectory>${project.build.sourceDirectory}</testSourceDirectory>
           <testClassesDirectory>${project.build.outputDirectory}</testClassesDirectory>
+          <!-- TimeTracePlaybackTest writes its tables to target/playback-results -->
+          <systemPropertyVariables>
+            <project.build.directory>${project.build.directory}</project.build.directory>
+          </systemPropertyVariables>
         </configuration>
       </plugin>
       <plugin>

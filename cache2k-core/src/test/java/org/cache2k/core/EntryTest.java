@@ -4,6 +4,7 @@
 package org.cache2k.core;
 
 import org.cache2k.core.timing.TimerTask;
+import org.cache2k.core.eviction.IdleStampClock;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.Cache;
@@ -302,14 +303,24 @@ public class EntryTest {
   }
 
   @Test
-  public void scanRound() {
+  public void idleStamp() {
     Entry e = new Entry();
-    assertThat(e.getScanRound()).isEqualTo(0);
-    e.setScanRound(15);
-    assertThat(e.getScanRound()).isEqualTo(15);
+    assertThat(e.hasIdleStamp()).isFalse();
+    e.setIdleStamp(IdleStampClock.MASK);
+    assertThat(e.hasIdleStamp()).isTrue();
+    assertThat(e.getIdleStamp()).isEqualTo(IdleStampClock.MASK);
     e.setHot(true);
-    e.setCompressedWeight(4711);
-    assertThat(e.getScanRound()).isEqualTo(15);
+    e.setCompressedWeight(0xffff);
+    assertThat(e.getIdleStamp()).isEqualTo(IdleStampClock.MASK);
+    assertThat(e.hasIdleStamp()).isTrue();
+    assertThat(e.isHot()).isTrue();
+    assertThat(e.getCompressedWeight()).isEqualTo(0xffff);
+    e.setIdleStamp(1);
+    assertThat(e.getIdleStamp()).isEqualTo(1);
+    e.clearIdleStamp();
+    assertThat(e.hasIdleStamp()).isFalse();
+    assertThat(e.isHot()).isTrue();
+    assertThat(e.getCompressedWeight()).isEqualTo(0xffff);
   }
 
   /**

@@ -15,6 +15,8 @@ import java.util.AbstractCollection;
 import java.util.Iterator;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicIntegerArray;
+import java.util.function.Supplier;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.cache2k.Cache2kBuilder.of;
@@ -142,20 +144,37 @@ public class IdleScanTest {
 
   /**
    * An entry that is read more often than the idle scan time is not evicted, also when it is
-   * the only entry. After the reads stop it is evicted. See GitHub issue #206: the scan of
-   * the hot clock wrapped around to the entry whose hit counter it had just reset and
-   * evicted it.
+   * the only entry. After the reads stop it is evicted within one to two idle scan times, as
+   * documented. See GitHub issue #206: the scan of the hot clock wrapped around to the entry
+   * whose hit counter it had just reset and evicted it. The time until eviction was up to six
+   * idle scan times, since a scan was counted twice and the scans at a round start were counted
+   * for the new round, both made the scanner skip wakeups.
    */
   @Test
   public void accessedEntryStays() throws InterruptedException {
-    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
-    Cache<Integer, Integer> cache = idleScanCache(clock);
+    accessedEntryStays(idleScanCache(() -> of(Integer.class, Integer.class)));
+  }
+
+  /**
+   * As {@link #accessedEntryStays()}, with one eviction segment instead of two.
+   */
+  @Test
+  public void accessedEntryStaysStrictEviction() throws InterruptedException {
+    accessedEntryStays(idleScanCache(() ->
+      of(Integer.class, Integer.class).strictEviction(true)));
+  }
+
+  private void accessedEntryStays(ClockAndCache t) throws InterruptedException {
+    SimulatedClock clock = t.clock;
+    Cache<Integer, Integer> cache = t.cache;
     cache.put(1, 1);
     for (int i = 0; i < 50; i++) {
       clock.sleep(100);
       assertThat(cache.get(1)).as("read 100ms ago, read " + i).isEqualTo(1);
     }
-    clock.sleep(7_000);
+    clock.sleep(900);
+    assertThat(cache.asMap().size()).as("not idle for one idle scan time").isEqualTo(1);
+    clock.sleep(1_200);
     assertThat(cache.asMap().size()).as("evicted after reads stopped, %s", cache).isEqualTo(0);
     assertThat(cache.toString()).contains("idleEvicted=1");
     cache.close();
@@ -166,8 +185,9 @@ public class IdleScanTest {
    */
   @Test
   public void accessedAndIdleEntries() throws InterruptedException {
-    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
-    Cache<Integer, Integer> cache = idleScanCache(clock);
+    ClockAndCache t = idleScanCache(() -> of(Integer.class, Integer.class));
+    SimulatedClock clock = t.clock;
+    Cache<Integer, Integer> cache = t.cache;
     for (int i = 1; i <= 5; i++) {
       cache.put(i, i);
     }
@@ -180,13 +200,84 @@ public class IdleScanTest {
     cache.close();
   }
 
-  private static Cache<Integer, Integer> idleScanCache(SimulatedClock clock) {
-    return of(Integer.class, Integer.class)
+  /**
+   * Read entries behind a block of idle entries stay. The idle entries leave the first round,
+   * the round gets shorter, so the read entries are scanned once per round and not twice in a
+   * short time at the round end and the start of the next round.
+   */
+  @Test
+  public void readEntriesBehindIdleBlockStay() throws InterruptedException {
+    int readKeys = 100;
+    int idleKeys = 1_000;
+    AtomicIntegerArray loads = new AtomicIntegerArray(readKeys);
+    ClockAndCache t = idleScanCache(() -> of(Integer.class, Integer.class)
+      .loader(k -> {
+        loads.incrementAndGet(k);
+        return k;
+      }));
+    SimulatedClock clock = t.clock;
+    Cache<Integer, Integer> cache = t.cache;
+    for (int k = readKeys; k < readKeys + idleKeys; k++) {
+      cache.put(k, k);
+    }
+    for (int i = 0; i < 30; i++) {
+      for (int k = 0; k < readKeys; k++) {
+        cache.get(k);
+      }
+      clock.sleep(200);
+    }
+    for (int k = 0; k < readKeys; k++) {
+      assertThat(loads.get(k))
+        .as("key %d read every 200ms is not evicted, %s", k, cache)
+        .isEqualTo(1);
+    }
+    assertThat(cache.asMap().size()).as("idle entries evicted").isEqualTo(readKeys);
+    cache.close();
+  }
+
+  /**
+   * An entry inserted during a scan round is not evicted in this round, also when all entries
+   * are idle and the scan evicts them at once.
+   */
+  @Test
+  public void insertStaysForTheRound() throws InterruptedException {
+    ClockAndCache t = idleScanCache(() -> of(Integer.class, Integer.class));
+    SimulatedClock clock = t.clock;
+    Cache<Integer, Integer> cache = t.cache;
+    for (int k = 0; k < 100; k++) {
+      cache.put(k, k);
+    }
+    for (int i = 0; i < 20; i++) {
+      clock.sleep(100);
+      cache.put(1_000 + i, i);
+      clock.sleep(100);
+      assertThat(cache.containsKey(1_000 + i))
+        .as("inserted 100ms ago, %s", cache)
+        .isTrue();
+    }
+    cache.close();
+  }
+
+  private static ClockAndCache idleScanCache(
+    Supplier<Cache2kBuilder<Integer, Integer>> builder) {
+    SimulatedClock clock = new SimulatedClock(true, START_OFFSET_MILLIS);
+    Cache<Integer, Integer> cache = builder.get()
       .timeReference(clock)
       .scheduler(clock)
       .executor(clock.wrapExecutor(Runnable::run))
       .idleScanTime(1_000, MILLISECONDS)
       .build();
+    return new ClockAndCache(clock, cache);
+  }
+
+  private static class ClockAndCache {
+    final SimulatedClock clock;
+    final Cache<Integer, Integer> cache;
+
+    ClockAndCache(SimulatedClock clock, Cache<Integer, Integer> cache) {
+      this.clock = clock;
+      this.cache = cache;
+    }
   }
 
   /**
@@ -222,7 +313,7 @@ public class IdleScanTest {
   }
 
   /**
-   * Check that there is compensation for removed entries and the scan is slowed down
+   * Removed entries leave the scan, the others are evicted as without the removals.
    */
   @Test
   public void idleScanTwoRoundsWithRemovals() throws InterruptedException, ExecutionException {

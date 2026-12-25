@@ -25,15 +25,6 @@ public class SegmentedEviction implements Eviction {
   }
 
   @Override
-  public long startNewIdleScanRound() {
-    long sum = 0;
-    for (Eviction ev : segments) {
-      sum += ev.startNewIdleScanRound();
-    }
-    return sum;
-  }
-
-  @Override
   public boolean updateWeight(Entry e) {
     int hc = e.intHash();
     Eviction[] sgs = segments;
@@ -108,13 +99,20 @@ public class SegmentedEviction implements Eviction {
    * efficient.
    */
   @Override
-  public long evictIdleEntries(int maxScan) {
+  public long evictIdleEntries(int maxScan, int stamp) {
     int maxScanPerSegment = maxScan / segments.length + 1;
     long evictedCount = 0;
     for (Eviction ev : segments) {
-      evictedCount += ev.evictIdleEntries(maxScanPerSegment);
+      evictedCount += ev.evictIdleEntries(maxScanPerSegment, stamp);
     }
     return evictedCount;
+  }
+
+  @Override
+  public void updateIdleScanClock(int stamp) {
+    for (Eviction ev : segments) {
+      ev.updateIdleScanClock(stamp);
+    }
   }
 
   @Override
@@ -192,8 +190,6 @@ public class SegmentedEviction implements Eviction {
     long scanCount = sum;
     sum = 0; for (EvictionMetrics m : metrics) { sum += m.getEvictionRunningCount(); }
     int evictionRunningCount = (int) sum;
-    sum = 0; for (EvictionMetrics m : metrics) { sum += m.getIdleNonEvictDrainCount(); }
-    long removeAfterScanCount = sum;
     return new EvictionMetrics() {
       @Override public long getSize() { return size; }
       @Override public long getNewEntryCount() { return newEntryCount; }
@@ -207,7 +203,6 @@ public class SegmentedEviction implements Eviction {
       @Override public long getEvictedWeight() { return evictedWeight; }
       @Override public int getEvictionRunningCount() { return evictionRunningCount; }
       @Override public long getScanCount() { return scanCount; }
-      @Override public long getIdleNonEvictDrainCount() { return removeAfterScanCount; }
     };
   }
 

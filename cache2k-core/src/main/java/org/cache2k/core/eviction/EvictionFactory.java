@@ -55,9 +55,9 @@ public class EvictionFactory {
     }
     Eviction eviction = segmentCount == 1 ? segments[0] : new SegmentedEviction(segments);
     if (config.getIdleScanTime() != null) {
-      IdleScan idleScan =
-        new IdleScan(ctx.getTimeReference(), ctx.createScheduler(),
-          eviction, ctx.getTimeReference().toTicks(config.getIdleScanTime()));
+      IdleStampClock idleStampClock = new IdleStampClock(ctx.getTimeReference(),
+        ctx.getTimeReference().toTicks(config.getIdleScanTime()));
+      IdleScan idleScan = new IdleScan(ctx.createScheduler(), eviction, idleStampClock);
       eviction = new IdleScanEviction(eviction, idleScan);
     }
     return eviction;

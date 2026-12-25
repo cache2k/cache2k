@@ -82,14 +82,17 @@ public abstract class AbstractEviction implements Eviction {
   private long totalWeight;
   private long evictedWeight;
    /**
-    * Incremented at start of new idle scan round to account for removals.
-    * Only a few bits used, max value is {@link Entry#SCAN_ROUND_MASK}.
+    * Idle stamp for inserts. Guarded by lock.
+    *
+    * @see #updateIdleScanClock(int)
     */
-   protected int idleScanRound;
+   protected int insertIdleStamp;
    /**
-    * @see EvictionMetrics#getIdleNonEvictDrainCount()
+    * Idle stamp of the running idle scan. Guarded by lock.
+    *
+    * @see #evictIdleEntries(int, int)
     */
-   protected long idleNonEvictDrainCount;
+   protected int idleStamp;
 
    public AbstractEviction(HeapCacheForEviction heapCache, InternalEvictionListener listener,
                           long maxSize, Weigher weigher, long maxWeight,
@@ -103,20 +106,6 @@ public abstract class AbstractEviction implements Eviction {
     this.maxSize = maxSize;
     this.maxWeight = maxWeight;
   }
-
-   /**
-    * Start a new idle scan round. At the moment this resets the drain count and
-    * increments the scan round counter.
-    * <p>Future: init chunk size for more efficient eviction, update/adapt hot max
-    */
-   @Override
-   public long startNewIdleScanRound() {
-    synchronized (lock) {
-      idleNonEvictDrainCount = 0;
-      idleScanRound = (idleScanRound + 1) & Entry.SCAN_ROUND_MASK;
-      return getScanCount();
-    }
-   }
 
    @Override
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
@@ -234,9 +223,6 @@ public abstract class AbstractEviction implements Eviction {
         virginRemovedCnt++;
       } else {
         removedCnt++;
-      }
-      if (e.getScanRound() != idleScanRound) {
-        idleNonEvictDrainCount++;
       }
     }
   }
@@ -381,12 +367,23 @@ public abstract class AbstractEviction implements Eviction {
     }
   }
 
-   public long evictIdleEntries(int maxScan) {
+   @Override
+   public void updateIdleScanClock(int stamp) {
+     assert stamp >= 0 && stamp <= IdleStampClock.MASK;
+     synchronized (lock) {
+       insertIdleStamp = stamp;
+     }
+   }
+
+   @Override
+   public long evictIdleEntries(int maxScan, int stamp) {
+     assert stamp >= 0 && stamp <= IdleStampClock.MASK;
      Entry[] chunk;
      long maxScanCount = 0;
      long evictedCount = 0;
      do {
        synchronized (lock) {
+         idleStamp = stamp;
          long scanCount = getScanCount();
          if (scanCount >= maxScanCount) {
            if (maxScanCount > 0) {
@@ -526,7 +523,6 @@ public abstract class AbstractEviction implements Eviction {
       long evictedWeight = this.evictedWeight;
       int evictionRunningCount = this.evictionRunningCount;
       long scanCount = getScanCount();
-      long idleNonEvictDrainCount = this.idleNonEvictDrainCount;
       return new EvictionMetrics() {
         @Override public long getSize() { return size; }
         @Override public long getNewEntryCount() { return newEntryCounter; }
@@ -540,7 +536,6 @@ public abstract class AbstractEviction implements Eviction {
         @Override public long getEvictedWeight() { return evictedWeight; }
         @Override public int getEvictionRunningCount() { return evictionRunningCount; }
         @Override public long getScanCount() { return scanCount; }
-        @Override public long getIdleNonEvictDrainCount() { return idleNonEvictDrainCount; }
       };
     }
   }
@@ -637,6 +632,13 @@ public abstract class AbstractEviction implements Eviction {
    * In any situation, subsequent calls must iterate all entries.
    */
   protected abstract Entry findEvictionCandidate();
+
+  /**
+   * The last idle scan of the entry is at least one idle scan time ago.
+   */
+  protected final boolean isIdleDue(Entry e) {
+    return IdleStampClock.isDue(idleStamp, e.getIdleStamp());
+  }
 
   /**
    * Find an entry without access since the last idle scan.

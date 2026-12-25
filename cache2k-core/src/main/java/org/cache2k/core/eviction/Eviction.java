@@ -19,12 +19,6 @@ import java.util.function.Supplier;
 public interface Eviction extends NeedsClose {
 
   /**
-   * Start new idle scan round and return current scan counter
-   * @see IdleScan
-   */
-  long startNewIdleScanRound();
-
-  /**
    * Submit a new entry to the eviction for inserting into the replacement list.
    * However, eviction should not be triggered (which in turn triggers a hash table
    * update) since the hash segment lock is hold at the moment.
@@ -96,12 +90,24 @@ public interface Eviction extends NeedsClose {
   void evictEventually();
 
   /**
-   * Scan for idle (no access count since last scan) entries and evict them.
+   * Scan for idle entries and evict them: entries without access since their last idle scan
+   * or insert, which was at least one idle scan time ago. Stops at the first entry that is not
+   * due, i.e. its last idle scan is younger.
    *
+   * @param maxScan maximum entries to scan
+   * @param stamp current time as idle stamp, set on the scanned entries, see
+   *              {@link IdleStampClock}
    * @return number of evicted entries
    * @see IdleScan
    */
-  long evictIdleEntries(int maxScan);
+  long evictIdleEntries(int maxScan, int stamp);
+
+  /**
+   * Idle stamp for inserts until the next call. Called by the idle scan at each wakeup.
+   *
+   * @see IdleStampClock#insertStamp(long)
+   */
+  void updateIdleScanClock(int stamp);
 
   /**
    * Remove all entries from the eviction data structure.

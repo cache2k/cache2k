@@ -19,11 +19,6 @@ public abstract class DelegatingEviction implements Eviction {
   protected abstract Eviction delegate();
 
   @Override
-  public long startNewIdleScanRound() {
-    return delegate().startNewIdleScanRound();
-  }
-
-  @Override
   public void close(InternalCacheCloseContext closeContext) {
     delegate().close(closeContext);
   }
@@ -64,8 +59,13 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
-  public long evictIdleEntries(int maxScan) {
-    return delegate().evictIdleEntries(maxScan);
+  public long evictIdleEntries(int maxScan, int stamp) {
+    return delegate().evictIdleEntries(maxScan, stamp);
+  }
+
+  @Override
+  public void updateIdleScanClock(int stamp) {
+    delegate().updateIdleScanClock(stamp);
   }
 
   @Override

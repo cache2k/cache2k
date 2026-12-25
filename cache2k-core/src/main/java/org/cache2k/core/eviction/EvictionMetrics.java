@@ -65,15 +65,4 @@ public interface EvictionMetrics {
    */
   long getScanCount();
 
-  /**
-   * Entries removed from the cache which have either expired or are removed
-   * programmatically, or in other words, they were removed but not evicted.
-   * Reset at the start of each idle scan round. This is used to compensate
-   * scan rates for idle scanning rounds.
-   *
-   * @return number of entries actively removed since scan round start.
-   * @see IdleScan
-   */
-  long getIdleNonEvictDrainCount();
-
 }

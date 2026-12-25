@@ -10,6 +10,7 @@ import org.cache2k.core.timing.Tasks;
 import org.cache2k.core.timing.TimerTask;
 import org.cache2k.expiry.ExpiryPolicy;
 import org.cache2k.core.operation.ExaminationEntry;
+import org.cache2k.core.eviction.IdleStampClock;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.LoadExceptionInfo;
 
@@ -819,16 +820,35 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     return hotAndWeight & 0x0000ffff;
   }
 
-  public static final int SCAN_ROUND_BITS = 4;
-  public static final int SCAN_ROUND_POS = 16;
-  /** Mask and max value for scan round */
-  public static final int SCAN_ROUND_MASK = (1 << SCAN_ROUND_BITS) - 1;
-  public void setScanRound(int v) {
-    assert v >= 0 && v <= SCAN_ROUND_MASK;
-    hotAndWeight = hotAndWeight & ~(SCAN_ROUND_MASK << SCAN_ROUND_POS) | v << SCAN_ROUND_POS;
+  private static final int IDLE_STAMP_POS = 16;
+  private static final int IDLE_STAMP_MASK = IdleStampClock.MASK;
+  private static final int IDLE_STAMPED = 1 << (IDLE_STAMP_POS + IdleStampClock.BITS);
+
+  /**
+   * Time of the last idle scan or the insert of this entry.
+   *
+   * @see IdleStampClock
+   */
+  public void setIdleStamp(int v) {
+    assert v >= 0 && v <= IDLE_STAMP_MASK;
+    hotAndWeight = hotAndWeight & ~(IDLE_STAMP_MASK << IDLE_STAMP_POS) | v << IDLE_STAMP_POS |
+      IDLE_STAMPED;
   }
-  public int getScanRound() {
-    return hotAndWeight >> SCAN_ROUND_POS & SCAN_ROUND_MASK;
+
+  /**
+   * The entry needs a new idle stamp before the idle scan may evict it: it is new, or the
+   * eviction reset its hit counter.
+   */
+  public void clearIdleStamp() {
+    hotAndWeight = hotAndWeight & ~IDLE_STAMPED;
+  }
+
+  public boolean hasIdleStamp() {
+    return (hotAndWeight & IDLE_STAMPED) != 0;
+  }
+
+  public int getIdleStamp() {
+    return hotAndWeight >> IDLE_STAMP_POS & IDLE_STAMP_MASK;
   }
 
   public String toString(HeapCache c) {
