@@ -521,6 +521,34 @@
 
   <profiles>
 
+    <!-- IDEs compile into their own directory, so their background builds never overwrite the
+         classes of a Maven build in target/, e.g. of a benchmark jar. One profile per IDE, the
+         activation by a property takes one property only. -->
+    <profile>
+      <!-- VS Code and Eclipse (m2e) -->
+      <id>m2e</id>
+      <activation>
+        <property>
+          <name>m2e.version</name>
+        </property>
+      </activation>
+      <build>
+        <directory>${project.basedir}/target-ide</directory>
+      </build>
+    </profile>
+    <profile>
+      <!-- IntelliJ IDEA, sets the property when it imports the Maven model -->
+      <id>intellij</id>
+      <activation>
+        <property>
+          <name>idea.maven.embedder.version</name>
+        </property>
+      </activation>
+      <build>
+        <directory>${project.basedir}/target-ide</directory>
+      </build>
+    </profile>
+
     <!-- profile used for the oss release via sonatype. This is taken from
          oss-parent-9.pom -->
     <profile>
