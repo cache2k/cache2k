@@ -448,9 +448,6 @@ public class TimerTest {
     }
 
     @Override
-    public void sleep(long ticks) { assert false; }
-
-    @Override
     public void schedule(Runnable runnable, long delayMillis) {
       long ticks = time + toTicks(Duration.ofMillis(delayMillis));
       assertThat(ticks).isLessThanOrEqualTo(scheduledTime);

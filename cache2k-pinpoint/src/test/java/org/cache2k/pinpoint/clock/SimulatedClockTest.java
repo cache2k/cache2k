@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 headissue GmbH, Jens Wilke and Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package org.cache2k.testing;
+package org.cache2k.pinpoint.clock;
 
 import org.cache2k.pinpoint.ExpectedException;
 import org.junit.jupiter.api.Test;

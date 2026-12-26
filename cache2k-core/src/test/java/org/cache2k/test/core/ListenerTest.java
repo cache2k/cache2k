@@ -3,6 +3,7 @@
 
 package org.cache2k.test.core;
 
+import org.cache2k.pinpoint.clock.PinpointClock;
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.CacheClosedException;
@@ -193,8 +194,9 @@ public class ListenerTest {
     await(() -> callCount.get() == 1);
   }
 
+  /** The caches that wait here use the real clock */
   public void await(Condition c) {
-    new TimeStepper(target.getClock()).await(c);
+    new TimeStepper(PinpointClock.REAL).await(c);
   }
 
   /**

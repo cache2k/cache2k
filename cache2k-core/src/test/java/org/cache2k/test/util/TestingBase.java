@@ -16,6 +16,7 @@ import org.cache2k.core.concurrency.ThreadFactoryProvider;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.pinpoint.TimeBox;
+import org.cache2k.pinpoint.clock.PinpointClock;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.io.CacheLoader;
 import org.cache2k.pinpoint.SupervisedExecutor;
@@ -86,9 +87,11 @@ public class TestingBase {
     return loaderExecutor;
   }
 
-  private static final TimeStepper DEFAULT_TIME_STEPPER = new TimeStepper(TimeReference.DEFAULT);
+  private static final TimeStepper DEFAULT_TIME_STEPPER = new TimeStepper(PinpointClock.REAL);
   private TimeStepper stepper = DEFAULT_TIME_STEPPER;
   private TimeReference clock = TimeReference.DEFAULT;
+  /** The same time as {@link #clock}, for the test to wait on */
+  private PinpointClock testClock = PinpointClock.REAL;
   private Statistics statistics;
 
   @Rule
@@ -151,11 +154,12 @@ public class TestingBase {
   protected String cacheName;
   protected Cache cache;
 
-  public void setClock(TimeReference c) {
+  public void setClock(SimulatedClock c) {
     if (clock != TimeReference.DEFAULT) {
       throw new IllegalArgumentException("clock already set");
     }
     clock = c;
+    testClock = c;
     stepper = new TimeStepper(c);
   }
 
@@ -426,6 +430,10 @@ public class TestingBase {
     return clock;
   }
 
+  public PinpointClock getTestClock() {
+    return testClock;
+  }
+
   /**
    * Return milliseconds since epoch based on the used clock implementation
    */
@@ -448,7 +456,7 @@ public class TestingBase {
   }
 
   public TimeBox within(long millis) {
-    return new TimeBox(() -> clock.ticks(), millis);
+    return new TimeBox(testClock, millis);
   }
 
   public void await(long timeoutMillis, Condition condition) {
@@ -463,7 +471,7 @@ public class TestingBase {
    */
   public void sleep(long millis) {
     try {
-      getClock().sleep(millis);
+      testClock.sleep(millis);
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       throw new RuntimeException("interrupted", ex);

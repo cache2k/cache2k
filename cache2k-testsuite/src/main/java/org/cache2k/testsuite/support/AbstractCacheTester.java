@@ -3,6 +3,7 @@
 
 package org.cache2k.testsuite.support;
 
+import org.cache2k.pinpoint.clock.PinpointClock;
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.ForwardingCache;
@@ -37,6 +38,8 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   static final boolean DEBUG_TIMING = false;
 
   private TimeReference clock = TimeReference.DEFAULT;
+  /** The same time as {@link #clock}, for the test to wait on */
+  private PinpointClock testClock = PinpointClock.REAL;
   private Cache<K, V> createdCache;
   /** Provides alternative cache interface, with out any decorations */
   public final Cache<K, V> cache = new ForwardingCache<K, V>() {
@@ -123,9 +126,10 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
     createdCache = builder.build();
   }
 
-  protected void setClock(TimeReference clock) {
+  protected void setClock(SimulatedClock clock) {
     assert createdCache == null;
     this.clock = clock;
+    this.testClock = clock;
   }
 
   public TimeReference clock() { return clock; }
@@ -140,7 +144,7 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
 
   public void sleep(long ticks) {
     try {
-      clock.sleep(ticks);
+      testClock.sleep(ticks);
     } catch (InterruptedException e) {
       throw new CaughtInterruptedExceptionError(e);
     }
@@ -156,11 +160,11 @@ public class AbstractCacheTester<K, V> extends ForwardingCache<K, V>
   }
 
   public TimeBox within(long ticks) {
-    return new TimeBox(() -> clock.ticks(), ticks);
+    return new TimeBox(testClock, ticks);
   }
 
   public void await(String description, Supplier<Boolean> condition) {
-    new Await(() -> clock.sleep(0)).await(description, condition);
+    new Await(() -> testClock.sleep(0)).await(description, condition);
     if (DEBUG_TIMING) {
       stamp("await for: " + description);
     }

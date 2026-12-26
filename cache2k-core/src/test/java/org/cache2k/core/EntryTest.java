@@ -187,8 +187,6 @@ public class EntryTest {
     TimeReference clock = new TimeReference.Milliseconds() {
       @Override
       public long ticks() { return now[0]; }
-      @Override
-      public void sleep(long ticks) { }
     };
     Entry e = new ObjKeyEntry();
     synchronized (e) {

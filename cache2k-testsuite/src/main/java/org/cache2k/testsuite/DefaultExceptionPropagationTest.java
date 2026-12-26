@@ -121,9 +121,6 @@ public class DefaultExceptionPropagationTest<K, V> extends AbstractCacheTester<K
     public long ticks() { return System.currentTimeMillis() / 1000; }
 
     @Override
-    public void sleep(long ticks) throws InterruptedException { Thread.sleep(ticks * 1000); }
-
-    @Override
     public long ticksToMillisCeiling(long ticks) { return ticks * 1000; }
 
     @Override

@@ -40,16 +40,6 @@ public interface TimeReference {
   long ticks();
 
   /**
-   * Wait for the specified amount of time. This is only executed by tests and never
-   * by the cache itself.
-   *
-   * <p>The value of 0 means that the thread should pause and other processing should be
-   * done. In a simulated clock this would wait for concurrent processing and, if
-   * no processing is happening, advance the time to the next event.
-   */
-  void sleep(long ticks) throws InterruptedException;
-
-  /**
    * Convert a duration in ticks to milliseconds, rounding up to the next full
    * millisecond.
    *
@@ -92,11 +82,6 @@ public interface TimeReference {
     @Override
     public long ticks() {
       return System.currentTimeMillis();
-    }
-
-    @Override
-    public void sleep(long ticks) throws InterruptedException {
-      Thread.sleep(ticks);
     }
 
   }

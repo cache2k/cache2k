@@ -204,8 +204,6 @@ public class CustomizationClosedTest extends TestingBase {
       return 0;
     }
     @Override
-    public void sleep(long ticks) { }
-    @Override
     public long ticksToMillisCeiling(long ticks) {
       return 0;
     }

@@ -3,7 +3,7 @@
 
 package org.cache2k.test.util;
 
-import org.cache2k.operation.TimeReference;
+import org.cache2k.pinpoint.clock.PinpointClock;
 import org.cache2k.pinpoint.TimeBox;
 import org.cache2k.test.core.TestingParameters;
 
@@ -12,9 +12,9 @@ import org.cache2k.test.core.TestingParameters;
  */
 public class TimeStepper {
 
-  private final TimeReference clock;
+  private final PinpointClock clock;
 
-  public TimeStepper(TimeReference clock) {
+  public TimeStepper(PinpointClock clock) {
     this.clock = clock;
   }
 

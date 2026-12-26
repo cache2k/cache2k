@@ -702,8 +702,8 @@ public class SlowExpiryIT extends TestingBase {
         await("Entry disappears", () -> !c.containsKey(key));
         loader.release();
       })
+      .awaitMaybe("Entry appears", () -> c.containsKey(key))
       .expectMaybe(() -> {
-        await("Entry appears", () -> c.containsKey(key));
         await("Refresh status updated", () -> getInfo().getRefreshCount() == 1);
         int v = c.get(key);
         assertThat(v)

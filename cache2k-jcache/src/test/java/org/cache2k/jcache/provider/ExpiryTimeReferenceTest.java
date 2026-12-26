@@ -96,11 +96,6 @@ public class ExpiryTimeReferenceTest {
     }
 
     @Override
-    public void sleep(long ticks) throws InterruptedException {
-      Thread.sleep(ticks / MICROS_PER_MILLI);
-    }
-
-    @Override
     public long ticksToMillisCeiling(long ticks) {
       return (ticks + MICROS_PER_MILLI - 1) / MICROS_PER_MILLI;
     }

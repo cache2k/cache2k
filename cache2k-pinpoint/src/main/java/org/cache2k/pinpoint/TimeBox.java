@@ -3,7 +3,9 @@
 
 package org.cache2k.pinpoint;
 
+import org.cache2k.pinpoint.clock.PinpointClock;
 import java.util.Date;
+import java.util.function.Supplier;
 
 /**
  * Execute a piece of work and assertions. The assertions are only
@@ -17,6 +19,10 @@ public class TimeBox {
   private final long startTime;
   private final long timeBox;
 
+  /**
+   * A time box from now on. {@link #awaitMaybe} waits with {@code sleep(0)} of the clock, so a
+   * simulated clock moves while waiting.
+   */
   public TimeBox(PinpointClock clock, long timeBox) {
     this.clock = clock;
     startTime = clock.ticks();
@@ -29,6 +35,29 @@ public class TimeBox {
    */
   public TimeBox perform(Runnable r) {
     r.run();
+    return this;
+  }
+
+  /**
+   * Wait for a state that only lasts a while, e.g. a value that expires after the time box.
+   * Returns this box when the condition holds. If the box is over first, the state may be gone
+   * already and nothing can be expected: the returned box skips {@code awaitMaybe} and
+   * {@code expectMaybe}.
+   *
+   * @param description what is waited for, for reading the test
+   */
+  public TimeBox awaitMaybe(String description, Supplier<Boolean> condition) {
+    try {
+      while (!condition.get()) {
+        if (clock.ticks() - startTime >= timeBox) {
+          return new Inconclusive(clock);
+        }
+        clock.sleep(0);
+      }
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new CaughtInterruptedExceptionError(ex);
+    }
     return this;
   }
 
@@ -68,6 +97,32 @@ public class TimeBox {
       return new TimeBox(clock, timeBox);
     }
 
+  }
+
+  /**
+   * The box was over before a state appeared that {@link #awaitMaybe} waited for: nothing
+   * further is expected.
+   */
+  private class Inconclusive extends TimeBox {
+
+    Inconclusive(PinpointClock clock) {
+      super(clock, 0);
+    }
+
+    @Override
+    public TimeBox perform(Runnable r) {
+      return this;
+    }
+
+    @Override
+    public TimeBox awaitMaybe(String description, Supplier<Boolean> condition) {
+      return this;
+    }
+
+    @Override
+    public Chain expectMaybe(Runnable r) {
+      return new Noop();
+    }
   }
 
   private class Noop extends Chain {

@@ -526,8 +526,9 @@ public class EntryProcessorTest {
   public void expires_before_mutation() {
     final long expireAfterWriteMillis = 100;
     AtomicInteger listenerCallCount = new AtomicInteger();
+    SimulatedClock clock = new SimulatedClock();
     Cache<Integer, Integer> c =
-      target.cache(b -> b.timeReference(new SimulatedClock())
+      target.cache(b -> b.timeReference(clock)
         .sharpExpiry(true)
         .expiryPolicy((key, value, loadTime, oldEntry) -> loadTime + expireAfterWriteMillis)
         .addListener((CacheEntryExpiredListener<Integer, Integer>) (cache, entry) -> listenerCallCount.incrementAndGet()));
@@ -538,7 +539,7 @@ public class EntryProcessorTest {
     c.invoke(123, (EntryProcessor<Integer, Integer, Void>) e -> {
       int count = callCount4.incrementAndGet();
       if (count == 1) {
-        sleep(expireAfterWriteMillis * 3);
+        clock.sleep(expireAfterWriteMillis * 3);
       }
       assertThat(e.exists())
         .as("entry is expired, not existing")
@@ -554,14 +555,6 @@ public class EntryProcessorTest {
     assertThat(callCount4.get()).isEqualTo(4);
     assertThat(callCount3.get()).isEqualTo(3);
     assertThat(callCount1.get()).isEqualTo(1);
-  }
-
-  private void sleep(long millis) {
-    try {
-      target.getClock().sleep(millis);
-    } catch (InterruptedException e) {
-      throw new RuntimeException(e);
-    }
   }
 
   /**
