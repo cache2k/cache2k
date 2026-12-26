@@ -140,8 +140,15 @@ public class CacheBench {
       return keys[r.nextIndex(keys.length)];
     }
 
+    /**
+     * With {@code -jvmArgsAppend -Dcache2k.bench.printCache=true} the state of the cache after
+     * the iterations is printed, e.g. to read the counters of the eviction.
+     */
     @TearDown
     public void tearDown() {
+      if (Boolean.getBoolean("cache2k.bench.printCache")) {
+        System.out.println(cache);
+      }
       cache.close();
     }
   }

@@ -2205,7 +2205,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
 
   protected IntegrityState getIntegrityState() {
     assert bigLockHold();
-    EvictionMetrics em = eviction.getMetrics();
+    EvictionMetrics em = eviction.getMetricsLocked();
     long size = hash.getSizeWithGlobalLock() - hash.getUncountedWithGlobalLock();
     IntegrityState is = new IntegrityState()
       .checkEquals("hash.getSize() == hash.calcEntryCount()",

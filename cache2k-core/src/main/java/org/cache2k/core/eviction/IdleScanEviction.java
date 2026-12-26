@@ -36,4 +36,9 @@ public class IdleScanEviction extends DelegatingEviction {
     return idleScan.toString() + ", " + super.toString();
   }
 
+  @Override
+  public String toStringLocked() {
+    return idleScan.toString() + ", " + super.toStringLocked();
+  }
+
 }

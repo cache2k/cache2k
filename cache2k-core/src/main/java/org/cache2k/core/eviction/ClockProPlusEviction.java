@@ -378,7 +378,7 @@ public class ClockProPlusEviction extends AbstractEviction {
 
   @Override
   protected long getScanCount() {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     return coldScanCnt + hotScanCnt;
   }
 
@@ -396,22 +396,20 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   @Override
-  public String toString() {
-    synchronized (lock) {
-      return super.toString() +
-        ", coldSize=" + coldSize +
-        ", hotSize=" + hotSize +
-        ", hotMaxSize=" + getHotMax() +
-        ", ghostSize=" + ghostSize +
-        ", ghostMaxSize=" + getGhostMax() +
-        ", coldHits=" + (coldHits + sumUpListHits(handCold)) +
-        ", hotHits=" + (hotHits + sumUpListHits(handHot)) +
-        ", ghostHits=" + ghostHits +
-        ", coldRunCnt=" + coldRunCnt + // identical to the evictions anyways
-        ", coldScanCnt=" + coldScanCnt +
-        ", hotRunCnt=" + hotRunCnt +
-        ", hotScanCnt=" + hotScanCnt;
-    }
+  public String toStringLocked() {
+    return super.toStringLocked() +
+      ", coldSize=" + coldSize +
+      ", hotSize=" + hotSize +
+      ", hotMaxSize=" + getHotMax() +
+      ", ghostSize=" + ghostSize +
+      ", ghostMaxSize=" + getGhostMax() +
+      ", coldHits=" + (coldHits + sumUpListHits(handCold)) +
+      ", hotHits=" + (hotHits + sumUpListHits(handHot)) +
+      ", ghostHits=" + ghostHits +
+      ", coldRunCnt=" + coldRunCnt + // identical to the evictions anyways
+      ", coldScanCnt=" + coldScanCnt +
+      ", hotRunCnt=" + hotRunCnt +
+      ", hotScanCnt=" + hotScanCnt;
   }
 
   private Ghost lookupGhost(int hash) {

@@ -99,6 +99,16 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
+  public EvictionMetrics getMetricsLocked() {
+    return delegate().getMetricsLocked();
+  }
+
+  @Override
+  public String toStringLocked() {
+    return delegate().toStringLocked();
+  }
+
+  @Override
   public boolean isWeigherPresent() {
     return delegate().isWeigherPresent();
   }

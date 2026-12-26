@@ -56,7 +56,7 @@ public class SegmentedEviction implements Eviction {
 
   /** For assertions: the evicted entries belong to the segment, see {@link Entry#hashCode} */
   private static boolean pendingInSegment(Object pendingEviction, int mask, int idx) {
-    if (pendingEviction == null) { return true; }
+    if (!(pendingEviction instanceof Entry[])) { return true; }
     for (Entry e : (Entry[]) pendingEviction) {
       if (e != null && (e.intHash() & mask) != idx) { return false; }
     }
@@ -168,6 +168,19 @@ public class SegmentedEviction implements Eviction {
     for (int i = 0; i < metrics.length; i++) {
       metrics[i] = segments[i].getMetrics();
     }
+    return sum(metrics);
+  }
+
+  @Override
+  public EvictionMetrics getMetricsLocked() {
+    EvictionMetrics[] metrics = new EvictionMetrics[segments.length];
+    for (int i = 0; i < metrics.length; i++) {
+      metrics[i] = segments[i].getMetricsLocked();
+    }
+    return sum(metrics);
+  }
+
+  private static EvictionMetrics sum(EvictionMetrics[] metrics) {
     long sum = 0;
     for (EvictionMetrics m : metrics) { sum += m.getSize(); }
     long size = sum;
@@ -201,6 +214,13 @@ public class SegmentedEviction implements Eviction {
     long scanCount = sum;
     sum = 0; for (EvictionMetrics m : metrics) { sum += m.getEvictionRunningCount(); }
     int evictionRunningCount = (int) sum;
+    sum = 0; for (EvictionMetrics m : metrics) { sum += m.getInFlight(); }
+    int inFlight = (int) sum;
+    int maxPeak = 0;
+    for (EvictionMetrics m : metrics) {
+      maxPeak = Math.max(maxPeak, m.getPeakInFlight());
+    }
+    int peakInFlight = maxPeak;
     return new EvictionMetrics() {
       @Override public long getSize() { return size; }
       @Override public long getNewEntryCount() { return newEntryCount; }
@@ -214,6 +234,8 @@ public class SegmentedEviction implements Eviction {
       @Override public long getEvictedWeight() { return evictedWeight; }
       @Override public int getEvictionRunningCount() { return evictionRunningCount; }
       @Override public long getScanCount() { return scanCount; }
+      @Override public int getInFlight() { return inFlight; }
+      @Override public int getPeakInFlight() { return peakInFlight; }
     };
   }
 
@@ -239,6 +261,18 @@ public class SegmentedEviction implements Eviction {
       if (i > 0) { sb.append(", "); }
       sb.append("eviction").append(i).append("=(");
       sb.append(segments[i].toString());
+      sb.append(')');
+    }
+    return sb.toString();
+  }
+
+  @Override
+  public String toStringLocked() {
+    StringBuilder sb  = new StringBuilder();
+    for (int i = 0; i < segments.length; i++) {
+      if (i > 0) { sb.append(", "); }
+      sb.append("eviction").append(i).append("=(");
+      sb.append(segments[i].toStringLocked());
       sb.append(')');
     }
     return sb.toString();

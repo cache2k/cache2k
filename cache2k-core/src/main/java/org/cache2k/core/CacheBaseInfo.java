@@ -48,15 +48,17 @@ class CacheBaseInfo implements InternalCacheInfo {
     cache = userCache;
     this.heapCache = heapCache;
     metrics = heapCache.metrics;
-    evictionMetrics = heapCache.eviction.getMetrics();
+    boolean locked = Thread.holdsLock(heapCache.lock);
+    evictionMetrics = locked
+      ? heapCache.eviction.getMetricsLocked() : heapCache.eviction.getMetrics();
     assert evictionMetrics.getMaxSize() >= 0 || evictionMetrics.getMaxWeight() >= 0;
     clearedTime = heapCache.clearedTime;
     keyMutationCnt = heapCache.keyMutationCnt;
     clearRemovedCnt = heapCache.clearRemovedCnt;
     clearCnt = heapCache.clearCnt;
     internalExceptionCnt = heapCache.internalExceptionCnt;
-    if (Thread.holdsLock(heapCache.lock)) {
-      evictionToString = heapCache.eviction.toString();
+    if (locked) {
+      evictionToString = heapCache.eviction.toStringLocked();
       integrityState = heapCache.getIntegrityState();
     } else {
       integrityState = null;

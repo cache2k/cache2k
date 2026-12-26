@@ -40,7 +40,15 @@ public abstract class AbstractEviction implements Eviction {
 
   private final Weigher weigher;
   protected final HeapCacheForEviction heapCache;
-  protected final Object lock = new Object();
+  protected final EvictionLock lock = new EvictionLock();
+
+  /**
+   * Returned by the selection of an insert that holds no chunk. Its end counts the insert
+   * down, see {@link EvictionLock#insertStarted()}.
+   */
+  public static final Object NO_CHUNK = new Object() {
+    @Override public String toString() { return "NO_CHUNK"; }
+  };
   private final InternalEvictionListener listener;
   private final boolean noListenerCall;
   private final boolean noChunking;
@@ -116,9 +124,10 @@ public abstract class AbstractEviction implements Eviction {
 
    @Override
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
-    synchronized (lock) {
+    lock.lock();
+    try {
       if (pendingEviction != null) {
-        finishInsertEvictionInLock((Entry[]) pendingEviction);
+        endInsertInLock(pendingEviction);
       }
       assert e.isNotYetInsertedInReplacementList();
       insertIntoReplacementList(e);
@@ -126,13 +135,18 @@ public abstract class AbstractEviction implements Eviction {
       newEntryCounter++;
       sizeChanged();
       return isEvictionNeeded(1);
+    } finally {
+      lock.unlock();
     }
   }
 
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
-    synchronized (lock) {
+    lock.lock();
+    try {
       removeEventually(e, reason);
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -165,7 +179,7 @@ public abstract class AbstractEviction implements Eviction {
    * Called upon eviction or deletion
    */
   protected void updateTotalWeightForRemove(Entry e) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     if (!isWeigherPresent()) {
       return;
     }
@@ -175,7 +189,7 @@ public abstract class AbstractEviction implements Eviction {
   }
 
   private int getWeightFromEntry(Entry e) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     return decompressWeight(e.getCompressedWeight());
   }
 
@@ -184,10 +198,13 @@ public abstract class AbstractEviction implements Eviction {
     if (!isWeigherPresent()) {
       return false;
     }
-    synchronized (lock) {
+    lock.lock();
+    try {
       updateAccumulatedWeightInLock(e);
       sizeChanged();
       return isEvictionNeeded(0);
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -198,7 +215,7 @@ public abstract class AbstractEviction implements Eviction {
    * weigher for deletion again, which may cause wrong counts.
    */
   protected void updateAccumulatedWeightInLock(Entry e) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     Object v = e.getValueOrException();
     int requestedCompressedWeight = compressWeight(calculateWeight(e, v));
     if (e.getCompressedWeight() != requestedCompressedWeight) {
@@ -277,42 +294,60 @@ public abstract class AbstractEviction implements Eviction {
     Entry[] chunk;
     boolean moreNeeded;
     Object work;
-    synchronized (lock) {
+    lock.lock();
+    try {
+      lock.insertStarted();
       work = beforeEvictionInLock();
       chunk = fillEvictionChunk(1);
       if (chunk != null) {
         insertsWithChunk++;
       }
       moreNeeded = chunk != null && isEvictionNeeded(0);
+    } finally {
+      lock.unlock();
     }
     beforeEvictionUnlocked(work);
-    if (chunk == null) { return null; }
+    if (chunk == null) { return NO_CHUNK; }
     int processCount = removeFromHash(chunk);
     if (processCount == chunk.length && !moreNeeded) {
       return chunk;
     }
     boolean evictMore;
-    synchronized (lock) {
+    lock.lock();
+    try {
       finishInsertEvictionInLock(chunk);
       evictMore = isEvictionNeeded(1);
+    } finally {
+      lock.unlock();
     }
     if (evictMore) {
       evictEventuallyBeforeInsert();
     }
-    return null;
+    return NO_CHUNK;
   }
 
   @Override
   public void completeEviction(int hashCodeHint, Object pendingEviction) {
     if (pendingEviction == null) { return; }
-    synchronized (lock) {
+    lock.lock();
+    try {
+      endInsertInLock(pendingEviction);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** End of an insert that started in the selection, with its chunk or {@link #NO_CHUNK} */
+  private void endInsertInLock(Object pendingEviction) {
+    lock.insertDone();
+    if (pendingEviction != NO_CHUNK) {
       finishInsertEvictionInLock((Entry[]) pendingEviction);
     }
   }
 
   /** Finish the chunk of an insert, which no longer holds it */
   private void finishInsertEvictionInLock(Entry[] chunk) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     insertsWithChunk--;
     assert insertsWithChunk >= 0;
     finishEvictionInLock(chunk);
@@ -323,7 +358,7 @@ public abstract class AbstractEviction implements Eviction {
    * removed from the hash table already.
    */
   private void finishEvictionInLock(Entry[] chunk) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     removeChunkFromReplacementListOnEvict(chunk);
     evictionRunningCount -= chunk.length;
     evictChunkReuse = chunk;
@@ -374,7 +409,7 @@ public abstract class AbstractEviction implements Eviction {
    * Total weight of the entries, with the lock held.
    */
   protected final long getTotalWeightInLock() {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     return totalWeight;
   }
 
@@ -382,7 +417,7 @@ public abstract class AbstractEviction implements Eviction {
    * Number of entries evicted in one go, with the lock held.
    */
   protected final int getChunkSizeInLock() {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     return chunkSize;
   }
 
@@ -403,9 +438,12 @@ public abstract class AbstractEviction implements Eviction {
   private void evictEventually(int spaceNeeded) {
     Entry[] chunk;
     Object work;
-    synchronized (lock) {
+    lock.lock();
+    try {
       work = beforeEvictionInLock();
       chunk = fillEvictionChunk(spaceNeeded);
+    } finally {
+      lock.unlock();
     }
     beforeEvictionUnlocked(work);
     if (chunk == null) { return; }
@@ -413,20 +451,26 @@ public abstract class AbstractEviction implements Eviction {
     if (!needsEviction) { return; }
     long loop = 1;
     if (weigher != null) {
-      synchronized (lock) {
+      lock.lock();
+      try {
         loop = getSize();
+      } finally {
+        lock.unlock();
       }
     }
     while (needsEviction && loop-- > 0) {
-      synchronized (lock) {
+      lock.lock();
+      try {
         chunk = fillEvictionChunk(spaceNeeded);
+      } finally {
+        lock.unlock();
       }
       needsEviction = (evictChunk(chunk, spaceNeeded) & 1) > 0;
     }
   }
 
   private Entry[] fillEvictionChunk(int spaceNeeded) {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     if (!isEvictionNeeded(spaceNeeded)) {
       return null;
     }
@@ -447,7 +491,7 @@ public abstract class AbstractEviction implements Eviction {
   }
 
   private int evictChunk(Entry[] chunk, int spaceNeeded) {
-    assert !Thread.holdsLock(lock);
+    assert !lock.isHeldByCurrentThread();
     if (chunk == null) { return 0; }
     int processCount = removeFromHash(chunk);
     return (processCount << 1) | finishEviction(chunk, spaceNeeded);
@@ -457,17 +501,23 @@ public abstract class AbstractEviction implements Eviction {
    * @return 1 if more eviction is needed
    */
   private int finishEviction(Entry[] chunk, int spaceNeeded) {
-    synchronized (lock) {
+    lock.lock();
+    try {
       finishEvictionInLock(chunk);
       return isEvictionNeeded(spaceNeeded) ? 1 : 0;
+    } finally {
+      lock.unlock();
     }
   }
 
    @Override
    public void updateIdleScanClock(int stamp) {
      assert stamp >= 0 && stamp <= IdleStampClock.MASK;
-     synchronized (lock) {
+     lock.lock();
+     try {
        insertIdleStamp = stamp;
+     } finally {
+       lock.unlock();
      }
    }
 
@@ -478,7 +528,8 @@ public abstract class AbstractEviction implements Eviction {
      long maxScanCount = 0;
      long evictedCount = 0;
      do {
-       synchronized (lock) {
+       lock.lock();
+       try {
          idleStamp = stamp;
          long scanCount = getScanCount();
          if (scanCount >= maxScanCount) {
@@ -488,6 +539,8 @@ public abstract class AbstractEviction implements Eviction {
            maxScanCount = scanCount + maxScan;
          }
          chunk = fillEvictChunkWithIdlers(maxScan);
+       } finally {
+         lock.unlock();
        }
        evictedCount += evictChunk(chunk, 0) >> 1;
      } while (chunk != null);
@@ -496,7 +549,7 @@ public abstract class AbstractEviction implements Eviction {
 
   private Entry[] fillEvictChunkWithIdlers(int maxScan) {
     assert maxScan > 0;
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     Entry[] chunk = evictChunkReuse;
     evictChunkReuse = null;
     if (chunk == null) { chunk = new Entry[chunkSize]; }
@@ -606,34 +659,47 @@ public abstract class AbstractEviction implements Eviction {
 
   @Override
   public EvictionMetrics getMetrics() {
-    synchronized (lock) {
-      long size = getSize();
-      long newEntryCounter = this.newEntryCounter;
-      long removedCnt = this.removedCnt;
-      long virginRemovedCnt = this.virginRemovedCnt;
-      long expiredRemovedCnt = this.expiredRemovedCnt;
-      long evictedCount = this.evictedCount;
-      long maxSize = this.maxSize;
-      long maxWeight = this.maxWeight;
-      long totalWeight = this.totalWeight;
-      long evictedWeight = this.evictedWeight;
-      int evictionRunningCount = this.evictionRunningCount;
-      long scanCount = getScanCount();
-      return new EvictionMetrics() {
-        @Override public long getSize() { return size; }
-        @Override public long getNewEntryCount() { return newEntryCounter; }
-        @Override public long getRemovedCount() { return removedCnt; }
-        @Override public long getVirginRemovedCount() { return virginRemovedCnt; }
-        @Override public long getExpiredRemovedCount() { return expiredRemovedCnt; }
-        @Override public long getEvictedCount() { return evictedCount; }
-        @Override public long getMaxSize() { return maxSize; }
-        @Override public long getMaxWeight() { return maxWeight; }
-        @Override public long getTotalWeight() { return totalWeight; }
-        @Override public long getEvictedWeight() { return evictedWeight; }
-        @Override public int getEvictionRunningCount() { return evictionRunningCount; }
-        @Override public long getScanCount() { return scanCount; }
-      };
+    lock.lock();
+    try {
+      return getMetricsLocked();
+    } finally {
+      lock.unlock();
     }
+  }
+
+  @Override
+  public EvictionMetrics getMetricsLocked() {
+    assert lock.isHeldByCurrentThread();
+    long size = getSize();
+    long newEntryCounter = this.newEntryCounter;
+    long removedCnt = this.removedCnt;
+    long virginRemovedCnt = this.virginRemovedCnt;
+    long expiredRemovedCnt = this.expiredRemovedCnt;
+    long evictedCount = this.evictedCount;
+    long maxSize = this.maxSize;
+    long maxWeight = this.maxWeight;
+    long totalWeight = this.totalWeight;
+    long evictedWeight = this.evictedWeight;
+    int evictionRunningCount = this.evictionRunningCount;
+    long scanCount = getScanCount();
+    int inFlight = lock.getInFlight();
+    int peakInFlight = lock.getPeakInFlight();
+    return new EvictionMetrics() {
+      @Override public long getSize() { return size; }
+      @Override public long getNewEntryCount() { return newEntryCounter; }
+      @Override public long getRemovedCount() { return removedCnt; }
+      @Override public long getVirginRemovedCount() { return virginRemovedCnt; }
+      @Override public long getExpiredRemovedCount() { return expiredRemovedCnt; }
+      @Override public long getEvictedCount() { return evictedCount; }
+      @Override public long getMaxSize() { return maxSize; }
+      @Override public long getMaxWeight() { return maxWeight; }
+      @Override public long getTotalWeight() { return totalWeight; }
+      @Override public long getEvictedWeight() { return evictedWeight; }
+      @Override public int getEvictionRunningCount() { return evictionRunningCount; }
+      @Override public long getScanCount() { return scanCount; }
+      @Override public int getInFlight() { return inFlight; }
+      @Override public int getPeakInFlight() { return peakInFlight; }
+    };
   }
 
   @Override
@@ -641,27 +707,41 @@ public abstract class AbstractEviction implements Eviction {
 
    @Override
   public <T> T runLocked(Supplier<T> j) {
-    synchronized (lock) {
+    lock.lock();
+    try {
       return j.get();
+    } finally {
+      lock.unlock();
     }
   }
 
   public String toString() {
-    synchronized (lock) {
-      String s = "impl=" + this.getClass().getSimpleName() +
-        ", chunkSize=" + chunkSize;
-      if (isWeigherPresent()) {
-        s +=
-          ", maxWeight=" + maxWeight +
-            ", totalWeight=" + totalWeight;
-      } else {
-        s +=
-          ", maxSize=" + maxSize;
-      }
-      s +=
-        ", size=" + getSize();
-      return s + toStringExtension();
+    lock.lock();
+    try {
+      return toStringLocked();
+    } finally {
+      lock.unlock();
     }
+  }
+
+  @Override
+  public String toStringLocked() {
+    assert lock.isHeldByCurrentThread();
+    String s = "impl=" + this.getClass().getSimpleName() +
+      ", chunkSize=" + chunkSize;
+    if (isWeigherPresent()) {
+      s +=
+        ", maxWeight=" + maxWeight +
+          ", totalWeight=" + totalWeight;
+    } else {
+      s +=
+        ", maxSize=" + maxSize;
+    }
+    s +=
+      ", size=" + getSize() +
+      ", inFlight=" + lock.getInFlight() +
+      ", peakInFlight=" + lock.getPeakInFlight();
+    return s + toStringExtension();
   }
 
   /**
@@ -678,18 +758,24 @@ public abstract class AbstractEviction implements Eviction {
       throw new IllegalArgumentException("Capacity or weight of 0 is not supported");
     }
     Entry[] chunk;
-    synchronized (lock) {
+    lock.lock();
+    try {
       modifyCapacityLimits(entryCountOrWeight);
       sizeChanged();
       chunk = fillEvictionChunk(0);
+    } finally {
+      lock.unlock();
     }
     while (chunk != null) {
       evictChunk(chunk, 0);
-      synchronized (lock) {
+      lock.lock();
+      try {
         chunk = fillEvictionChunk(0);
         if (chunk == null) {
           updatesSizesAfterLimitReached();
         }
+      } finally {
+        lock.unlock();
       }
     }
   }
@@ -704,7 +790,7 @@ public abstract class AbstractEviction implements Eviction {
 
   @Override
   public final long removeAll() {
-    assert Thread.holdsLock(lock);
+    assert lock.isHeldByCurrentThread();
     long removedCount = removeAllFromReplacementList();
     removedAllInLock();
     totalWeight = 0;

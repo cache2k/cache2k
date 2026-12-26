@@ -146,6 +146,17 @@ public interface Eviction extends NeedsClose {
    */
   EvictionMetrics getMetrics();
 
+  /**
+   * {@link #getMetrics()} for a caller that holds the lock through {@link #runLocked}. The
+   * lock is not reentrant.
+   */
+  EvictionMetrics getMetricsLocked();
+
+  /**
+   * {@code toString()} for a caller that holds the lock through {@link #runLocked}.
+   */
+  String toStringLocked();
+
   boolean isWeigherPresent();
 
   /**

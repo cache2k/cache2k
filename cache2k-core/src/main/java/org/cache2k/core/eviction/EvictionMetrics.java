@@ -59,6 +59,18 @@ public interface EvictionMetrics {
   long getEvictedWeight();
 
   /**
+   * Inserts between their selection and their end. Inserts with a weigher are not counted.
+   */
+  int getInFlight();
+
+  /**
+   * Peak of {@link #getInFlight()}, the number of threads that inserted at the same time. For
+   * several segments the largest peak of a segment: with hash routing every segment sees all
+   * inserting threads, the sum would count them once per segment.
+   */
+  int getPeakInFlight();
+
+  /**
    * Count of entries scanned for eviction. Used to evict idle entries.
    *
    * @see IdleScan
