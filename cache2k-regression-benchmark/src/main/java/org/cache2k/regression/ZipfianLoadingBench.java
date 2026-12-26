@@ -32,6 +32,11 @@ import java.util.concurrent.TimeUnit;
  * the heap. The counter {@code load} gives the loads per microsecond; with the throughput the
  * miss rate. Run with {@code -prof org.cache2k.regression.HeapProfiler} for the heap.
  *
+ * <p>With {@link #shiftPercent} the working set changes every {@link #shiftAccesses} accesses
+ * of all threads together: that percentage of the Zipfian ranks gets new keys, the others keep
+ * theirs. The ranks that change are spread over the distribution by a hash, so 50 moves about
+ * half of the hits, 100 all of them.
+ *
  * <p>Uses only the generic {@code Cache} API; a variant switched by an environment variable is
  * compared with {@code run-regression.sh -r worktree -e VAR=value}.
  */
@@ -58,6 +63,20 @@ public class ZipfianLoadingBench {
    */
   @Param({"1000", "10000", "100000"})
   public int loadTokens;
+
+  /** Percentage of the ranks that get new keys at each working set change, 0 for none */
+  @Param({"0"})
+  public int shiftPercent;
+
+  /** Accesses of all threads between two working set changes */
+  @Param({"10000"})
+  public int shiftAccesses;
+
+  /**
+   * Accesses of all threads, added in chunks of {@link ThreadKeys#CHUNK} so the counter does not
+   * become a contention point itself
+   */
+  final java.util.concurrent.atomic.AtomicLong accesses = new java.util.concurrent.atomic.AtomicLong();
 
   /** Loads of the current thread, counted by the loader */
   static final ThreadLocal<Counters> COUNTERS = new ThreadLocal<>();
@@ -145,12 +164,36 @@ public class ZipfianLoadingBench {
   /** The keys of one benchmark thread, a sequence of its own per thread index */
   @State(Scope.Thread)
   public static class ThreadKeys {
+    static final int CHUNK = 64;
     ZipfianKeyIndex keys;
+    ZipfianLoadingBench bench;
+    int count;
+    /** Added to a changed rank, a multiple of the key space, so the new keys are distinct */
+    int offset;
+    int threshold;
+
+    int next() {
+      int rank = keys.next();
+      if (threshold == 0) {
+        return rank;
+      }
+      if (++count == CHUNK) {
+        count = 0;
+        long phase = bench.accesses.addAndGet(CHUNK) / bench.shiftAccesses;
+        int keySpace = bench.keySpace;
+        // wraps before the int overflows; the keys of that phase are long evicted by then
+        offset = (int) (phase % (Integer.MAX_VALUE / keySpace - 1)) * keySpace;
+      }
+      // the hash spreads the changed ranks over the distribution, not only the hot or the cold ones
+      return ((rank * 0x9E3779B9) >>> 1) % 100 < threshold ? rank + offset : rank;
+    }
 
     @Setup
     public void setup(ZipfianLoadingBench b, ThreadParams params) {
       keys = new ZipfianKeyIndex(b.keySpace, b.zetan,
         (params.getThreadIndex() + 1) * 0x9E3779B97F4A7C15L);
+      bench = b;
+      threshold = b.shiftPercent;
     }
   }
 
@@ -169,7 +212,7 @@ public class ZipfianLoadingBench {
 
   @Benchmark
   public Value get(ThreadKeys k, Counters c) {
-    return cache.get(k.keys.next());
+    return cache.get(k.next());
   }
 
 }
