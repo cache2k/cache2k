@@ -70,6 +70,9 @@ public interface EvictionMetrics {
    */
   int getPeakInFlight();
 
+  /** Inserts that found the lock of their segment busy and went ahead without evicting */
+  long getSkippedCount();
+
   /**
    * Count of entries scanned for eviction. Used to evict idle entries.
    *

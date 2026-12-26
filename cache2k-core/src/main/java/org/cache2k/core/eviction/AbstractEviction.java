@@ -49,6 +49,14 @@ public abstract class AbstractEviction implements Eviction {
   public static final Object NO_CHUNK = new Object() {
     @Override public String toString() { return "NO_CHUNK"; }
   };
+
+  /**
+   * Returned by the selection of an insert that found the lock busy and went ahead without
+   * evicting. Not counted as in flight: it was in no locked section.
+   */
+  public static final Object SKIPPED = new Object() {
+    @Override public String toString() { return "SKIPPED"; }
+  };
   private final InternalEvictionListener listener;
   private final boolean noListenerCall;
   private final boolean noChunking;
@@ -90,6 +98,10 @@ public abstract class AbstractEviction implements Eviction {
   private int insertsWithChunk;
 
   private int evictionRunningCount = 0;
+  /** Inserts that found the lock busy and did not select, see {@link #SKIPPED} */
+  private long skippedCount;
+  /** Largest size above the limit seen at a submit, to check the overshoot of the skip */
+  private long peakAboveLimit;
   private long newEntryCounter;
   private long removedCnt;
   private long expiredRemovedCnt;
@@ -134,6 +146,12 @@ public abstract class AbstractEviction implements Eviction {
       assert !e.isRemovedFromReplacementList();
       newEntryCounter++;
       sizeChanged();
+      if (weigher == null) {
+        long aboveLimit = getSize() - maxSize;
+        if (aboveLimit > peakAboveLimit) {
+          peakAboveLimit = aboveLimit;
+        }
+      }
       return isEvictionNeeded(1);
     } finally {
       lock.unlock();
@@ -294,7 +312,11 @@ public abstract class AbstractEviction implements Eviction {
     Entry[] chunk;
     boolean moreNeeded;
     Object work;
-    lock.lock();
+    if (!EvictionLock.SKIP_WHEN_BUSY || noChunking) {
+      lock.lock();
+    } else if (!lock.tryLock()) {
+      return SKIPPED;
+    }
     try {
       lock.insertStarted();
       work = beforeEvictionInLock();
@@ -328,7 +350,7 @@ public abstract class AbstractEviction implements Eviction {
 
   @Override
   public void completeEviction(int hashCodeHint, Object pendingEviction) {
-    if (pendingEviction == null) { return; }
+    if (pendingEviction == null || pendingEviction == SKIPPED) { return; }
     lock.lock();
     try {
       endInsertInLock(pendingEviction);
@@ -337,8 +359,12 @@ public abstract class AbstractEviction implements Eviction {
     }
   }
 
-  /** End of an insert that started in the selection, with its chunk or {@link #NO_CHUNK} */
+  /** End of an insert with its chunk, {@link #NO_CHUNK} or {@link #SKIPPED} */
   private void endInsertInLock(Object pendingEviction) {
+    if (pendingEviction == SKIPPED) {
+      skippedCount++;
+      return;
+    }
     lock.insertDone();
     if (pendingEviction != NO_CHUNK) {
       finishInsertEvictionInLock((Entry[]) pendingEviction);
@@ -684,6 +710,7 @@ public abstract class AbstractEviction implements Eviction {
     long scanCount = getScanCount();
     int inFlight = lock.getInFlight();
     int peakInFlight = lock.getPeakInFlight();
+    long skippedCount = this.skippedCount;
     return new EvictionMetrics() {
       @Override public long getSize() { return size; }
       @Override public long getNewEntryCount() { return newEntryCounter; }
@@ -699,6 +726,7 @@ public abstract class AbstractEviction implements Eviction {
       @Override public long getScanCount() { return scanCount; }
       @Override public int getInFlight() { return inFlight; }
       @Override public int getPeakInFlight() { return peakInFlight; }
+      @Override public long getSkippedCount() { return skippedCount; }
     };
   }
 
@@ -740,7 +768,9 @@ public abstract class AbstractEviction implements Eviction {
     s +=
       ", size=" + getSize() +
       ", inFlight=" + lock.getInFlight() +
-      ", peakInFlight=" + lock.getPeakInFlight();
+      ", peakInFlight=" + lock.getPeakInFlight() +
+      ", skipped=" + skippedCount +
+      ", peakAboveLimit=" + peakAboveLimit;
     return s + toStringExtension();
   }
 

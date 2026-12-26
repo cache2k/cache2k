@@ -221,6 +221,8 @@ public class SegmentedEviction implements Eviction {
       maxPeak = Math.max(maxPeak, m.getPeakInFlight());
     }
     int peakInFlight = maxPeak;
+    sum = 0; for (EvictionMetrics m : metrics) { sum += m.getSkippedCount(); }
+    long skippedCount = sum;
     return new EvictionMetrics() {
       @Override public long getSize() { return size; }
       @Override public long getNewEntryCount() { return newEntryCount; }
@@ -236,6 +238,7 @@ public class SegmentedEviction implements Eviction {
       @Override public long getScanCount() { return scanCount; }
       @Override public int getInFlight() { return inFlight; }
       @Override public int getPeakInFlight() { return peakInFlight; }
+      @Override public long getSkippedCount() { return skippedCount; }
     };
   }
 
