@@ -8,6 +8,7 @@ import org.cache2k.CacheManager;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.CustomizationSupplier;
 import org.cache2k.core.Entry;
+import org.cache2k.core.ObjKeyEntry;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
@@ -37,7 +38,7 @@ public class TimerEventRaceTest {
   @Test
   public void timerEventOnClosedCacheIsIgnored() {
     Tasks task = new Tasks.ExpireTimerTask().to(new Listener(new CacheClosedException()),
-      new Entry(), 1);
+      new ObjKeyEntry(), 1);
     task.markForImmediateExecution();
     task.run();
     assertThat(task.isExecuted()).isTrue();
@@ -49,7 +50,7 @@ public class TimerEventRaceTest {
   @Test
   public void exceptionInTimerEventIsPropagated() {
     IllegalStateException failure = new IllegalStateException("test");
-    Tasks task = new Tasks.RefreshTimerTask().to(new Listener(failure), new Entry(), 1);
+    Tasks task = new Tasks.RefreshTimerTask().to(new Listener(failure), new ObjKeyEntry(), 1);
     task.markForImmediateExecution();
     assertThatThrownBy(task::run)
       .hasMessageContaining("cache: timerTest")
@@ -65,7 +66,7 @@ public class TimerEventRaceTest {
     TimerTest.MyClock clock = new TimerTest.MyClock(1000);
     StaticTiming timing = (StaticTiming) Timing.of(buildContext(clock,
       forUnknownTypes().expireAfterWrite(5, MINUTES).config()));
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     long time = 1000 + MINUTES.toMillis(1);
     synchronized (e) {
       e.setTask(new Tasks.ExpireTimerTask().to(new Listener(null), e, 1));

@@ -34,7 +34,7 @@ public class AccessWrapperTest {
    */
   @Test
   public void resetAfterAccessCount() {
-    Entry<Integer, String> e = new Entry<>();
+    Entry<Integer, String> e = new ObjKeyEntry<>();
     Object wrapper = AccessWrapper.of(e, "value", 1);
     synchronized (e) {
       e.setValueAndRawExpiry(wrapper, ExpiryTimeValues.ETERNAL);
@@ -56,7 +56,7 @@ public class AccessWrapperTest {
    */
   @Test
   public void noResetAfterUpdate() {
-    Entry<Integer, String> e = new Entry<>();
+    Entry<Integer, String> e = new ObjKeyEntry<>();
     AccessWrapper<String> wrapper = (AccessWrapper<String>) AccessWrapper.of(e, "value", 0);
     synchronized (e) {
       e.setValueAndRawExpiry("other", ExpiryTimeValues.ETERNAL);
@@ -70,7 +70,7 @@ public class AccessWrapperTest {
    */
   @Test
   public void exceptionPropagated() {
-    Entry<Integer, Object> e = new Entry<>();
+    Entry<Integer, Object> e = new ObjKeyEntry<>();
     ExceptionWrapper<Integer, Object> exceptionWrapper = new ExceptionWrapper<>(
       1, 0, new IllegalStateException("load"),
       info -> new IllegalArgumentException(info.getException()));

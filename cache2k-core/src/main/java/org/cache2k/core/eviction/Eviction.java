@@ -110,6 +110,23 @@ public interface Eviction extends NeedsClose {
   void updateIdleScanClock(int stamp);
 
   /**
+   * The eviction segment of the entry, for an extension that keeps state per segment. This
+   * eviction if it has no segments.
+   *
+   * @param intHash the int hash of the entry, see {@link Entry#intHash()}
+   */
+  default Eviction getSegment(int intHash) {
+    return this;
+  }
+
+  /**
+   * All eviction segments, see {@link #getSegment(int)}.
+   */
+  default Eviction[] getSegments() {
+    return new Eviction[]{this};
+  }
+
+  /**
    * Remove all entries from the eviction data structure.
    *
    * @return entry count

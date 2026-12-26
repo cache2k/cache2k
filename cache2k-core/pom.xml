@@ -102,6 +102,18 @@
       </resources>
 
     <plugins>
+      <!-- the test helpers, e.g. TestingBase, for the tests of other modules -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <executions>
+          <execution>
+            <goals>
+              <goal>test-jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
       <!-- add OSGi bundle information. does not work yet.
            https://github.com/cache2k/cache2k/issues/83
       <plugin>

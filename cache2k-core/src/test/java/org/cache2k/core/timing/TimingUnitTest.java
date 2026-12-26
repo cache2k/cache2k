@@ -8,6 +8,7 @@ import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.CustomizationSupplier;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.core.Entry;
+import org.cache2k.core.ObjKeyEntry;
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
 import org.cache2k.expiry.ExpiryPolicy;
@@ -37,7 +38,7 @@ public class TimingUnitTest {
 
   /** An entry with a key, the expiry calculation passes the key to the policy */
   private static Entry newEntry() {
-    return new Entry<>("key", 0);
+    return new ObjKeyEntry<>("key", 0);
   }
   private static final long NOW = 10000000;
   private static final TimeReference CLOCK = TimeReference.DEFAULT;

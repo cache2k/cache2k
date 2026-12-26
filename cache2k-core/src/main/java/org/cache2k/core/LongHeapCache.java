@@ -26,12 +26,12 @@ public class LongHeapCache<V> extends HeapCache<Long, V> implements LongCache<V>
     super(ctx, false);
   }
 
-  private static int hash(long key) {
+  protected static int hash(long key) {
     return spreadHash(Long.hashCode(key));
   }
 
   @Override
-  protected Entry<Long, V> newEntry(Long key, long val) {
+  public Entry<Long, V> newEntry(Long key, long val) {
     return new LongKeyEntry<>(val);
   }
 

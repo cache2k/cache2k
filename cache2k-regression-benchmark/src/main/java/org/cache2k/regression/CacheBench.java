@@ -7,17 +7,24 @@ import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.openjdk.jmh.annotations.*;
 
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Basic operations on one cache with {@code Integer}, {@code Long} or {@code String} keys,
- * uniformly random out of {@code entryCount} keys: hit, hit on a loading cache, update, and
- * load with eviction at a capacity of a tenth of the keys (about 90% misses).
+ * uniformly random, see {@link RandomKeyIndex}: hit, hit on a loading cache and update on a cache
+ * filled with {@code entryCount} entries, out of {@code entryCount} keys; load with eviction on a
+ * cache with a capacity of {@code entryCount}, out of ten times as many keys (about 90% misses).
+ * So {@code entryCount} is the number of entries in the cache, like in the other benchmarks of
+ * this module.
  *
  * <p>Uses only the generic {@code Cache} API, so the class also runs against older versions of
  * cache2k. Keys are created in advance, the benchmark does not allocate keys. With 1000 entries
  * the data fits into the L2 cache, with 100000 into a L3 cache of 8 MB, with 1000000 not.
+ *
+ * <p>The cache is filled with other key objects than the lookups use, equal but not the same,
+ * like in an application: a lookup runs the whole critical path including {@code equals} on
+ * the key, which reads the key data of both objects. Keep it so, with the same objects the
+ * identity check in front of {@code equals} would skip that.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.Throughput)
@@ -30,16 +37,14 @@ public class CacheBench {
   @Param({"1000", "100000", "1000000"})
   public int entryCount;
 
+  /** One key object per entry, so a hit reads no more than the cache needs */
   Object[] keys;
-  int mask;
 
   @Setup
   public void setupKeys() {
-    int len = Integer.highestOneBit(entryCount * 4 - 1) << 1;
-    mask = len - 1;
-    keys = new Object[len];
-    for (int i = 0; i < len; i++) {
-      keys[i] = key(i % entryCount);
+    keys = new Object[entryCount];
+    for (int i = 0; i < entryCount; i++) {
+      keys[i] = key(i);
     }
   }
 
@@ -59,8 +64,8 @@ public class CacheBench {
     }
   }
 
-  Object randomKey() {
-    return keys[ThreadLocalRandom.current().nextInt() & mask];
+  Object randomKey(RandomKeyIndex r) {
+    return keys[r.nextIndex(entryCount)];
   }
 
   @SuppressWarnings("unchecked")
@@ -68,6 +73,8 @@ public class CacheBench {
     Cache2kBuilder<Object, Integer> b =
       (Cache2kBuilder<Object, Integer>) Cache2kBuilder.of(keyClass(), Integer.class);
     b.entryCapacity(capacity);
+    // the statistics are not what is measured here, they add a counter per operation
+    b.disableStatistics(true);
     if (loading) {
       b.loader(k -> 42);
     }
@@ -75,6 +82,7 @@ public class CacheBench {
   }
 
   void fill(Cache<Object, Integer> c) {
+    // own key objects: a lookup uses an equal key, not the same object, like in an application
     for (int i = 0; i < entryCount; i++) {
       c.put(key(i), i);
     }
@@ -110,13 +118,26 @@ public class CacheBench {
     }
   }
 
-  /** capacity a tenth of the keys, about 90% misses */
+  /**
+   * Capacity {@code entryCount}, ten times as many keys, about 90% misses. Own key objects, ten
+   * times as many as {@link CacheBench#keys}; with {@code String} keys and 1000000 entries about
+   * 700 MB.
+   */
   @State(Scope.Benchmark)
   public static class SmallLoading {
     Cache<Object, Integer> cache;
+    Object[] keys;
     @Setup
     public void setup(CacheBench b) {
-      cache = b.build(Math.max(1, b.entryCount / 10), true);
+      cache = b.build(b.entryCount, true);
+      keys = new Object[b.entryCount * 10];
+      for (int i = 0; i < keys.length; i++) {
+        keys[i] = b.key(i);
+      }
+    }
+
+    Object randomKey(RandomKeyIndex r) {
+      return keys[r.nextIndex(keys.length)];
     }
 
     @TearDown
@@ -125,10 +146,20 @@ public class CacheBench {
     }
   }
 
-  @Benchmark public Integer getHit(Filled s) { return s.cache.get(randomKey()); }
-  @Benchmark public Integer peekHit(Filled s) { return s.cache.peek(randomKey()); }
-  @Benchmark public Integer getHitLoading(FilledLoading s) { return s.cache.get(randomKey()); }
-  @Benchmark public void putUpdate(Filled s) { Object k = randomKey(); s.cache.put(k, 1); }
-  @Benchmark public Integer getLoadEvict(SmallLoading s) { return s.cache.get(randomKey()); }
+  @Benchmark public Integer getHit(Filled s, RandomKeyIndex r) {
+    return s.cache.get(randomKey(r));
+  }
+  @Benchmark public Integer peekHit(Filled s, RandomKeyIndex r) {
+    return s.cache.peek(randomKey(r));
+  }
+  @Benchmark public Integer getHitLoading(FilledLoading s, RandomKeyIndex r) {
+    return s.cache.get(randomKey(r));
+  }
+  @Benchmark public void putUpdate(Filled s, RandomKeyIndex r) {
+    Object k = randomKey(r); s.cache.put(k, 1);
+  }
+  @Benchmark public Integer getLoadEvict(SmallLoading s, RandomKeyIndex r) {
+    return s.cache.get(s.randomKey(r));
+  }
 
 }

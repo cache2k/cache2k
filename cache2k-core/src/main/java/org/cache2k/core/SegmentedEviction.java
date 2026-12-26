@@ -116,6 +116,17 @@ public class SegmentedEviction implements Eviction {
   }
 
   @Override
+  public Eviction getSegment(int intHash) {
+    Eviction[] sgs = segments;
+    return sgs[intHash & (sgs.length - 1)];
+  }
+
+  @Override
+  public Eviction[] getSegments() {
+    return segments;
+  }
+
+  @Override
   public long removeAll() {
     long count = 0;
     for (Eviction ev : segments) {

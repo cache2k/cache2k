@@ -49,13 +49,13 @@ public class StampedHashTest {
   @Test
   public void collisionChain() {
     StampedHash<String, Object> ht = new StampedHash<>(null);
-    Entry<String, Object> a = new Entry<>("a", HASH);
-    Entry<String, Object> b = new Entry<>("b", HASH);
-    Entry<String, Object> c = new Entry<>("c", HASH);
+    Entry<String, Object> a = new ObjKeyEntry<>("a", HASH);
+    Entry<String, Object> b = new ObjKeyEntry<>("b", HASH);
+    Entry<String, Object> c = new ObjKeyEntry<>("c", HASH);
     for (Entry<String, Object> e : new Entry[]{a, b, c}) {
       assertThat(ht.insertWithinLock(e, HASH, HASH)).isSameAs(e);
     }
-    assertThat(ht.insertWithinLock(new Entry<>(new String("a"), HASH), HASH, HASH)).isSameAs(a);
+    assertThat(ht.insertWithinLock(new ObjKeyEntry<>(new String("a"), HASH), HASH, HASH)).isSameAs(a);
     assertThat(ht.lookup(new String("a"), HASH, HASH)).isSameAs(a);
     assertThat(ht.removeWithinLock(b, HASH)).isTrue();
     assertThat(ht.removeWithinLock(b, HASH)).isFalse();
@@ -73,7 +73,7 @@ public class StampedHashTest {
     Cache<Object, Object> cache = Cache2kBuilder.forUnknownTypes().build();
     try {
       StampedHash<String, Object> ht = new StampedHash<>(cache);
-      Entry<String, Object> a = new Entry<>("a", HASH);
+      Entry<String, Object> a = new ObjKeyEntry<>("a", HASH);
       ht.insertWithinLock(a, HASH, HASH);
       ht.close();
       assertThatThrownBy(() -> ht.remove(a))
@@ -91,8 +91,8 @@ public class StampedHashTest {
   @Test
   public void lookupWithReadLockDuringInsert() throws Exception {
     StampedHash<String, Object> ht = new StampedHash<>(null);
-    Entry<String, Object> b = new Entry<>("b", HASH);
-    Entry<String, Object> a = new Entry<>("a", HASH);
+    Entry<String, Object> b = new ObjKeyEntry<>("b", HASH);
+    Entry<String, Object> a = new ObjKeyEntry<>("a", HASH);
     ht.insertWithinLock(b, HASH, HASH);
     assertThat(lookupWhileWriteLocked(ht, "a", () -> ht.insertWithinLock(a, HASH, HASH)))
       .isSameAs(a);
@@ -135,11 +135,39 @@ public class StampedHashTest {
     try {
       StampedHash<String, Object> ht = new StampedHash<>(cache);
       ht.close();
-      assertThatThrownBy(() -> ht.insertWithinLock(new Entry<>("a", HASH), HASH, HASH))
+      assertThatThrownBy(() -> ht.insertWithinLock(new ObjKeyEntry<>("a", HASH), HASH, HASH))
         .isInstanceOf(CacheClosedException.class);
       assertThatThrownBy(ht::rehash).isInstanceOf(CacheClosedException.class);
     } finally {
       cache.close();
+    }
+  }
+
+  /**
+   * The table expands by the total number of entries against the load limit, not by the
+   * fullest segment: after the inserts it is large enough, and not more than one doubling
+   * larger than needed. The check of a segment is deferred by an eighth of its share, so
+   * the total may be a little above the limit.
+   */
+  @Test
+  public void expansionByTotalSize() {
+    for (int n : new int[]{10_000, 100_000}) {
+      StampedHash<Integer, Object> ht = new StampedHash<>(null);
+      for (int i = 0; i < n; i++) {
+        int hc = i * 0x9E3779B9;
+        StampedLock l = ht.getSegmentLock(hc);
+        long stamp = l.writeLock();
+        try {
+          ht.insertWithinLock(new ObjKeyEntry<>(i, hc), hc, hc);
+        } finally {
+          l.unlockWrite(stamp);
+        }
+        ht.checkExpand(hc);
+      }
+      long capacity = ht.getEntryCapacity();
+      assertThat((long) n).as("not expanded too early, %d entries", n)
+        .isGreaterThan(ht.entryCapacity(ht.getTableLength() / 2));
+      assertThat((long) n).as("expanded, %d entries", n).isLessThanOrEqualTo(capacity * 9 / 8 + 1);
     }
   }
 

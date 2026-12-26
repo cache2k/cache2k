@@ -25,7 +25,7 @@ public class EntryTest {
 
   @Test
   public void testLastModifiedStoresValue() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       e.setModificationTime(4711);
       assertThat(e.getModificationTime()).isEqualTo(4711);
@@ -38,7 +38,7 @@ public class EntryTest {
   public void testLastModified50YearsRange() {
     long millis50years = 50L * 365 * 24 * 60 * 60 * 1000;
     long t = System.currentTimeMillis() + millis50years;
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       e.setModificationTime(t);
       assertThat(e.getModificationTime()).isEqualTo(t);
@@ -50,7 +50,7 @@ public class EntryTest {
    */
   @Test
   public void testLastModifiedMaxRange() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       assertThat(e.getModificationTime()).as("not recorded").isEqualTo(0);
       e.setModificationTime(Long.MAX_VALUE);
@@ -60,7 +60,7 @@ public class EntryTest {
 
   @Test
   public void notProcessingInitially() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     assertThat(e.isProcessing()).isFalse();
     assertThat(e.toString(null)).doesNotContain("processing=");
   }
@@ -72,7 +72,7 @@ public class EntryTest {
    */
   @Test
   public void processingOwnerStaysAtHead() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     TimerTask task = new TimerTask() {
       @Override
       protected void action() { }
@@ -92,7 +92,7 @@ public class EntryTest {
       assertThat(e.getTask()).isSameAs(task);
       assertThat(e.getRefreshAheadPolicyData()).isEqualTo("data");
     }
-    Entry e2 = new Entry();
+    Entry e2 = new ObjKeyEntry();
     synchronized (e2) {
       e2.setTask(task);
       Entry.ProcessingOwner owner = e2.startProcessing(Entry.PROCESSING_COMPUTE);
@@ -109,7 +109,7 @@ public class EntryTest {
    */
   @Test
   public void ensureAbortOnlyByOwner() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     Entry.ProcessingOwner first;
     Entry.ProcessingOwner second;
     synchronized (e) {
@@ -137,7 +137,7 @@ public class EntryTest {
    */
   @Test
   public void goneWhileProcessing() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       assertThat(e.isGone()).isFalse();
       e.startProcessing(Entry.PROCESSING_LOAD);
@@ -159,7 +159,7 @@ public class EntryTest {
    */
   @Test
   public void setTaskNullOnGoneEntry() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       e.setGone();
       e.setTask(null);
@@ -170,7 +170,7 @@ public class EntryTest {
 
   @Test
   public void gone() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       e.setGone();
       assertThat(e.isGone()).isTrue();
@@ -190,7 +190,7 @@ public class EntryTest {
       @Override
       public void sleep(long ticks) { }
     };
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       assertThat(e.isVirgin()).isTrue();
       assertThat(e.getRawExpiry()).isEqualTo(Entry.VIRGIN);
@@ -229,7 +229,7 @@ public class EntryTest {
    */
   @Test
   public void virginAndStateWrappers() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     assertThat(e.getRawValueOrWrapper()).isNull();
     assertThat(e.isVirgin()).isTrue();
     assertThat(e.isDataAvailable()).isFalse();
@@ -249,7 +249,7 @@ public class EntryTest {
   @Test
   public void expiredState() {
     TimeReference clock = TimeReference.DEFAULT;
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     synchronized (e) {
       e.setValueAndRawExpiry("value", Entry.EXPIRED);
       assertThat(e.getRawExpiry()).isEqualTo(Entry.EXPIRED);
@@ -275,7 +275,7 @@ public class EntryTest {
 
   @Test
   public void testHot() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     assertThat(e.isHot()).isFalse();
     e.setHot(true);
     assertThat(e.isHot()).isTrue();
@@ -288,7 +288,7 @@ public class EntryTest {
    */
   @Test
   public void virginToString() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     e.toString();
   }
 
@@ -304,7 +304,7 @@ public class EntryTest {
 
   @Test
   public void idleStamp() {
-    Entry e = new Entry();
+    Entry e = new ObjKeyEntry();
     assertThat(e.hasIdleStamp()).isFalse();
     e.setIdleStamp(IdleStampClock.MASK);
     assertThat(e.hasIdleStamp()).isTrue();
@@ -332,9 +332,9 @@ public class EntryTest {
     try {
       HeapCache<Object, Object> hc = cache.requestInterface(HeapCache.class);
       String key = "key";
-      Entry<Object, Object> e = new Entry<>(key, HeapCache.spreadHash(key.hashCode()));
+      Entry<Object, Object> e = new ObjKeyEntry<>(key, HeapCache.spreadHash(key.hashCode()));
       assertThat(e.toString(hc)).doesNotContain("keyMutation");
-      e = new Entry<>(key, HeapCache.spreadHash(key.hashCode()) + 1);
+      e = new ObjKeyEntry<>(key, HeapCache.spreadHash(key.hashCode()) + 1);
       assertThat(e.toString(hc)).contains("keyMutation=true");
     } finally {
       cache.close();
@@ -349,9 +349,9 @@ public class EntryTest {
   public void cyclicListIntegrity() {
     assertThat(Entry.getCyclicListEntryCount(null)).isEqualTo(0);
     assertThat(Entry.checkCyclicListIntegrity(null)).isTrue();
-    Entry head = Entry.insertIntoTailCyclicList(null, new Entry());
-    head = Entry.insertIntoTailCyclicList(head, new Entry());
-    head = Entry.insertIntoTailCyclicList(head, new Entry());
+    Entry head = Entry.insertIntoTailCyclicList(null, new ObjKeyEntry());
+    head = Entry.insertIntoTailCyclicList(head, new ObjKeyEntry());
+    head = Entry.insertIntoTailCyclicList(head, new ObjKeyEntry());
     assertThat(Entry.getCyclicListEntryCount(head)).isEqualTo(3);
     assertThat(Entry.checkCyclicListIntegrity(head)).isTrue();
     Entry second = head.next;

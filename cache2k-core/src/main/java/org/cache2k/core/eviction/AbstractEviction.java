@@ -73,6 +73,14 @@ public abstract class AbstractEviction implements Eviction {
    */
   private Entry[] evictChunkReuse = null;
 
+  /**
+   * Inserts that hold an evicted chunk, between {@link #evictEventuallyBeforeInsertOnSegment(int)}
+   * and the finish of the chunk. Each takes one entry of its chunk for its own insert, so that
+   * entry is no space for a concurrent insert, see {@link #isEvictionNeeded(int)}. Guarded by
+   * lock.
+   */
+  private int insertsWithChunk;
+
   private int evictionRunningCount = 0;
   private long newEntryCounter;
   private long removedCnt;
@@ -93,7 +101,6 @@ public abstract class AbstractEviction implements Eviction {
     * @see #evictIdleEntries(int, int)
     */
    protected int idleStamp;
-
    public AbstractEviction(HeapCacheForEviction heapCache, InternalEvictionListener listener,
                           long maxSize, Weigher weigher, long maxWeight,
                           boolean noChunking) {
@@ -111,12 +118,13 @@ public abstract class AbstractEviction implements Eviction {
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
     synchronized (lock) {
       if (pendingEviction != null) {
-        finishEvictionInLock((Entry[]) pendingEviction);
+        finishInsertEvictionInLock((Entry[]) pendingEviction);
       }
       assert e.isNotYetInsertedInReplacementList();
       insertIntoReplacementList(e);
       assert !e.isRemovedFromReplacementList();
       newEntryCounter++;
+      sizeChanged();
       return isEvictionNeeded(1);
     }
   }
@@ -178,6 +186,7 @@ public abstract class AbstractEviction implements Eviction {
     }
     synchronized (lock) {
       updateAccumulatedWeightInLock(e);
+      sizeChanged();
       return isEvictionNeeded(0);
     }
   }
@@ -224,14 +233,22 @@ public abstract class AbstractEviction implements Eviction {
       } else {
         removedCnt++;
       }
+      sizeChanged();
     }
   }
 
+  /**
+   * The size includes the entries being evicted, the running evictions are space for inserts,
+   * except one entry per insert that holds a chunk, it is for this insert. Without
+   * that, with chunk size 1, an insert relied on the eviction of another insert, the size went
+   * above the limit and the next insert evicted again in its own lock acquisitions, for about
+   * 40% of the inserts with two threads at capacity 100.
+   */
   private boolean isEvictionNeeded(int spaceNeeded) {
     if (isWeigherPresent()) {
       return totalWeight + spaceNeeded > maxWeight;
     } else {
-      return getSize() + spaceNeeded - evictionRunningCount > maxSize;
+      return getSize() + spaceNeeded + insertsWithChunk - evictionRunningCount > maxSize;
     }
   }
 
@@ -259,16 +276,27 @@ public abstract class AbstractEviction implements Eviction {
     }
     Entry[] chunk;
     boolean moreNeeded;
+    Object work;
     synchronized (lock) {
+      work = beforeEvictionInLock();
       chunk = fillEvictionChunk(1);
-      moreNeeded = chunk != null && isEvictionNeeded(1);
+      if (chunk != null) {
+        insertsWithChunk++;
+      }
+      moreNeeded = chunk != null && isEvictionNeeded(0);
     }
+    beforeEvictionUnlocked(work);
     if (chunk == null) { return null; }
     int processCount = removeFromHash(chunk);
     if (processCount == chunk.length && !moreNeeded) {
       return chunk;
     }
-    if ((finishEviction(chunk, 1) & 1) > 0) {
+    boolean evictMore;
+    synchronized (lock) {
+      finishInsertEvictionInLock(chunk);
+      evictMore = isEvictionNeeded(1);
+    }
+    if (evictMore) {
       evictEventuallyBeforeInsert();
     }
     return null;
@@ -278,8 +306,16 @@ public abstract class AbstractEviction implements Eviction {
   public void completeEviction(int hashCodeHint, Object pendingEviction) {
     if (pendingEviction == null) { return; }
     synchronized (lock) {
-      finishEvictionInLock((Entry[]) pendingEviction);
+      finishInsertEvictionInLock((Entry[]) pendingEviction);
     }
+  }
+
+  /** Finish the chunk of an insert, which no longer holds it */
+  private void finishInsertEvictionInLock(Entry[] chunk) {
+    assert Thread.holdsLock(lock);
+    insertsWithChunk--;
+    assert insertsWithChunk >= 0;
+    finishEvictionInLock(chunk);
   }
 
   /**
@@ -291,6 +327,63 @@ public abstract class AbstractEviction implements Eviction {
     removeChunkFromReplacementListOnEvict(chunk);
     evictionRunningCount -= chunk.length;
     evictChunkReuse = chunk;
+    sizeChanged();
+  }
+
+  /**
+   * Hook, called with the lock held after the size or the weight changed. Does nothing here.
+   */
+  protected void sizeChanged() { }
+
+  /**
+   * Hook, called with the lock held at the start of an eviction, before the entries to evict
+   * are chosen: returns work to do before the eviction without a lock, see
+   * {@link #beforeEvictionUnlocked(Object)}, {@code null} for none, as here.
+   */
+  protected @Nullable Object beforeEvictionInLock() {
+    return null;
+  }
+
+  /**
+   * Hook, called without a lock held, before the chosen entries are evicted, with the work
+   * from {@link #beforeEvictionInLock()}. Does nothing here.
+   */
+  protected void beforeEvictionUnlocked(@Nullable Object work) { }
+
+  /**
+   * Hook, evicts the entry from the cache, with the entry lock held, only without eviction
+   * listener. Here it is removed from the hash table.
+   */
+  protected void evictEntryLocked(Entry e) {
+    heapCache.removeEntryForEviction(e);
+  }
+
+  /**
+   * Hook, called with the lock held after all entries were removed. Does nothing here.
+   */
+  protected void removedAllInLock() { }
+
+  /**
+   * Hook, appended to {@link #toString()}, with the lock held. Empty here.
+   */
+  protected String toStringExtension() {
+    return "";
+  }
+
+  /**
+   * Total weight of the entries, with the lock held.
+   */
+  protected final long getTotalWeightInLock() {
+    assert Thread.holdsLock(lock);
+    return totalWeight;
+  }
+
+  /**
+   * Number of entries evicted in one go, with the lock held.
+   */
+  protected final int getChunkSizeInLock() {
+    assert Thread.holdsLock(lock);
+    return chunkSize;
   }
 
   @Override
@@ -309,9 +402,12 @@ public abstract class AbstractEviction implements Eviction {
    */
   private void evictEventually(int spaceNeeded) {
     Entry[] chunk;
+    Object work;
     synchronized (lock) {
+      work = beforeEvictionInLock();
       chunk = fillEvictionChunk(spaceNeeded);
     }
+    beforeEvictionUnlocked(work);
     if (chunk == null) { return; }
     boolean needsEviction = (evictChunk(chunk, spaceNeeded) & 1) > 0;
     if (!needsEviction) { return; }
@@ -460,7 +556,7 @@ public abstract class AbstractEviction implements Eviction {
           chunk[i] = null;
           continue;
         }
-        heapCache.removeEntryForEviction(e);
+        evictEntryLocked(e);
       }
       processCount++;
     }
@@ -564,7 +660,7 @@ public abstract class AbstractEviction implements Eviction {
       }
       s +=
         ", size=" + getSize();
-      return s;
+      return s + toStringExtension();
     }
   }
 
@@ -584,6 +680,7 @@ public abstract class AbstractEviction implements Eviction {
     Entry[] chunk;
     synchronized (lock) {
       modifyCapacityLimits(entryCountOrWeight);
+      sizeChanged();
       chunk = fillEvictionChunk(0);
     }
     while (chunk != null) {
@@ -609,8 +706,10 @@ public abstract class AbstractEviction implements Eviction {
   public final long removeAll() {
     assert Thread.holdsLock(lock);
     long removedCount = removeAllFromReplacementList();
+    removedAllInLock();
     totalWeight = 0;
     assert getSize() == 0;
+    sizeChanged();
     return removedCount;
   }
 

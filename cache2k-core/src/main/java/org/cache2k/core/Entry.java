@@ -30,7 +30,7 @@ import org.cache2k.io.LoadExceptionInfo;
  * @author Jens Wilke
  */
 @SuppressWarnings("unchecked")
-public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
+public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
 
   /**
    * A value greater as this means it is a time value.
@@ -65,8 +65,6 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     public String toString() { return "GONE"; }
   };
 
-  private final K key;
-
   /**
    * Holds the associated entry value or an exception via the {@link ExceptionWrapper}, and the
    * state of the entry: {@code null} if virgin, the value wrapped in an
@@ -94,7 +92,9 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   public Entry<K, V> another;
 
   /**
-   * Hit counter. Modified directly by heap cache and eviction algorithm.
+   * Hit counter. Modified directly by heap cache and eviction algorithm. Until the cache is
+   * full only sampled hits are recorded, each adds the sampling interval, see
+   * {@link HeapCache#recordHit(Entry)}.
    *
    * <p>Incremented without a lock, see {@link HeapCache#recordHit(Entry)}: concurrent
    * increments get lost. Word tearing: on a 32 bit VM a write of this non-volatile long may
@@ -128,12 +128,12 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   /** Marker for Clock-PRO clock */
   private int hotAndWeight;
 
-  public Entry(K key, long hashCode) {
-    this.key = key;
+  /**
+   * @param hashCode the stored hash code or key, see {@link #hashCode}
+   */
+  protected Entry(long hashCode) {
     this.hashCode = hashCode;
   }
-
-  public Entry() { this(null, 0); }
 
   /**
    * Replace the value and keep the state, e.g. when an {@link AccessWrapper} is removed.
@@ -283,43 +283,34 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   /**
    * The key object, or the boxed key of an {@link IntKeyEntry} or {@link LongKeyEntry}.
    * These keep the key in {@link #hashCode}, which does not tell whether it was an int
-   * or a long key, so the entry class marks the key type. Callers often have only the
+   * or a long key, so the entry class knows the key type. Callers often have only the
    * entry and not the cache, so the entry needs to know the key type itself.
-   * The method is final and uses type checks instead of overriding, so the call stays
-   * monomorphic when caches with different key types are used. The checks only run
-   * without a key object.
    */
-  @SuppressWarnings("unchecked")
-  public final K getKey() {
-    K k = key;
-    if (k != null) {
-      return k;
-    }
-    if (this instanceof IntKeyEntry) {
-      return (K) Integer.valueOf((int) hashCode);
-    }
-    assert this instanceof LongKeyEntry;
-    return (K) Long.valueOf(hashCode);
-  }
+  @Override
+  public abstract K getKey();
 
   /**
    * An int hash of the stored hash code or key, for data structures that only need an
    * int, like the eviction segments and the ghost table. A value in the int range, e.g. a
    * spread hash code or an int key, is returned unchanged, otherwise the high bits are mixed in.
    */
-  public final int intHash() {
-    long v = hashCode;
-    int low = (int) v;
-    return low ^ (int) ((v - low) >>> 32);
+  public int intHash() {
+    return intHash(hashCode);
+  }
+
+  /**
+   * {@link #intHash()} of a stored hash code or key, see {@link #hashCode}.
+   */
+  public static int intHash(long hashCode) {
+    int low = (int) hashCode;
+    return low ^ (int) ((hashCode - low) >>> 32);
   }
 
   /**
    * Get the raw object reference. Is {@code null} for the {@link IntHeapCache} and
    * the {@link LongHeapCache}.
    */
-  public K getKeyObj() {
-    return key;
-  }
+  public abstract K getKeyObj();
 
   /**
    * Provide cache entry for inspection by policies, e.g. the expiry policy.
@@ -628,17 +619,25 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     }
   }
 
-  private static final Entry LIST_REMOVED_MARKER = new Entry();
+  /**
+   * Holds the marker for {@link #next} of an entry removed from the replacement list. In a
+   * class of its own: a static field of {@code Entry} with a subclass instance would deadlock
+   * the class initialization, when one thread initializes {@code Entry} and another a subclass,
+   * which needs {@code Entry} initialized first.
+   */
+  private static final class ListRemoved {
+    static final Entry MARKER = new ObjKeyEntry();
+  }
 
   /** Reset next as a marker for {@link #isRemovedFromReplacementList()} */
-  public final void removedFromList() {
-    next = LIST_REMOVED_MARKER;
+  public void removedFromList() {
+    next = ListRemoved.MARKER;
     prev = null;
   }
 
   /** Check that this entry is removed from the list, may be used in assertions. */
   public boolean isRemovedFromReplacementList() {
-    return next == LIST_REMOVED_MARKER;
+    return next == ListRemoved.MARKER;
   }
 
   /**
@@ -657,7 +656,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
   /**
    * Initial state of an entry.
    */
-  public final boolean isVirgin() {
+  public boolean isVirgin() {
     return valueOrWrapper == null;
   }
 
@@ -671,19 +670,19 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
    * <p>Even if this is true, the data may be expired. Use hasFreshData() to
    * make sure to get not expired data.
    */
-  public final boolean isDataAvailable() {
+  public boolean isDataAvailable() {
     Object v = valueOrWrapper;
     return v != null && !(v instanceof ExpiredWrapper);
   }
 
-  public final boolean isDataAvailableOrProbation() {
+  public boolean isDataAvailableOrProbation() {
     return isDataAvailable();
   }
 
   /**
    * Use this entry as currentEntry in expiry policy, loader and resilience policy
    */
-  public final boolean isValidOrExpiredAndNoException() {
+  public boolean isValidOrExpiredAndNoException() {
     return (isDataAvailable() || isExpiredState()) && !hasException();
   }
 
@@ -696,7 +695,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
    *
    * @see EntryAction#hasFreshData()
    */
-  public final boolean hasFreshData(TimeReference t) {
+  public boolean hasFreshData(TimeReference t) {
     Object v = valueOrWrapper;
     return (v instanceof ValueWrapper ? freshValueOrWrapper(v, t) : v) != null;
   }
@@ -719,7 +718,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
    *
    * <p>State and value come from one read, so the value returned is the one checked.
    */
-  public final Object getRawValueOrWrapper() {
+  public Object getRawValueOrWrapper() {
     return valueOrWrapper;
   }
 
@@ -744,7 +743,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
    *
    * @see #hasFreshData(TimeReference)
    */
-  public final long getFreshUntil() {
+  public long getFreshUntil() {
     Object v = valueOrWrapper;
     if (v instanceof StateWrapper) {
       return v instanceof ExpiryWrapper ? ((ExpiryWrapper) v).expiryTime : 0;
@@ -792,10 +791,59 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
    * Read with the entry lock held. A thread that looked up the entry before it was removed
    * may still return its data without the lock.
    */
-  public final boolean isGone() {
+  public boolean isGone() {
     assert Thread.holdsLock(this);
     Object obj = misc;
-    return obj == GONE || (obj instanceof ProcessingOwner && ((ProcessingOwner) obj).entryGone);
+    return obj == GONE ||
+      (obj instanceof ProcessingOwner && ((ProcessingOwner) obj).entryGone);
+  }
+
+  /**
+   * For a subclass that keeps its own state in {@link #misc}, e.g. a stub that is gone while it
+   * stays in the hash table. With the entry lock held, or before the entry is visible to other
+   * threads.
+   */
+  protected final Object getMiscRaw() {
+    return misc;
+  }
+
+  /**
+   * For a subclass, see {@link #getMiscRaw()}: replace the raw content. With the entry lock
+   * held, or before the entry is visible to other threads.
+   */
+  protected final void setMiscRaw(Object v) {
+    misc = v;
+  }
+
+  /**
+   * For a subclass: replace the raw value, see {@link #getRawValueOrWrapper()}, without
+   * changing the timer. With the entry lock held, or before the entry is visible to other
+   * threads.
+   */
+  protected final void setRawValueOrWrapper(Object v) {
+    valueOrWrapper = v;
+  }
+
+  /**
+   * For {@link #toString()}: how the entry is gone, with the entry lock held.
+   */
+  protected String describeGone() {
+    return "gone";
+  }
+
+  /**
+   * For a subclass: a new value for {@link #setRawValueOrWrapper(Object)} that a reader sees as
+   * an expired entry without data, unique by identity.
+   */
+  protected static Object newExpiredNoDataValue() {
+    return new ExpiredWrapper(null, false);
+  }
+
+  /**
+   * For a subclass: the raw value is an expired state, see {@link #newExpiredNoDataValue()}.
+   */
+  protected static boolean isExpiredWrapper(Object rawValueOrWrapper) {
+    return rawValueOrWrapper instanceof ExpiredWrapper;
   }
 
   public boolean isHot() { return hotAndWeight < 0; }
@@ -894,7 +942,7 @@ public class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
     }
     if (Thread.holdsLock(this)) {
       if (isGone()) {
-        sb.append(", gone");
+        sb.append(", ").append(describeGone());
       }
       if (getTask() != null) {
         sb.append(", timerState=").append(getTask());

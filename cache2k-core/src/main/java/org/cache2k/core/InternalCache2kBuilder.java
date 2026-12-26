@@ -9,7 +9,6 @@ import org.cache2k.CustomizationException;
 import org.cache2k.config.CacheType;
 import org.cache2k.config.CustomizationSupplier;
 import org.cache2k.core.api.InternalCacheBuildContext;
-import org.cache2k.core.eviction.EvictionFactory;
 import org.cache2k.core.eviction.InternalEvictionListener;
 import org.cache2k.core.timing.DefaultSchedulerProvider;
 import org.cache2k.core.timing.Timing;
@@ -32,6 +31,8 @@ import org.cache2k.core.event.AsyncEvent;
 import org.cache2k.event.CacheLifecycleListener;
 import org.cache2k.io.AdvancedCacheLoader;
 import org.cache2k.io.CacheLoader;
+
+import org.cache2k.core.util.Util;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -192,17 +193,8 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
     }
     clock = createCustomization(config.getTimeReference(), TimeReference.DEFAULT);
     executor = createCustomization(config.getExecutor(), buildContext -> ForkJoinPool.commonPool());
-    HeapCache<K, V> bc;
+    HeapCache<K, V> bc = IMPLEMENTATION.createHeapCache(this);
     Class<?> keyType = config.getKeyType().getType();
-    if (keyType == Integer.class) {
-      bc = (HeapCache<K, V>)
-        new IntHeapCache<>((InternalCacheBuildContext<Integer, V>) this);
-    } else if (keyType == Long.class) {
-      bc = (HeapCache<K, V>)
-        new LongHeapCache<>((InternalCacheBuildContext<Long, V>) this);
-    } else {
-      bc = new HeapCache<>(this);
-    }
     Cache<K, V> cache = bc;
     if (config.isRefreshAhead() && !(
           config.getAsyncLoader() != null ||
@@ -352,7 +344,7 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
         wc.syncEntryEvictedListeners =
           syncEvictedListeners.toArray(new CacheEntryEvictedListener[0]);
       }
-      bc.eviction = EVICTION_FACTORY.constructEviction(
+      bc.eviction = IMPLEMENTATION.createEviction(
         this, bc, wc, config, Runtime.getRuntime().availableProcessors());
       Timing rh = Timing.of(this);
       bc.setTiming(rh);
@@ -360,7 +352,7 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
     } else {
       Timing rh = Timing.of(this);
       bc.setTiming(rh);
-      bc.eviction = EVICTION_FACTORY.constructEviction(
+      bc.eviction = IMPLEMENTATION.createEviction(
         this, bc, InternalEvictionListener.NO_OPERATION, config,
         Runtime.getRuntime().availableProcessors());
       bc.init();
@@ -383,7 +375,12 @@ public class InternalCache2kBuilder<K, V> implements InternalCacheBuildContext<K
     return cache;
   }
 
-  static final EvictionFactory EVICTION_FACTORY = new EvictionFactory();
+  /**
+   * Creates heap cache and eviction, see {@link CacheImplementationProvider}.
+   */
+  static final CacheImplementationProvider IMPLEMENTATION =
+    Util.resolveSingleProvider(CacheImplementationProvider.class,
+      DefaultCacheImplementationProvider::new);
 
   static class AsyncCreatedListener<K, V> implements CacheEntryCreatedListener<K, V> {
     AsyncDispatcher<K> dispatcher;

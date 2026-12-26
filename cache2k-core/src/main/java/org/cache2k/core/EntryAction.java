@@ -44,7 +44,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   RefreshAheadPolicy.RefreshContext<K, V, Object> {
 
   @SuppressWarnings("rawtypes")
-  public static final Entry NON_FRESH_DUMMY = new Entry();
+  public static final Entry NON_FRESH_DUMMY = new ObjKeyEntry();
 
   @SuppressWarnings("rawtypes")
   static final CompletedCallback NOOP_CALLBACK = ea -> { };
@@ -488,7 +488,31 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
       updateDidNotTriggerDifferentMutationStoreLoadedValue();
       return;
     }
+    if (!entryLocked && heapHit && heapEntry != NON_FRESH_DUMMY) {
+      Entry<K, V> current = heapCache.restoreForReader(heapEntry, key);
+      if (current != heapEntry) {
+        reexamineAfterRestore(current);
+        return;
+      }
+    }
     abort();
+  }
+
+  /**
+   * The entry examined without lock is a stub, or became one while examined: examine the
+   * restored entry, so an operation without mutation does not report a miss while the data is
+   * kept elsewhere. A mutation locks the entry, finds the stub gone and looks up again, see
+   * {@link #lockForNoHit(int)}.
+   */
+  private void reexamineAfterRestore(@Nullable Entry<K, V> current) {
+    countMiss = false;
+    if (current == null) {
+      heapHit = false;
+      heapEntry = NON_FRESH_DUMMY;
+      heapMiss();
+    } else {
+      heapHit(current);
+    }
   }
 
   @Override
@@ -675,7 +699,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
           return false;
         }
       }
-      e = heapCache.lookupOrNewEntryNoHitRecord(key);
+      e = heapCache.lookupOrNewEntryNoHitRecordAgain(key);
     }
   }
 

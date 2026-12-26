@@ -10,7 +10,6 @@ import org.cache2k.IntCache;
 import org.cache2k.LongCache;
 import org.openjdk.jmh.annotations.*;
 
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -38,22 +37,19 @@ public class PrimitiveBench {
   Cache<Long, Integer> longGeneric;
   Integer[] intKeys;
   Long[] longKeys;
-  int mask;
 
   @Setup
   public void setup() {
-    int len = Integer.highestOneBit(entryCount * 4 - 1) << 1;
-    mask = len - 1;
-    intKeys = new Integer[len];
-    longKeys = new Long[len];
-    for (int i = 0; i < len; i++) {
-      intKeys[i] = i % entryCount;
-      longKeys[i] = (long) (i % entryCount);
+    intKeys = new Integer[entryCount];
+    longKeys = new Long[entryCount];
+    for (int i = 0; i < entryCount; i++) {
+      intKeys[i] = i;
+      longKeys[i] = (long) i;
     }
     intCache = Cache2kBuilder.of(Integer.class, Integer.class)
-      .entryCapacity(entryCount * 2L).buildForIntKey();
+      .entryCapacity(entryCount * 2L).disableStatistics(true).buildForIntKey();
     longCache = Cache2kBuilder.of(Long.class, Integer.class)
-      .entryCapacity(entryCount * 2L).buildForLongKey();
+      .entryCapacity(entryCount * 2L).disableStatistics(true).buildForLongKey();
     intGeneric = genericCache(intCache);
     longGeneric = genericCache(longCache);
     for (int i = 0; i < entryCount; i++) {
@@ -73,25 +69,35 @@ public class PrimitiveBench {
     return cache.requestInterface(Cache.class);
   }
 
-  int idx() { return ThreadLocalRandom.current().nextInt() & mask; }
+  int idx(RandomKeyIndex r) { return r.nextIndex(entryCount); }
 
-  // keys >= 128 are not in the Integer cache, so valueOf allocates for most keys
-  int primKey(int i) { return i % entryCount; }
+  // the index is the primitive key; keys >= 128 are not in the Integer cache, so valueOf
+  // allocates for most keys
 
-  @Benchmark public Integer intGetPreBoxed() { return intGeneric.get(intKeys[idx()]); }
-  @Benchmark public Integer intGetBoxing() {
-    return intGeneric.get(Integer.valueOf(primKey(idx())));
+  @Benchmark public Integer intGetPreBoxed(RandomKeyIndex r) {
+    return intGeneric.get(intKeys[idx(r)]);
   }
-  @Benchmark public Integer intGetPrimitive() { return intCache.get(primKey(idx())); }
-  @Benchmark public void intPutBoxing() {
-    int i = idx();
-    intGeneric.put(Integer.valueOf(primKey(i)), intKeys[i]);
+  @Benchmark public Integer intGetBoxing(RandomKeyIndex r) {
+    return intGeneric.get(Integer.valueOf(idx(r)));
   }
-  @Benchmark public void intPutPrimitive() { int i = idx(); intCache.put(primKey(i), intKeys[i]); }
-  @Benchmark public Integer longGetPreBoxed() { return longGeneric.get(longKeys[idx()]); }
-  @Benchmark public Integer longGetBoxing() {
-    return longGeneric.get(Long.valueOf(primKey(idx())));
+  @Benchmark public Integer intGetPrimitive(RandomKeyIndex r) {
+    return intCache.get(idx(r));
   }
-  @Benchmark public Integer longGetPrimitive() { return longCache.get((long) primKey(idx())); }
+  @Benchmark public void intPutBoxing(RandomKeyIndex r) {
+    int i = idx(r);
+    intGeneric.put(Integer.valueOf(i), intKeys[i]);
+  }
+  @Benchmark public void intPutPrimitive(RandomKeyIndex r) {
+    int i = idx(r); intCache.put(i, intKeys[i]);
+  }
+  @Benchmark public Integer longGetPreBoxed(RandomKeyIndex r) {
+    return longGeneric.get(longKeys[idx(r)]);
+  }
+  @Benchmark public Integer longGetBoxing(RandomKeyIndex r) {
+    return longGeneric.get(Long.valueOf(idx(r)));
+  }
+  @Benchmark public Integer longGetPrimitive(RandomKeyIndex r) {
+    return longCache.get((long) idx(r));
+  }
 
 }

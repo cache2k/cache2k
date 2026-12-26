@@ -29,8 +29,7 @@ import static java.util.Locale.ROOT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Compare idle scanning to the established time to idle semantics on a recorded trace, see
- * {@code doc/design/idle-scan.md}. Asserts the properties the comparison stands for, the exact
+ * Compare idle scanning to the established time to idle semantics on a recorded trace. Asserts the properties the comparison stands for, the exact
  * numbers are checked by {@link IdleScanPlaybackIT}. The markdown tables go to
  * {@code target/playback-results/TimeTracePlaybackTest.md}, nothing to the console.
  *

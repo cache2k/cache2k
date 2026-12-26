@@ -26,12 +26,12 @@ public class IntHeapCache<V> extends HeapCache<Integer, V> implements IntCache<V
     super(ctx, false);
   }
 
-  private static int hash(int key) {
+  protected static int hash(int key) {
     return spreadHash(Integer.hashCode(key));
   }
 
   @Override
-  protected Entry<Integer, V> newEntry(Integer key, long val) {
+  public Entry<Integer, V> newEntry(Integer key, long val) {
     return new IntKeyEntry<>((int) val);
   }
 

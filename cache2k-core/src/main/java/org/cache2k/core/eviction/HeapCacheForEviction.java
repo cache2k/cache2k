@@ -4,6 +4,7 @@
 package org.cache2k.core.eviction;
 
 import org.cache2k.core.Entry;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Interface for the eviction to the heap cache hash. By separating this, the

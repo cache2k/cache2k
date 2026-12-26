@@ -69,6 +69,16 @@ public abstract class DelegatingEviction implements Eviction {
   }
 
   @Override
+  public Eviction getSegment(int intHash) {
+    return delegate().getSegment(intHash);
+  }
+
+  @Override
+  public Eviction[] getSegments() {
+    return delegate().getSegments();
+  }
+
+  @Override
   public long removeAll() {
     return delegate().removeAll();
   }

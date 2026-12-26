@@ -14,6 +14,27 @@ import org.cache2k.core.SegmentedEviction;
 public class EvictionFactory {
 
   /**
+   * Constructs an eviction segment, e.g. {@code ClockProPlusEviction::new}.
+   */
+  @FunctionalInterface
+  public interface SegmentFactory {
+    Eviction create(HeapCacheForEviction hc, InternalEvictionListener listener, long maxSize,
+                    Weigher weigher, long maxWeight, boolean noChunking);
+  }
+
+  /**
+   * Eviction with {@link ClockProPlusEviction} segments.
+   *
+   * @see #constructEviction(InternalCacheBuildContext, HeapCacheForEviction,
+   *      InternalEvictionListener, Cache2kConfig, int, SegmentFactory)
+   */
+  public Eviction constructEviction(InternalCacheBuildContext<?, ?> ctx,
+                                    HeapCacheForEviction hc, InternalEvictionListener l,
+                                    Cache2kConfig config, int availableProcessors) {
+    return constructEviction(ctx, hc, l, config, availableProcessors, ClockProPlusEviction::new);
+  }
+
+  /**
    * Construct segmented or queued eviction. For the moment hard coded.
    * If capacity is at least 1000 we use 2 segments if 2 or more CPUs are available.
    * Segmenting the eviction only improves for lots of concurrent inserts or evictions,
@@ -21,7 +42,8 @@ public class EvictionFactory {
    */
   public Eviction constructEviction(InternalCacheBuildContext<?, ?> ctx,
                                     HeapCacheForEviction hc, InternalEvictionListener l,
-                                    Cache2kConfig config, int availableProcessors) {
+                                    Cache2kConfig config, int availableProcessors,
+                                    SegmentFactory segmentFactory) {
     boolean strictEviction = config.isStrictEviction();
     boolean boostConcurrency = config.isBoostConcurrency();
     long maximumWeight = config.getMaximumWeight();
@@ -51,7 +73,7 @@ public class EvictionFactory {
     long maxSize = EvictionFactory.determineMaxSize(entryCapacity, segmentCount);
     long maxWeight = EvictionFactory.determineMaxWeight(maximumWeight, segmentCount);
     for (int i = 0; i < segments.length; i++) {
-      segments[i]= new ClockProPlusEviction(hc, l, maxSize, weigher, maxWeight, strictEviction);
+      segments[i] = segmentFactory.create(hc, l, maxSize, weigher, maxWeight, strictEviction);
     }
     Eviction eviction = segmentCount == 1 ? segments[0] : new SegmentedEviction(segments);
     if (config.getIdleScanTime() != null) {

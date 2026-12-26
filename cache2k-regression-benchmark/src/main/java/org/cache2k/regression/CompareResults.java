@@ -20,6 +20,10 @@ import java.util.TreeMap;
  * Compares the JMH results of two versions, written by {@code run-regression.sh} as
  * {@code result-<version>-<round>.json} with the versions {@code base} and {@code new}.
  *
+ * <p>Secondary metrics, e.g. the counters of a benchmark or the results of a profiler, get a
+ * row of their own, the metric name after the benchmark name. For a metric whose name ends with
+ * {@code .max}, e.g. of {@link HeapProfiler}, a fork's sample is the maximum of its iterations.
+ *
  * <p>The mean of each fork is one sample. For each benchmark and parameter combination it prints
  * both means, the difference in percent and its 95% confidence interval (Welch's t-test). A
  * {@code *} marks a difference whose interval does not contain zero. With few forks the interval
@@ -66,26 +70,45 @@ public final class CompareResults {
   private static void addSamples(Map<String, Map<String, List<Double>>> samples,
                                  String version, Map<?, ?> result) {
     String benchmark = (String) result.get("benchmark");
-    String key = benchmark.substring(benchmark.lastIndexOf('.', benchmark.lastIndexOf('.') - 1) + 1)
-      + " | ";
+    String name = benchmark.substring(benchmark.lastIndexOf('.', benchmark.lastIndexOf('.') - 1) + 1);
+    String parameters = "";
     Map<?, ?> params = (Map<?, ?>) result.get("params");
     if (params != null) {
       StringBuilder sb = new StringBuilder();
       for (Map.Entry<?, ?> p : new TreeMap<>(params).entrySet()) {
         sb.append(sb.length() == 0 ? "" : " ").append(p.getKey()).append('=').append(p.getValue());
       }
-      key += sb;
+      parameters = sb.toString();
     }
-    Map<?, ?> metric = (Map<?, ?>) result.get("primaryMetric");
+    addMetric(samples, version, name + " | " + parameters, (Map<?, ?>) result.get("primaryMetric"));
+    Map<?, ?> secondary = (Map<?, ?>) result.get("secondaryMetrics");
+    if (secondary != null) {
+      for (Map.Entry<?, ?> m : secondary.entrySet()) {
+        addMetric(samples, version, name + ":" + m.getKey() + " | " + parameters,
+          (Map<?, ?>) m.getValue());
+      }
+    }
+  }
+
+  private static void addMetric(Map<String, Map<String, List<Double>>> samples,
+                                String version, String key, Map<?, ?> metric) {
+    Object rawData = metric.get("rawData");
+    if (!(rawData instanceof List)) {
+      return;
+    }
+    boolean max = key.substring(0, key.indexOf(" | ")).endsWith(".max");
     List<Double> list = samples.computeIfAbsent(key, k -> new LinkedHashMap<>())
       .computeIfAbsent(version, k -> new ArrayList<>());
-    for (Object fork : (List<?>) metric.get("rawData")) {
+    for (Object fork : (List<?>) rawData) {
       double sum = 0;
+      double maximum = Double.NEGATIVE_INFINITY;
       List<?> iterations = (List<?>) fork;
       for (Object v : iterations) {
-        sum += ((Number) v).doubleValue();
+        double d = ((Number) v).doubleValue();
+        sum += d;
+        maximum = Math.max(maximum, d);
       }
-      list.add(sum / iterations.size());
+      list.add(max ? maximum : sum / iterations.size());
     }
   }
 

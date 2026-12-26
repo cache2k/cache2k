@@ -432,6 +432,7 @@ public class Operations<K, V> {
           c.wantMutation();
           return;
         }
+        needsLoad = false;
         MutableEntryOnProgress<K, V> mutableEntry =
           new MutableEntryOnProgress<>(key, c, e, false);
         try {
