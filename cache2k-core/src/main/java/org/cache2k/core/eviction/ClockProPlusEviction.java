@@ -53,6 +53,8 @@ public class ClockProPlusEviction extends AbstractEviction {
   private Entry handHot;
 
   private Ghost[] ghosts;
+  /** See {@link #ghostSlot(int)}, 32 minus the bits of the table length */
+  private int ghostShift;
   private final Ghost ghostHead = new Ghost().shortCircuit();
   private int ghostSize = 0;
   private long hotMax = Long.MAX_VALUE;
@@ -67,6 +69,17 @@ public class ClockProPlusEviction extends AbstractEviction {
     handCold = null;
     handHot = null;
     ghosts = new Ghost[4];
+    ghostShift = 32 - 2;
+  }
+
+  /**
+   * Slot of a ghost: the upper bits of the hash times the golden ratio. {@link Entry#intHash()}
+   * is the key itself for int keys, and the segments split the entries by its lowest bits, so
+   * the lowest bits of a segment are all the same. The upper bits of the product depend on all
+   * bits of the hash, the lowest bits of a product only on the lowest bits of the hash.
+   */
+  private int ghostSlot(int hash) {
+    return (hash * 0x9E3779B9) >>> ghostShift;
   }
 
   private long sumUpListHits(Entry e) {
@@ -413,11 +426,7 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   private Ghost lookupGhost(int hash) {
-    Ghost[] tab = ghosts;
-    int n = tab.length;
-    int mask = n - 1;
-    int idx = hash & (mask);
-    Ghost e = tab[idx];
+    Ghost e = ghosts[ghostSlot(hash)];
     while (e != null) {
       if (e.hash == hash) {
         return e;
@@ -430,8 +439,7 @@ public class ClockProPlusEviction extends AbstractEviction {
   private void insertGhost(Ghost e2, int hash) {
     Ghost[] tab = ghosts;
     int n = tab.length;
-    int mask = n - 1;
-    int idx = hash & (mask);
+    int idx = ghostSlot(hash);
     e2.another = tab[idx];
     tab[idx] = e2;
     ghostSize++;
@@ -444,13 +452,11 @@ public class ClockProPlusEviction extends AbstractEviction {
   private void expand() {
     Ghost[] tab = ghosts;
     int n = tab.length;
-    int mask;
-    int idx;
     Ghost[] newTab = new Ghost[n * 2];
-    mask = newTab.length - 1;
+    ghostShift--;
     for (Ghost g : tab) {
       while (g != null) {
-        idx = g.hash & mask;
+        int idx = ghostSlot(g.hash);
         Ghost next = g.another;
         g.another = newTab[idx];
         newTab[idx] = g;
@@ -462,9 +468,7 @@ public class ClockProPlusEviction extends AbstractEviction {
 
   private boolean removeGhost(Ghost g, int hash) {
     Ghost[] tab = ghosts;
-    int n = tab.length;
-    int mask = n - 1;
-    int idx = hash & (mask);
+    int idx = ghostSlot(hash);
     Ghost e = tab[idx];
     if (e == g) {
       tab[idx] = e.another;
