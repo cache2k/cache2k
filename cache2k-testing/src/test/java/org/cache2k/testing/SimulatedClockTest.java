@@ -42,13 +42,12 @@ public class SimulatedClockTest {
     clock.schedule(new Event(2), 7);
     clock.schedule(new Event(1), 1);
     assertThat(trigger.get()).isEqualTo(0);
-    clock.sleep(0);
-    assertThat(trigger.get()).isEqualTo(1);
-    clock.sleep(0);
-    assertThat(trigger.get()).isEqualTo(2);
-    clock.sleep(0);
-    assertThat(trigger.get()).isEqualTo(3);
-    clock.sleep(0);
+    sleep0UntilTriggered(1);
+    sleep0UntilTriggered(2);
+    sleep0UntilTriggered(3);
+    for (int i = 0; i < 3; i++) {
+      clock.sleep(0);
+    }
     assertThat(trigger.get()).isEqualTo(3);
   }
 
@@ -58,8 +57,18 @@ public class SimulatedClockTest {
     clock.schedule(new Event(-1), 0);
     clock.schedule(new Event(-1), 0);
     clock.schedule(new Event(-1), 0);
-    clock.sleep(0);
-    assertThat(trigger.get()).isEqualTo(3);
+    sleep0UntilTriggered(3);
+  }
+
+  /**
+   * {@code sleep(0)} runs an event in the future at the third call: it stops one tick before
+   * the event and at its time, so a check sees the state right before it.
+   */
+  private void sleep0UntilTriggered(int expected) throws InterruptedException {
+    for (int i = 0; i < 4 && trigger.get() < expected; i++) {
+      clock.sleep(0);
+    }
+    assertThat(trigger.get()).isEqualTo(expected);
   }
 
   @Test
@@ -96,7 +105,9 @@ public class SimulatedClockTest {
         clock.schedule(() -> {
           throw new ExpectedException();
         }, 0);
-        clock.sleep(0);
+        for (int i = 0; i < 3; i++) {
+          clock.sleep(0);
+        }
       }
     ).isInstanceOf(ExpectedException.class);
   }

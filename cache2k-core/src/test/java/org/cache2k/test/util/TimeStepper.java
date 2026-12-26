@@ -27,9 +27,12 @@ public class TimeStepper {
    * some CPU time to other tasks.
    */
   public void await(String description, long timeoutMillis, Condition c) {
+    if (c.check()) {
+      return;
+    }
     long t0 = clock.ticks();
     try {
-      while (!c.check()) {
+      do {
         if (t0 + timeoutMillis < clock.ticks()) {
           if (description != null) {
             throw new TimeoutException("waiting for " + timeoutMillis + " milliseconds for event '" + description + "'");
@@ -38,7 +41,7 @@ public class TimeStepper {
           }
         }
         clock.sleep(0);
-      }
+      } while (!c.check());
     } catch (InterruptedException ex) {
       Thread.currentThread().interrupt();
       throw new RuntimeException(ex);

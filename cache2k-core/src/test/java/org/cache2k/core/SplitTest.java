@@ -130,6 +130,29 @@ public class SplitTest {
   }
 
   /**
+   * The split through the inserts, without threads: two inserts in flight at once give a peak
+   * of 2, so the segment asks for 2 × 200% = 4 segments; the next insert splits it.
+   */
+  @Test
+  public void twoInsertsInFlightSplit() {
+    Cache<Integer, Integer> cache = cache(1000);
+    fill(cache, 300);
+    SegmentedEviction eviction = eviction(cache);
+    Object first = eviction.evictEventuallyBeforeInsertOnSegment(0);
+    Object second = eviction.evictEventuallyBeforeInsertOnSegment(0);
+    assertThat(eviction.getMetrics().getPeakInFlight()).isEqualTo(2);
+    eviction.completeEviction(0, first);
+    eviction.completeEviction(0, second);
+    assertThat(segments(cache)).isEqualTo(1);
+    cache.put(300, 300);
+    assertThat(segments(cache)).isEqualTo(2);
+    fill(cache, 600);
+    assertThat(segments(cache)).as("4 segments for a peak of 2, not more").isEqualTo(4);
+    checkIntegrity(cache, 600);
+    cache.close();
+  }
+
+  /**
    * A thread that routed before the split calls the old segment with a hash that moved: the
    * selection, the submit and the removal are handed back to the router and end in the new
    * segment.

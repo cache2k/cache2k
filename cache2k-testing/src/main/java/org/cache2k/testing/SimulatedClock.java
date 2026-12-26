@@ -5,6 +5,7 @@ package org.cache2k.testing;
 
 import org.cache2k.operation.Scheduler;
 import org.cache2k.operation.TimeReference;
+import org.cache2k.testing.category.TimingTests;
 
 import java.time.Duration;
 import java.util.Map;
@@ -63,7 +64,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   /**
    * If an executor is wrapped, the number of tasks that are waiting or executing.
    */
-  private final AtomicInteger tasksWaitingForExecution = new AtomicInteger(0);
+  private int tasksWaitingForExecution = 0;
 
   /**
    * Lock and wait object, if we want to wait until all parallel tasks are executed.
@@ -159,7 +160,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   }
 
   /**
-   * A sleep of {@code 0} waits an undefined amount of time, running scheduled tasks.
+   * A sleep of {@code 0} waits an undefined amount of time, possibly running scheduled tasks.
    * A value greater then {@code 0}s advances the time just by the specified amount.
    */
   @Override
@@ -169,7 +170,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
       return;
     }
     if (ticks < 0) {
-      waitForTaskExecution();
+      settle();
       return;
     }
     if (ticks == 0) {
@@ -180,6 +181,22 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
     long wakeupTime = ticks() + ticks;
     assert wakeupTime > 0;
     progressAndRunEvents(wakeupTime);
+  }
+
+  /**
+   * Wait for all tasks to execute. Right now there is no absolute timeout, so this will
+   * block if some tasks are still pending.
+   */
+  public void settle() throws InterruptedException {
+    for (;;) {
+      synchronized (parallelExecutionsWaiter) {
+        if (tasksWaitingForExecution > 0) {
+          parallelExecutionsWaiter.wait();
+        } else {
+          return;
+        }
+      }
+    }
   }
 
   /**
@@ -200,30 +217,46 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   /**
    * Sleep(0) means sleep until something happens, so we
    * wait for tasks to be executed or the next timer event.
+   *
+   * <p>While tasks are executing, this waits a little and returns without moving the time, also
+   * if tasks are still running, so the caller checks the state while the operation is in
+   * progress. Waiting until all tasks are done would test only the end state.
    */
   private void sleep0() throws InterruptedException {
-    final int waitingTasks = tasksWaitingForExecution.get();
-    if (waitingTasks > 0) {
-      // Wait until all tasks are executed. Otherwise, it is a busy loop
-      // calling ticks() which may make time pass untypically fast
-      waitForTaskExecution();
+    if (getTasksWaitingForExecutionCount() > 0) {
+      // not a busy loop: wait until all tasks are done, at most a few millis
+      waitForTaskExecutionOnce();
       return;
     }
-    // 0 could be legal for immediate execution
-    long nextTime = progressAndRunEvents(-1);
-    if (nextTime >= 0) {
-      progressAndRunEvents(nextTime);
+    Event e = nextEvent();
+    long now = rawTicks();
+    if (e == null) {
+      // nothing will happen anymore. sleep faster.
+      moveForward(now + 1);
       return;
     }
-    // nothing will happen anymore. sleep faster.
-    moveForward(rawTicks() + 1);
+    if (e.time <= now) {
+      runEvent(e);
+      return;
+    }
+    // move forward to the next event, or in 1 tick increments if event is lagging
+    putBack(e);
+    if (e.requestedWakeupTime - 1 <= now) {
+      moveForward(now + 1);
+      return;
+    }
+    moveForward(e.requestedWakeupTime - 1);
   }
 
-  private void waitForTaskExecution() throws InterruptedException {
-    while (tasksWaitingForExecution.get() > 0) {
-      synchronized (parallelExecutionsWaiter) {
-        // wake up after 5 millis, since getting the notification is not
-        // guaranteed, the counter decrement does not happen in the synchronized block
+  /**
+   * For sleep0: This waits a bit if there is parallel execution going on.
+   * We want to avoid busy wait, because of test execution time, however, we don't want to
+   * wait until the execution is finished to do proper testing.
+   */
+  private void waitForTaskExecutionOnce() throws InterruptedException {
+    synchronized (parallelExecutionsWaiter) {
+      if (tasksWaitingForExecution > 0) {
+        // allow cycling, although the task is not finished yet to possibly see intermediate state
         parallelExecutionsWaiter.wait(5);
       }
     }
@@ -233,17 +266,49 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
     return new WrappedExecutor(ex);
   }
 
+  /**
+   * Clear any upcoming tasks and wait for executing tasks to finish because
+   * any outstanding task may schedule tasks again.
+   */
   public void reset() {
     while (true) {
       structureLock.lock();
       try {
         tree.clear();
-        if (tasksWaitingForExecution.get() == 0) {
+        if (getTasksWaitingForExecutionCount() == 0) {
           break;
         }
       } finally {
         structureLock.unlock();
       }
+      try {
+        waitForTaskExecutionOnce();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private Event nextEvent() {
+    Map.Entry<Event, Event> e;
+    structureLock.lock();
+    try {
+      e = tree.pollFirstEntry();
+      if (e != null) {
+        return e.getKey();
+      }
+    } finally {
+      structureLock.unlock();
+    }
+    return null;
+  }
+
+  private void putBack(Event e) {
+    structureLock.lock();
+    try {
+      tree.put(e, e);
+    } finally {
+      structureLock.unlock();
     }
   }
 
@@ -252,9 +317,8 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
    *
    * @param time time until events should be notified, inclusive.
    *             -1 to execute no events and return next scheduled time
-   * @return next schedule time or -1 if no more events
    */
-  private long progressAndRunEvents(long time) {
+  private void progressAndRunEvents(long time) {
     while (true) {
       Event u;
       Map.Entry<Event, Event> e;
@@ -265,23 +329,28 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
           u = e.getKey();
           if (u.time > time) {
             tree.put(u, u);
-            moveForward(time);
-            return u.time;
+            break;
           }
         } else {
           break;
         }
-        moveForward(u.time);
       } finally {
         structureLock.unlock();
       }
-      runEvent(e.getKey());
-      // maybe only run one event per step?
+      moveForward(u.time);
+      runEvent(u);
+      // loop until all events are executed up to that time
+      // this is for sleep(delta > 0), where the test does not want to
+      // see things going on within that delta
     }
     moveForward(time);
-    return -1;
+    return;
   }
 
+  /**
+   * Execute in calling thread always, which give semi deterministic behavior
+   * there might be additional started tasks on other executors
+   */
   private void runEvent(Event e) {
     e.action.run();
   }
@@ -313,7 +382,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
     try {
       return "clock#" + Integer.toString(hashCode(), 36) +
         "{time=" + now + ", tasksWaitingForExecution=" +
-        tasksWaitingForExecution.get() + ", events=" + tree + "}";
+        getTasksWaitingForExecutionCount() + ", events=" + tree + "}";
     } finally {
       structureLock.unlock();
     }
@@ -322,11 +391,16 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
   static class Event implements Comparable<Event> {
 
     final int number;
+    /** The actual time requested by the timer */
     final long requestedWakeupTime;
+    /** The time when we will execute, may lag a bit */
     final long time;
     final Runnable action;
 
     Event(int sequenceNumber, long requestedWakeupTime, long time, Runnable action) {
+      if (time < requestedWakeupTime) {
+        throw new IllegalArgumentException("execution time must be after or equal requested time, execution time=" + time + ", requested time=" + requestedWakeupTime);
+      }
       this.number = sequenceNumber;
       this.time = time;
       this.requestedWakeupTime = requestedWakeupTime;
@@ -356,17 +430,26 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
     return time == Long.MAX_VALUE ? "eternal" : Long.toString(time);
   }
 
+  private void taskAboutToBeScheduled() {
+    synchronized (parallelExecutionsWaiter) {
+      tasksWaitingForExecution++;
+    }
+
+  }
+
   private void taskFinished() {
-    int v = tasksWaitingForExecution.decrementAndGet();
-    if (v == 0) {
-      synchronized (parallelExecutionsWaiter) {
+    synchronized (parallelExecutionsWaiter) {
+      tasksWaitingForExecution--;
+      if (tasksWaitingForExecution == 0) {
         parallelExecutionsWaiter.notifyAll();
       }
     }
   }
 
   public int getTasksWaitingForExecutionCount() {
-    return tasksWaitingForExecution.get();
+    synchronized (parallelExecutionsWaiter) {
+      return tasksWaitingForExecution;
+    }
   }
 
   class WrappedExecutor implements Executor {
@@ -379,7 +462,7 @@ public class SimulatedClock extends TimeReference.Milliseconds implements Schedu
 
     @Override
     public void execute(Runnable r) {
-      tasksWaitingForExecution.incrementAndGet();
+      taskAboutToBeScheduled();
       try {
         executor.execute(() -> {
           // restore, the executor may run the task in the calling thread, e.g. the test thread
