@@ -30,25 +30,38 @@ public class StampedHash<K, V> {
    */
   private static final int HASH_LOAD_PERCENT = 64;
 
-  private static final int LOCK_SEGMENTS;
-  private static final int LOCK_MASK;
+  /**
+   * The table has at least this many slots per segment. At least one: two writers of one
+   * bucket must hold the same segment lock. More, so the chains of a segment spread.
+   */
+  private static final int MIN_SLOTS_PER_SEGMENT = 4;
 
-  /** Upper bound of the lock segments, so a cache stays small on hosts with many CPUs */
-  private static final int MAX_LOCK_SEGMENTS = 256;
+  /** Upper bound of {@link #MAX_LOCK_SEGMENTS}, so a cache stays small on hosts with many CPUs */
+  private static final int MAX_LOCK_SEGMENTS_BOUND = 256;
 
-  /*
-   * Eight segments per CPU (rounded down to a power of two), 32 with 4 CPUs. A load with
-   * eviction writes two or three segments, the insert and the removal of the evicted
-   * entries, and a lookup falls back to the read lock when a write intervenes; with 2 per
-   * CPU the threads waited on the segment locks most of the time.
+  /**
+   * Lock segments a table grows to under contention: eight per CPU (rounded down to a power
+   * of two), 32 with 4 CPUs, at most {@value #MAX_LOCK_SEGMENTS_BOUND}. A load with eviction
+   * writes two or three segments, the insert and the removal of the evicted entries, and a
+   * lookup falls back to the read lock when a write intervenes; with 2 per CPU the threads
+   * waited on the segment locks most of the time.
    * GraalVM: This runs at runtime, see native-image.properties
    */
-  static {
-    int ncpu = Runtime.getRuntime().availableProcessors();
-    LOCK_SEGMENTS =
-      Math.min(MAX_LOCK_SEGMENTS, 8 << (31 - Integer.numberOfLeadingZeros(ncpu)));
-    LOCK_MASK = LOCK_SEGMENTS - 1;
-  }
+  static final int MAX_LOCK_SEGMENTS = Math.min(MAX_LOCK_SEGMENTS_BOUND,
+    8 << (31 - Integer.numberOfLeadingZeros(Runtime.getRuntime().availableProcessors())));
+
+  /**
+   * Lock segments of a new table. A segment is padded to its own cache line, with 256 of them
+   * an empty cache took 28 KB, which many caches used by one thread each pay for nothing. The
+   * segments double when writers wait, see {@link #lockSegment(int)}.
+   */
+  static final int INITIAL_LOCK_SEGMENTS = Math.min(8, MAX_LOCK_SEGMENTS);
+
+  /**
+   * Writes of one segment that had to wait for its lock before the segments double. Counted
+   * per segment, in the line the waiting thread writes anyway.
+   */
+  static final int GROW_AFTER_CONTENDED = 32;
 
   /**
    * Counts clear and close operation on the hash.
@@ -65,8 +78,15 @@ public class StampedHash<K, V> {
   private long segmentShare;
 
   private Entry<K, V>[] entries;
-  /** The lock of each segment, together with its size */
-  private final Segment[] locks;
+  /**
+   * The lock of each segment, together with its size. Replaced by a larger array when the
+   * segments grow, see {@link #growSegments()}. Volatile, so the new segments are published
+   * safely; a thread that took a lock of the old array sees the replacement and tries again.
+   */
+  private volatile Segment[] locks;
+
+  /** Set when a segment saw enough contention, the next {@link #checkExpand(int)} grows */
+  private boolean growSegments;
 
   /** Cache reference, only used for CacheClosedException */
   private final Cache<?, ?> maybeClosedCache;
@@ -79,16 +99,21 @@ public class StampedHash<K, V> {
   }
 
   {
-    locks = new Segment[LOCK_SEGMENTS];
-    for (int i = 0; i < LOCK_SEGMENTS; i++) {
-      locks[i] = new Segment();
-    }
+    locks = newSegments(INITIAL_LOCK_SEGMENTS);
     initArray();
+  }
+
+  private static Segment[] newSegments(int n) {
+    Segment[] a = new Segment[n];
+    for (int i = 0; i < n; i++) {
+      a[i] = new Segment();
+    }
+    return a;
   }
 
   @SuppressWarnings("unchecked")
   private void initArray() {
-    int len = Math.max(INITIAL_HASH_SIZE, LOCK_SEGMENTS * 4);
+    int len = Math.max(INITIAL_HASH_SIZE, locks.length * MIN_SLOTS_PER_SEGMENT);
     entries = new Entry[len];
     calcMaxFill();
   }
@@ -116,8 +141,14 @@ public class StampedHash<K, V> {
     return segmentShare;
   }
 
+  /** For testing */
+  int getSegmentCount() {
+    return locks.length;
+  }
+
   private void calcMaxFill() {
-    segmentShare = getEntryCapacity() / LOCK_SEGMENTS;
+    Segment[] locks = this.locks;
+    segmentShare = getEntryCapacity() / locks.length;
     for (Segment l : locks) {
       l.checkSize = segmentShare;
     }
@@ -128,8 +159,7 @@ public class StampedHash<K, V> {
    */
   public Entry<K, V> lookup(K key, int hash, long keyValue) {
     Segment[] locks = this.locks;
-    int si = hash & LOCK_MASK;
-    StampedLock l = locks[si];
+    StampedLock l = locks[hash & (locks.length - 1)];
     long stamp = l.tryOptimisticRead();
     Entry<K, V>[] tab = entries;
     if (tab == null) {
@@ -142,7 +172,7 @@ public class StampedHash<K, V> {
     e = tab[idx];
     for (;;) {
       if (e == null) {
-        if (l.validate(stamp)) { return null; }
+        if (l.validate(stamp) && locks == this.locks) { return null; }
         break;
       }
       if (e.hashCode == keyValue && keyObjIsEqual(key, e)) {
@@ -150,16 +180,28 @@ public class StampedHash<K, V> {
       }
       e = e.another;
     }
-    stamp = l.readLock();
+    return lookupWithReadLock(key, hash, keyValue);
+  }
+
+  private Entry<K, V> lookupWithReadLock(K key, int hash, long keyValue) {
+    Segment[] locks;
+    StampedLock l;
+    long stamp;
+    for (;;) {
+      locks = this.locks;
+      l = locks[hash & (locks.length - 1)];
+      stamp = l.readLock();
+      if (locks == this.locks) {
+        break;
+      }
+      l.unlockRead(stamp);
+    }
     try {
-      tab = entries;
+      Entry<K, V>[] tab = entries;
       if (tab == null) {
         throw new CacheClosedException(maybeClosedCache);
       }
-      n = tab.length;
-      mask = n - 1;
-      idx = hash & (mask);
-      e = tab[idx];
+      Entry<K, V> e = tab[hash & (tab.length - 1)];
       while (e != null) {
         if (e.hashCode == keyValue && (keyObjIsEqual(key, e))) {
           return e;
@@ -188,7 +230,6 @@ public class StampedHash<K, V> {
    */
   public Entry<K, V> insertWithinLock(Entry<K, V> e, int hash, long keyValue) {
     K key = e.getKeyObj();
-    int si = hash & LOCK_MASK;
     Entry<K, V> f; Object ek; Entry<K, V>[] tab = entries;
     if (tab == null) {
       throw new CacheClosedException(maybeClosedCache);
@@ -203,7 +244,7 @@ public class StampedHash<K, V> {
     }
     e.another = tab[idx];
     tab[idx] = e;
-    locks[si].size++;
+    segment(hash).size++;
     return e;
   }
 
@@ -224,7 +265,10 @@ public class StampedHash<K, V> {
    * insert after giving up the lock.
    */
   public void checkExpand(int hash) {
-    Segment s = locks[hash & LOCK_MASK];
+    if (growSegments) {
+      growSegments(true);
+    }
+    Segment s = segment(hash);
     long size = s.size;
     if (size <= s.checkSize) {
       return;
@@ -247,8 +291,41 @@ public class StampedHash<K, V> {
     return sum;
   }
 
-  public StampedLock getSegmentLock(int hash) {
-    return locks[hash & LOCK_MASK];
+  private Segment segment(int hash) {
+    Segment[] locks = this.locks;
+    return locks[hash & (locks.length - 1)];
+  }
+
+  /**
+   * Take the write lock of the segment of the hash, release it with {@link #unlockSegment}.
+   * A writer that has to wait counts it in the segment, enough of them double the segments,
+   * after the operation, see {@link #checkExpand(int)}.
+   */
+  public StampedLock lockSegment(int hash) {
+    for (;;) {
+      Segment[] locks = this.locks;
+      Segment s = locks[hash & (locks.length - 1)];
+      long stamp = s.tryWriteLock();
+      boolean contended = stamp == 0;
+      if (contended) {
+        stamp = s.writeLock();
+      }
+      if (locks != this.locks) {
+        s.unlockWrite(stamp);
+        continue;
+      }
+      if (contended && ++s.contended >= GROW_AFTER_CONTENDED
+        && locks.length < MAX_LOCK_SEGMENTS) {
+        s.contended = 0;
+        growSegments = true;
+      }
+      return s;
+    }
+  }
+
+  /** Release the lock taken by {@link #lockSegment(int)} */
+  public void unlockSegment(StampedLock l) {
+    l.tryUnlockWrite();
   }
 
   /**
@@ -258,10 +335,7 @@ public class StampedHash<K, V> {
    */
   public boolean remove(Entry<K, V> e) {
     int hash = spreadHashFromEntry(e.hashCode);
-    Segment[] locks = this.locks;
-    int si = hash & LOCK_MASK;
-    StampedLock l = locks[si];
-    long stamp = l.writeLock();
+    StampedLock l = lockSegment(hash);
     try {
       Entry<K, V> f; Entry<K, V>[] tab = entries;
       if (tab == null) {
@@ -271,26 +345,25 @@ public class StampedHash<K, V> {
       f = tab[idx];
       if (f == e) {
         tab[idx] = f.another;
-        locks[si].size--;
+        segment(hash).size--;
         return true;
       }
       while (f != null) {
         Entry<K, V> another = f.another;
         if (another == e) {
           f.another = another.another;
-          locks[si].size--;
+          segment(hash).size--;
           return true;
         }
         f = another;
       }
     } finally {
-      l.unlockWrite(stamp);
+      unlockSegment(l);
     }
     return false;
   }
 
   public boolean removeWithinLock(Entry<K, V> e, int hash) {
-    int si = hash & LOCK_MASK;
     Entry<K, V> f; Entry<K, V>[] tab = entries;
     if (tab == null) {
       throw new CacheClosedException(maybeClosedCache);
@@ -299,14 +372,14 @@ public class StampedHash<K, V> {
     f = tab[idx];
     if (f == e) {
       tab[idx] = f.another;
-      locks[si].size--;
+      segment(hash).size--;
       return true;
     }
     while (f != null) {
       Entry<K, V> another = f.another;
       if (another == e) {
         f.another = another.another;
-        locks[si].size--;
+        segment(hash).size--;
         return true;
       }
       f = another;
@@ -331,24 +404,68 @@ public class StampedHash<K, V> {
   }
 
   /**
-   * Index of the lock segment of the hash, for a subclass that keeps state per segment,
-   * guarded by the segment lock, see {@link #uncountedWithinLock(int)}.
+   * Count an entry of the segment of the hash that is not counted in the size of the cache,
+   * e.g. a stub, or one that is counted again. The entry stays in the table. The segment lock
+   * is held.
    */
-  protected static int segmentIndex(int hash) {
-    return hash & LOCK_MASK;
-  }
-
-  /** Number of lock segments, see {@link #segmentIndex(int)} */
-  protected static int segmentCount() {
-    return LOCK_SEGMENTS;
+  protected void countUncountedWithinLock(int hash, int delta) {
+    Segment s = segment(hash);
+    s.uncounted += delta;
+    assert s.uncounted >= 0;
   }
 
   /**
-   * Entries of the segment not counted in the size of the cache, e.g. stubs. Read with the lock
-   * of the segment held or within its optimistic read.
+   * The entry is not counted in the size of the cache, see
+   * {@link #countUncountedWithinLock(int, int)}. Called with all segment locks held, when the
+   * segments grow and their counts are taken anew.
    */
-  protected long uncountedWithinLock(int segmentIndex) {
-    return 0;
+  protected boolean isUncountedWithGlobalLock(Entry<K, V> e) {
+    return false;
+  }
+
+  /**
+   * Double the segments, all locks held, and count the entries of each new segment anew. At
+   * most a few times per cache, up to {@link #MAX_LOCK_SEGMENTS}. No lock may be held, the
+   * old locks are released only after the new ones are published, a thread that waits for one
+   * of them sees the new array and tries again.
+   *
+   * @param requested only if still requested: threads that saw the request at the same time
+   *                  grow once
+   */
+  void growSegments(boolean requested) {
+    long[] stamps = lockAll();
+    Segment[] old = locks;
+    try {
+      if (requested && !growSegments) {
+        return;
+      }
+      growSegments = false;
+      Entry<K, V>[] tab = entries;
+      if (old.length >= MAX_LOCK_SEGMENTS || tab == null) {
+        return;
+      }
+      Segment[] grown = newSegments(old.length * 2);
+      while (entries.length < grown.length * MIN_SLOTS_PER_SEGMENT) {
+        rehash();
+      }
+      tab = entries;
+      int mask = grown.length - 1;
+      for (Entry<K, V> e : tab) {
+        for (; e != null; e = e.another) {
+          Segment s = grown[spreadHashFromEntry(e.hashCode) & mask];
+          s.size++;
+          if (isUncountedWithGlobalLock(e)) {
+            s.uncounted++;
+          }
+        }
+      }
+      locks = grown;
+      calcMaxFill();
+    } finally {
+      for (int i = 0; i < old.length; i++) {
+        old[i].unlockWrite(stamps[i]);
+      }
+    }
   }
 
   /**
@@ -370,14 +487,20 @@ public class StampedHash<K, V> {
    * Acquire all segment locks and return an array with the lock stamps.
    */
   private long[] lockAll() {
-    Segment[] locks = this.locks;
-    int sn = locks.length;
-    long[] stamps = new long[this.locks.length];
-    for (int i = 0; i < sn; i++) {
-      StampedLock l = locks[i];
-      stamps[i] = l.writeLock();
+    for (;;) {
+      Segment[] locks = this.locks;
+      int sn = locks.length;
+      long[] stamps = new long[sn];
+      for (int i = 0; i < sn; i++) {
+        stamps[i] = locks[i].writeLock();
+      }
+      if (locks == this.locks) {
+        return stamps;
+      }
+      for (int i = 0; i < sn; i++) {
+        locks[i].unlockWrite(stamps[i]);
+      }
     }
-    return stamps;
   }
 
   /**
@@ -429,23 +552,27 @@ public class StampedHash<K, V> {
 
   /**
    * Number of hash table entries without the uncounted ones, the size of the cache, see
-   * {@link #uncountedWithinLock(int)}. Uses locking to read the latest changes and consistent
-   * long values for 32 bit systems. May not be called when lock is held.
+   * {@link #countUncountedWithinLock(int, int)}. Uses locking to read the latest changes and
+   * consistent long values for 32 bit systems. May not be called when lock is held.
    */
   public long getSize() {
-    long sum = 0;
-    for (int i = 0; i < locks.length; i++) {
-      Segment s = locks[i];
-      long stamp = s.tryOptimisticRead();
-      long v = s.size - uncountedWithinLock(i);
-      if (!s.validate(stamp)) {
-        stamp = s.readLock();
-        v = s.size - uncountedWithinLock(i);
-        s.unlockRead(stamp);
+    for (;;) {
+      Segment[] locks = this.locks;
+      long sum = 0;
+      for (Segment s : locks) {
+        long stamp = s.tryOptimisticRead();
+        long v = s.size - s.uncounted;
+        if (!s.validate(stamp)) {
+          stamp = s.readLock();
+          v = s.size - s.uncounted;
+          s.unlockRead(stamp);
+        }
+        sum += v;
       }
-      sum += v;
+      if (locks == this.locks) {
+        return sum;
+      }
     }
-    return sum;
   }
 
   /**
@@ -453,8 +580,8 @@ public class StampedHash<K, V> {
    */
   public long getUncountedWithGlobalLock() {
     long sum = 0;
-    for (int i = 0; i < locks.length; i++) {
-      sum += uncountedWithinLock(i);
+    for (Segment s : locks) {
+      sum += s.uncounted;
     }
     return sum;
   }
@@ -485,6 +612,7 @@ public class StampedHash<K, V> {
   public void clearWhenLocked() {
     for (Segment l : locks) {
       l.size = 0;
+      l.uncounted = 0;
     }
     clearOrCloseCount++;
     initArray();
@@ -536,9 +664,13 @@ public class StampedHash<K, V> {
   @SuppressWarnings("unused")
   static final class Segment extends StampedLock {
     long size;
+    /** Entries in {@link #size} not counted in the size of the cache */
+    long uncounted;
     /** Check the total size when the segment grows above, see {@link #checkExpand(int)} */
     long checkSize;
-    long p1, p2, p3, p4, p5, p6, p7;
+    /** Writers that waited for the lock, see {@link #lockSegment(int)} */
+    int contended;
+    long p1, p2, p3, p4, p5;
   }
 
 }

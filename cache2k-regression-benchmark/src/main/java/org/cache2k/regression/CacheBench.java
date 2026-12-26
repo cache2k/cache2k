@@ -34,7 +34,7 @@ public class CacheBench {
   @Param({"Integer", "Long", "String"})
   public String keyType;
 
-  @Param({"1000", "100000", "1000000"})
+  @Param({"1000", "10000", "100000", "1000000"})
   public int entryCount;
 
   /** One key object per entry, so a hit reads no more than the cache needs */

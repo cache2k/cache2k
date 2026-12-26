@@ -770,8 +770,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     timing.cancelExpiryTimer(e);
     int hc = spreadHashFromEntry(e);
     boolean removed;
-    StampedLock l = hash.getSegmentLock(hc);
-    long stamp = l.writeLock();
+    StampedLock l = hash.lockSegment(hc);
     try {
       removed = hash.removeWithinLock(e, hc);
       assert !(clearedTime == 0) || removed;
@@ -780,7 +779,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
         eviction.removeWithoutTriggeringEviction(e, reason);
       }
     } finally {
-      l.unlockWrite(stamp);
+      hash.unlockSegment(l);
     }
     checkForHashCodeChange(e);
     return removed;
@@ -1561,13 +1560,12 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     try {
       synchronized (e) {
         int clearCount;
-        StampedLock l = hash.getSegmentLock(hc);
-        long stamp = l.writeLock();
+        StampedLock l = hash.lockSegment(hc);
         try {
           e2 = hash.insertWithinLock(e, hc, val);
           clearCount = hash.getClearOrCloseCount();
         } finally {
-          l.unlockWrite(stamp);
+          hash.unlockSegment(l);
         }
         if (e == e2) {
           Object pending = pendingEviction;

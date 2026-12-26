@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 public class PrimitiveBench {
 
-  @Param({"1000", "100000", "1000000"})
+  @Param({"1000", "10000", "100000", "1000000"})
   public int entryCount;
 
   IntCache<Integer> intCache;

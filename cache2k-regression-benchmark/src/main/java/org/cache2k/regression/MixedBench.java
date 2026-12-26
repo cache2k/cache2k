@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 public class MixedBench {
 
-  @Param({"1000", "100000", "1000000"})
+  @Param({"1000", "10000", "100000", "1000000"})
   public int entryCount;
 
   Cache<Integer, Integer> intCache;
