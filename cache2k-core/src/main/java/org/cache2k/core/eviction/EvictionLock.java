@@ -18,8 +18,10 @@ import java.util.function.Consumer;
  * in production. A second acquisition by the same thread fails with an {@link AssertionError}
  * instead of hanging.
  *
- * <p>Environment variable {@value #ENV_SKIP}: {@code on} or {@code off}, off if unset. Read once,
- * initialized at run time in a GraalVM native image, see {@code native-image.properties}.
+ * <p>Environment variables, read once, initialized at run time in a GraalVM native image, see
+ * {@code native-image.properties}: {@value #ENV_SKIP}, {@code on} or {@code off}, off if unset;
+ * {@value #ENV_SEGMENT_PERCENT}, segments per inserting thread in percent, see
+ * {@link #SEGMENT_PERCENT}.
  */
 public final class EvictionLock extends StampedLock {
 
@@ -33,6 +35,18 @@ public final class EvictionLock extends StampedLock {
    */
   public static final boolean SKIP_WHEN_BUSY =
     onOff(System.getenv(ENV_SKIP), Log.getLog(EvictionLock.class)::warn);
+
+  public static final String ENV_SEGMENT_PERCENT = "CACHE2K_EVICTION_SEGMENT_PERCENT";
+
+  public static final int DEFAULT_SEGMENT_PERCENT = 200;
+
+  /**
+   * Segments per inserting thread in percent: a segment splits while its share of the segments
+   * is below the peak of the inserts in flight times this. Above 100, since hash routing does
+   * not give each thread its own segment, threads still meet in a segment.
+   */
+  public static final int SEGMENT_PERCENT =
+    percent(System.getenv(ENV_SEGMENT_PERCENT), Log.getLog(EvictionLock.class)::warn);
 
   private Thread owner;
   /** Inserts between their selection and their end, see {@link #insertStarted()} */
@@ -102,6 +116,26 @@ public final class EvictionLock extends StampedLock {
       warn.accept(ENV_SKIP + "=" + value + " ignored, expected on or off");
     }
     return false;
+  }
+
+  static int percent(@Nullable String value, Consumer<String> warn) {
+    if (value == null || value.trim().isEmpty()) {
+      return DEFAULT_SEGMENT_PERCENT;
+    }
+    try {
+      int v = Integer.parseInt(value.trim());
+      if (v > 0) {
+        return v;
+      }
+    } catch (NumberFormatException ignore) {
+    }
+    warn.accept(ENV_SEGMENT_PERCENT + "=" + value + " ignored, expected a positive number");
+    return DEFAULT_SEGMENT_PERCENT;
+  }
+
+  /** A new segment of a split starts with the peak of the segment it came from */
+  void startWithPeakOf(EvictionLock other) {
+    peakInFlight = other.peakInFlight;
   }
 
   private boolean setOwner() {

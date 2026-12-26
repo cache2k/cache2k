@@ -4,92 +4,180 @@
 package org.cache2k.core;
 
 import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.eviction.EvictionFactory;
 import org.cache2k.core.eviction.EvictionMetrics;
+import org.jspecify.annotations.Nullable;
 
+import java.util.Arrays;
+import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
 /**
  * Forwards eviction operations to segments based on the hash code.
+ *
+ * <p>Either a fixed number of segments, or segments that split when more threads insert at the
+ * same time, in the style of extendible hashing: segment {@code i} of {@code n} splits into
+ * {@code i} and {@code i + n} by the next bit of the hash, the routing array doubles if needed,
+ * and a segment that did not split yet is in several slots of it. Routing stays
+ * {@code hash & (length - 1)}. A split holds the monitor of this object and the lock of the
+ * segment. So do {@link #runLocked} and {@link #changeCapacity}, then no split runs under them.
  *
  * @author Jens Wilke
  */
 @SuppressWarnings("rawtypes")
 public class SegmentedEviction implements Eviction {
 
-  private final Eviction[] segments;
+  /** The routing and each segment once, replaced as a whole by a split */
+  private static final class Segments {
+    final Eviction[] route;
+    final Eviction[] distinct;
 
+    Segments(Eviction[] route, Eviction[] distinct) {
+      this.route = route;
+      this.distinct = distinct;
+    }
+  }
+
+  private volatile Segments segments;
+  /** Creates a segment with the given limit, {@code null} for a fixed number of segments */
+  private final @Nullable LongFunction<Eviction> segmentFactory;
+  /** Capacity of all segments, for the limit of a segment by its depth. Guarded by this. */
+  private long total;
+
+  /** A fixed number of segments, a power of two */
   public SegmentedEviction(Eviction[] segments) {
-    this.segments = segments;
+    this.segments = new Segments(segments, segments);
+    segmentFactory = null;
+  }
+
+  /**
+   * One segment that splits when the inserting threads ask for it.
+   *
+   * @param total the capacity of all segments
+   * @param segmentFactory a new segment with the given limit
+   */
+  public SegmentedEviction(AbstractEviction first, long total,
+                           LongFunction<Eviction> segmentFactory) {
+    first.initRoute(this, 0, 0);
+    Eviction[] one = new Eviction[]{first};
+    this.segments = new Segments(one, one);
+    this.total = total;
+    this.segmentFactory = segmentFactory;
+  }
+
+  private Eviction route(int hash) {
+    Eviction[] r = segments.route;
+    return r[hash & (r.length - 1)];
   }
 
   @Override
   public boolean updateWeight(Entry e) {
-    int hc = e.intHash();
-    Eviction[] sgs = segments;
-    int mask = sgs.length - 1;
-    int idx = hc & mask;
-    return sgs[idx].updateWeight(e);
+    return route(e.intHash()).updateWeight(e);
   }
 
   @Override
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
-    int hc = e.intHash();
-    Eviction[] sgs = segments;
-    int mask = sgs.length - 1;
-    int idx = hc & mask;
-    assert pendingInSegment(pendingEviction, mask, idx)
+    Eviction segment = route(e.intHash());
+    assert pendingInSegment(pendingEviction, segment)
       : "evicted entries are removed in their own segment";
-    return sgs[idx].submitWithoutTriggeringEviction(e, pendingEviction);
+    return segment.submitWithoutTriggeringEviction(e, pendingEviction);
   }
 
   @Override
   public void completeEviction(int hashCodeHint, Object pendingEviction) {
-    Eviction[] sgs = segments;
-    int mask = sgs.length - 1;
-    int idx = hashCodeHint & mask;
-    assert pendingInSegment(pendingEviction, mask, idx)
+    Eviction segment = route(hashCodeHint);
+    assert pendingInSegment(pendingEviction, segment)
       : "evicted entries are removed in their own segment";
-    sgs[idx].completeEviction(hashCodeHint, pendingEviction);
+    segment.completeEviction(hashCodeHint, pendingEviction);
   }
 
-  /** For assertions: the evicted entries belong to the segment, see {@link Entry#hashCode} */
-  private static boolean pendingInSegment(Object pendingEviction, int mask, int idx) {
+  /**
+   * For assertions: the evicted entries belong to the segment, see {@link Entry#hashCode}. A
+   * segment with evicted entries outstanding does not split.
+   */
+  private boolean pendingInSegment(Object pendingEviction, Eviction segment) {
     if (!(pendingEviction instanceof Entry[])) { return true; }
     for (Entry e : (Entry[]) pendingEviction) {
-      if (e != null && (e.intHash() & mask) != idx) { return false; }
+      if (e != null && route(e.intHash()) != segment) { return false; }
     }
     return true;
   }
 
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
-    int hc = e.intHash();
-    Eviction[] sgs = segments;
-    int mask = sgs.length - 1;
-    int idx = hc & mask;
-    sgs[idx].removeWithoutTriggeringEviction(e, reason);
+    route(e.intHash()).removeWithoutTriggeringEviction(e, reason);
   }
 
+  /**
+   * Split the segment first if the inserting threads asked for it. The insert that asked
+   * holds a chunk maybe, which keeps the segment from splitting, so a later insert splits.
+   */
   @Override
   public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
-    Eviction[] sgs = segments;
-    int mask = sgs.length - 1;
-    int idx = hashCodeHint & mask;
-    return sgs[idx].evictEventuallyBeforeInsertOnSegment(hashCodeHint);
+    Eviction segment = route(hashCodeHint);
+    if (segmentFactory != null && ((AbstractEviction) segment).isSplitWanted()) {
+      split((AbstractEviction) segment);
+      segment = route(hashCodeHint);
+    }
+    return segment.evictEventuallyBeforeInsertOnSegment(hashCodeHint);
+  }
+
+  private synchronized void split(AbstractEviction segment) {
+    LongFunction<Eviction> factory = segmentFactory;
+    assert factory != null;
+    segment.splitIfWanted(limit -> (AbstractEviction) factory.apply(limit), total,
+      this::publish);
+  }
+
+  /** For testing: split the segment of the hash, if the bounds allow it */
+  void splitForTesting(int hash) {
+    AbstractEviction segment = (AbstractEviction) route(hash);
+    segment.requestSplit();
+    split(segment);
+  }
+
+  /**
+   * Puts the new segment of a split into the routing, with the monitor of this and the lock of
+   * the old segment held: a thread that waits for that lock routes again after it, see
+   * {@link AbstractEviction#splitIfWanted}.
+   */
+  private void publish(AbstractEviction added) {
+    assert Thread.holdsLock(this);
+    Segments s = segments;
+    int depth = added.getDepth();
+    Eviction[] route;
+    if ((1 << depth) > s.route.length) {
+      route = new Eviction[1 << depth];
+      for (int i = 0; i < route.length; i++) {
+        route[i] = s.route[i & (s.route.length - 1)];
+      }
+    } else {
+      route = s.route.clone();
+    }
+    int mask = (1 << depth) - 1;
+    int index = added.getRouteIndex();
+    for (int i = 0; i < route.length; i++) {
+      if ((i & mask) == index) {
+        route[i] = added;
+      }
+    }
+    Eviction[] distinct = Arrays.copyOf(s.distinct, s.distinct.length + 1);
+    distinct[s.distinct.length] = added;
+    segments = new Segments(route, distinct);
   }
 
   @Override
   public void evictEventuallyBeforeInsert() {
-    for (Eviction ev : segments) {
+    for (Eviction ev : segments.distinct) {
       ev.evictEventuallyBeforeInsert();
     }
   }
 
   @Override
   public void evictEventually() {
-    for (Eviction ev : segments) {
+    for (Eviction ev : segments.distinct) {
       ev.evictEventually();
     }
   }
@@ -100,9 +188,10 @@ public class SegmentedEviction implements Eviction {
    */
   @Override
   public long evictIdleEntries(int maxScan, int stamp) {
-    int maxScanPerSegment = maxScan / segments.length + 1;
+    Eviction[] distinct = segments.distinct;
+    int maxScanPerSegment = maxScan / distinct.length + 1;
     long evictedCount = 0;
-    for (Eviction ev : segments) {
+    for (Eviction ev : distinct) {
       evictedCount += ev.evictIdleEntries(maxScanPerSegment, stamp);
     }
     return evictedCount;
@@ -110,26 +199,26 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public void updateIdleScanClock(int stamp) {
-    for (Eviction ev : segments) {
+    for (Eviction ev : segments.distinct) {
       ev.updateIdleScanClock(stamp);
     }
   }
 
   @Override
   public Eviction getSegment(int intHash) {
-    Eviction[] sgs = segments;
-    return sgs[intHash & (sgs.length - 1)];
+    return route(intHash);
   }
 
+  /** Each segment once */
   @Override
   public Eviction[] getSegments() {
-    return segments;
+    return segments.distinct;
   }
 
   @Override
   public long removeAll() {
     long count = 0;
-    for (Eviction ev : segments) {
+    for (Eviction ev : segments.distinct) {
       count += ev.removeAll();
     }
     return count;
@@ -137,45 +226,49 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public void close(InternalCacheCloseContext closeContext) {
-    for (Eviction ev : segments) {
+    for (Eviction ev : segments.distinct) {
       ev.close(closeContext);
     }
   }
 
+  /** Holds the monitor, so the segments do not change while all are locked */
   @Override
-  public <T> T runLocked(Supplier<T> j) {
-    return runLocked(0, j);
+  public synchronized <T> T runLocked(Supplier<T> j) {
+    return runLocked(segments.distinct, 0, j);
   }
 
-  private <T> T runLocked(int idx, Supplier<T> j) {
-    if (idx == segments.length) {
+  private static <T> T runLocked(Eviction[] distinct, int idx, Supplier<T> j) {
+    if (idx == distinct.length) {
       return j.get();
     }
-    return segments[idx].runLocked(() -> runLocked(idx + 1, j));
+    return distinct[idx].runLocked(() -> runLocked(distinct, idx + 1, j));
   }
 
   @Override
   public void checkIntegrity(IntegrityState integrityState) {
-    for (int i = 0; i < segments.length; i++) {
+    Eviction[] distinct = segments.distinct;
+    for (int i = 0; i < distinct.length; i++) {
       integrityState.group("eviction" + i);
-      segments[i].checkIntegrity(integrityState);
+      distinct[i].checkIntegrity(integrityState);
     }
   }
 
   @Override
   public EvictionMetrics getMetrics() {
-    EvictionMetrics[] metrics = new EvictionMetrics[segments.length];
+    Eviction[] distinct = segments.distinct;
+    EvictionMetrics[] metrics = new EvictionMetrics[distinct.length];
     for (int i = 0; i < metrics.length; i++) {
-      metrics[i] = segments[i].getMetrics();
+      metrics[i] = distinct[i].getMetrics();
     }
     return sum(metrics);
   }
 
   @Override
   public EvictionMetrics getMetricsLocked() {
-    EvictionMetrics[] metrics = new EvictionMetrics[segments.length];
+    Eviction[] distinct = segments.distinct;
+    EvictionMetrics[] metrics = new EvictionMetrics[distinct.length];
     for (int i = 0; i < metrics.length; i++) {
-      metrics[i] = segments[i].getMetricsLocked();
+      metrics[i] = distinct[i].getMetricsLocked();
     }
     return sum(metrics);
   }
@@ -244,26 +337,40 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public boolean isWeigherPresent() {
-    return segments[0].isWeigherPresent();
+    return segments.distinct[0].isWeigherPresent();
   }
 
+  /**
+   * The limit of a segment: the capacity divided by the segments, with splitting segments by
+   * the depth of the segment, as segments of different depth exist side by side.
+   */
   @Override
-  public void changeCapacity(long entryCountOrWeight) {
-    long limitPerSegment = isWeigherPresent() ?
-      EvictionFactory.determineMaxWeight(entryCountOrWeight, segments.length) :
-      EvictionFactory.determineMaxSize(entryCountOrWeight, segments.length);
-    for (Eviction ev : segments) {
-      ev.changeCapacity(limitPerSegment);
+  public synchronized void changeCapacity(long entryCountOrWeight) {
+    Eviction[] distinct = segments.distinct;
+    if (segmentFactory == null) {
+      long limitPerSegment = isWeigherPresent() ?
+        EvictionFactory.determineMaxWeight(entryCountOrWeight, distinct.length) :
+        EvictionFactory.determineMaxSize(entryCountOrWeight, distinct.length);
+      for (Eviction ev : distinct) {
+        ev.changeCapacity(limitPerSegment);
+      }
+      return;
+    }
+    total = entryCountOrWeight;
+    for (Eviction ev : distinct) {
+      int depth = ((AbstractEviction) ev).getDepth();
+      ev.changeCapacity(EvictionFactory.determineMaxSize(entryCountOrWeight, 1 << depth));
     }
   }
 
   @Override
   public String toString() {
+    Eviction[] distinct = segments.distinct;
     StringBuilder sb  = new StringBuilder();
-    for (int i = 0; i < segments.length; i++) {
+    for (int i = 0; i < distinct.length; i++) {
       if (i > 0) { sb.append(", "); }
       sb.append("eviction").append(i).append("=(");
-      sb.append(segments[i].toString());
+      sb.append(distinct[i].toString());
       sb.append(')');
     }
     return sb.toString();
@@ -271,11 +378,12 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public String toStringLocked() {
+    Eviction[] distinct = segments.distinct;
     StringBuilder sb  = new StringBuilder();
-    for (int i = 0; i < segments.length; i++) {
+    for (int i = 0; i < distinct.length; i++) {
       if (i > 0) { sb.append(", "); }
       sb.append("eviction").append(i).append("=(");
-      sb.append(segments[i].toStringLocked());
+      sb.append(distinct[i].toStringLocked());
       sb.append(')');
     }
     return sb.toString();

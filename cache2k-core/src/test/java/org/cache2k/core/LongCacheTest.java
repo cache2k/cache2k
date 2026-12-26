@@ -3,6 +3,7 @@
 
 package org.cache2k.core;
 
+import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.AnyCache;
 import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
@@ -237,7 +238,8 @@ public class LongCacheTest extends TestingBase {
     for (int i = 0; i < size * 5; i++) {
       c.put(K1 + (1L << 32) * i, i);
     }
-    assertThat(c.asMap()).hasSize(size);
+    assertThat(c.asMap().size())
+      .isBetween(size - AbstractEviction.MAXIMAL_CHUNK_SIZE, size);
     for (Long key : c.keys()) {
       int i = (int) ((key - K1) / (1L << 32));
       assertThat(c.peek(key.longValue())).isEqualTo(i);

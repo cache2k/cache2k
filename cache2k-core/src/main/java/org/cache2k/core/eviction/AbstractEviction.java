@@ -11,6 +11,8 @@ import org.cache2k.core.IntegerTo16BitFloatingPoint;
 import org.cache2k.core.api.InternalCacheCloseContext;
 import org.cache2k.operation.Weigher;
 
+import java.util.function.Consumer;
+import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
  /**
@@ -43,12 +45,14 @@ public abstract class AbstractEviction implements Eviction {
   protected final EvictionLock lock = new EvictionLock();
 
   /**
-   * Returned by the selection of an insert that holds no chunk. Its end counts the insert
-   * down, see {@link EvictionLock#insertStarted()}.
+   * A segment splits only while its limit is at least this. A cache of 100 entries gets two
+   * segments of 50. Below about 100 entries per segment the hit rate drops on real traces, up
+   * to 3 points at 10; accepted when the inserting threads ask for the split.
    */
-  public static final Object NO_CHUNK = new Object() {
-    @Override public String toString() { return "NO_CHUNK"; }
-  };
+  public static final long MIN_LIMIT_TO_SPLIT = 52;
+
+  /** At most this many segments, independent of the number of CPUs */
+  public static final int MAX_SEGMENTS = 64;
 
   /**
    * Returned by the selection of an insert that found the lock busy and went ahead without
@@ -57,9 +61,29 @@ public abstract class AbstractEviction implements Eviction {
   public static final Object SKIPPED = new Object() {
     @Override public String toString() { return "SKIPPED"; }
   };
+
+  /** Within the selection: the hash belongs to another segment since a split */
+  private static final Object MOVED = new Object();
   private final InternalEvictionListener listener;
   private final boolean noListenerCall;
   private final boolean noChunking;
+
+  /**
+   * The router of a segmented eviction that splits its segments, {@code null} otherwise. A
+   * call that finds its hash moved to another segment by a split is handed back to it, which
+   * routes again, see {@link #owns(int)}.
+   */
+  private @Nullable Eviction router;
+  /**
+   * The hashes of this segment: {@code (hash & routeMask) == routeIndex}, with {@code depth}
+   * bits in the mask. 0 for an eviction that is not split. Guarded by lock, a split changes
+   * them.
+   */
+  private int routeMask;
+  private int routeIndex;
+  private int depth;
+  /** The inserting threads ask for more segments. Written under the lock, read without. */
+  private boolean splitWanted;
 
   /**
    * Set when size is reached.
@@ -136,36 +160,72 @@ public abstract class AbstractEviction implements Eviction {
 
    @Override
   public boolean submitWithoutTriggeringEviction(Entry e, Object pendingEviction) {
+    AbstractEviction countedIn = null;
+    boolean evictionNeeded = false;
+    boolean moved;
     lock.lock();
     try {
-      if (pendingEviction != null) {
-        endInsertInLock(pendingEviction);
-      }
-      assert e.isNotYetInsertedInReplacementList();
-      insertIntoReplacementList(e);
-      assert !e.isRemovedFromReplacementList();
-      newEntryCounter++;
-      sizeChanged();
-      if (weigher == null) {
-        long aboveLimit = getSize() - maxSize;
-        if (aboveLimit > peakAboveLimit) {
-          peakAboveLimit = aboveLimit;
+      moved = !owns(e.intHash());
+      if (!moved) {
+        countedIn = endInsertInLock(pendingEviction);
+        assert e.isNotYetInsertedInReplacementList();
+        insertIntoReplacementList(e);
+        assert !e.isRemovedFromReplacementList();
+        newEntryCounter++;
+        sizeChanged();
+        if (weigher == null) {
+          long aboveLimit = getSize() - maxSize;
+          if (aboveLimit > peakAboveLimit) {
+            peakAboveLimit = aboveLimit;
+          }
         }
+        evictionNeeded = isEvictionNeeded(1);
       }
-      return isEvictionNeeded(1);
     } finally {
       lock.unlock();
     }
+    if (moved) {
+      return router().submitWithoutTriggeringEviction(e, pendingEviction);
+    }
+    if (countedIn != null) {
+      countedIn.endInsertCountedHere();
+    }
+    return evictionNeeded;
   }
 
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
+    boolean moved;
     lock.lock();
     try {
-      removeEventually(e, reason);
+      moved = !owns(e.intHash());
+      if (!moved) {
+        removeEventually(e, reason);
+      }
     } finally {
       lock.unlock();
     }
+    if (moved) {
+      router().removeWithoutTriggeringEviction(e, reason);
+    }
+  }
+
+  /**
+   * The hash belongs to this segment. After a split a thread that routed before may come to
+   * the old segment with a hash of the new one. Always true for an eviction that is not split.
+   */
+  private boolean owns(int hash) {
+    assert lock.isHeldByCurrentThread();
+    return (hash & routeMask) == routeIndex;
+  }
+
+  /**
+   * The router, to route again a call that came to the wrong segment, see {@link #owns(int)}.
+   * Called after the lock is released: the router takes the lock of another segment.
+   */
+  private Eviction router() {
+    assert router != null : "a hash of another segment only after a split";
+    return router;
   }
 
   private static int calculateChunkSize(boolean noChunking, long maxSize) {
@@ -318,18 +378,28 @@ public abstract class AbstractEviction implements Eviction {
       return SKIPPED;
     }
     try {
-      lock.insertStarted();
-      work = beforeEvictionInLock();
-      chunk = fillEvictionChunk(1);
-      if (chunk != null) {
-        insertsWithChunk++;
+      if (!owns(hashCodeHint)) {
+        work = MOVED;
+        chunk = null;
+        moreNeeded = false;
+      } else {
+        lock.insertStarted();
+        checkSplitInLock();
+        work = beforeEvictionInLock();
+        chunk = fillEvictionChunk(1);
+        if (chunk != null) {
+          insertsWithChunk++;
+        }
+        moreNeeded = chunk != null && isEvictionNeeded(0);
       }
-      moreNeeded = chunk != null && isEvictionNeeded(0);
     } finally {
       lock.unlock();
     }
+    if (work == MOVED) {
+      return router().evictEventuallyBeforeInsertOnSegment(hashCodeHint);
+    }
     beforeEvictionUnlocked(work);
-    if (chunk == null) { return NO_CHUNK; }
+    if (chunk == null) { return this; }
     int processCount = removeFromHash(chunk);
     if (processCount == chunk.length && !moreNeeded) {
       return chunk;
@@ -345,30 +415,201 @@ public abstract class AbstractEviction implements Eviction {
     if (evictMore) {
       evictEventuallyBeforeInsert();
     }
-    return NO_CHUNK;
+    return this;
   }
 
   @Override
   public void completeEviction(int hashCodeHint, Object pendingEviction) {
     if (pendingEviction == null || pendingEviction == SKIPPED) { return; }
+    if (pendingEviction instanceof AbstractEviction) {
+      ((AbstractEviction) pendingEviction).endInsertCountedHere();
+      return;
+    }
     lock.lock();
     try {
+      assert owns(hashCodeHint);
       endInsertInLock(pendingEviction);
     } finally {
       lock.unlock();
     }
   }
 
-  /** End of an insert with its chunk, {@link #NO_CHUNK} or {@link #SKIPPED} */
-  private void endInsertInLock(Object pendingEviction) {
+  /**
+   * End of an insert, with its chunk, the segment that counted it, or {@link #SKIPPED}.
+   *
+   * @return the segment that counted the insert, if it is another one: an insert without a
+   *         chunk that crossed a split. The caller counts it down there, after its own unlock.
+   */
+  private @Nullable AbstractEviction endInsertInLock(@Nullable Object pendingEviction) {
+    if (pendingEviction == null) {
+      return null;
+    }
     if (pendingEviction == SKIPPED) {
       skippedCount++;
-      return;
+      return null;
+    }
+    if (pendingEviction instanceof AbstractEviction) {
+      if (pendingEviction == this) {
+        lock.insertDone();
+        return null;
+      }
+      return (AbstractEviction) pendingEviction;
     }
     lock.insertDone();
-    if (pendingEviction != NO_CHUNK) {
-      finishInsertEvictionInLock((Entry[]) pendingEviction);
+    finishInsertEvictionInLock((Entry[]) pendingEviction);
+    return null;
+  }
+
+  /** The end of an insert that this segment counted, without a chunk */
+  private void endInsertCountedHere() {
+    lock.lock();
+    try {
+      lock.insertDone();
+    } finally {
+      lock.unlock();
     }
+  }
+
+  /**
+   * Ask for a split when the inserting threads want more segments than this segment's share:
+   * fewer than the peak of the inserts in flight times {@link EvictionLock#SEGMENT_PERCENT}.
+   * One thread needs no second segment, threads meet only from two on. The split itself runs at
+   * a later insert, through the router, see {@link #splitIfWanted}.
+   */
+  private void checkSplitInLock() {
+    if (router == null || splitWanted) {
+      return;
+    }
+    int peak = lock.getPeakInFlight();
+    if (peak < 2) {
+      return;
+    }
+    int segments = 1 << depth;
+    if ((long) segments * 100 >= (long) peak * EvictionLock.SEGMENT_PERCENT) {
+      return;
+    }
+    splitWanted = mayBeSplit();
+  }
+
+  /** The bounds of a split: the number of segments and the limit, see {@link #MIN_LIMIT_TO_SPLIT} */
+  private boolean mayBeSplit() {
+    return (1 << depth) < MAX_SEGMENTS
+      && (maxSize == Long.MAX_VALUE || maxSize >= MIN_LIMIT_TO_SPLIT);
+  }
+
+  /**
+   * The eviction can split its segments: no weigher (the weight would split unevenly), no
+   * strict eviction (one segment), and the implementation supports it, see {@link #canSplit()}.
+   */
+  public boolean isSplittable() {
+    return weigher == null && !noChunking && canSplit();
+  }
+
+  /**
+   * Hook, the implementation can move its entries to a new segment, see
+   * {@link #splitEntriesInLock}. Not here.
+   */
+  protected boolean canSplit() {
+    return false;
+  }
+
+  /**
+   * Hook, moves the entries with the bit set in {@link Entry#intHash()} to the new segment,
+   * with both locks held, keeping their order and state.
+   */
+  protected void splitEntriesInLock(AbstractEviction target, int bit) {
+    throw new UnsupportedOperationException();
+  }
+
+  /**
+   * For the router of the segments: this segment routes calls back to it, and has the hashes
+   * {@code (hash & ((1 << depth) - 1)) == index}. Before the segment is published.
+   */
+  public void initRoute(Eviction router, int depth, int index) {
+    this.router = router;
+    this.depth = depth;
+    this.routeMask = (1 << depth) - 1;
+    this.routeIndex = index;
+  }
+
+  /** For the router, read without the lock: a stale value only delays or repeats the check */
+  public boolean isSplitWanted() {
+    return splitWanted;
+  }
+
+  /** For the router, with its monitor held, which every split holds too */
+  public int getDepth() {
+    return depth;
+  }
+
+  /** For the router, with its monitor held, which every split holds too */
+  public int getRouteIndex() {
+    return routeIndex;
+  }
+
+  /** For testing: ask for a split, within the bounds */
+  public void requestSplit() {
+    lock.lock();
+    try {
+      if (router != null && mayBeSplit()) {
+        splitWanted = true;
+      }
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /**
+   * For the router, with its monitor held: split this segment in two by the next bit of the
+   * hash, if still wanted and no chunk is outstanding, otherwise a later insert tries again.
+   * Chunks are selected and finished under the lock, so no thread holds evicted entries of the
+   * segment. A thread that routed before the split and comes here with a hash of the new
+   * segment is sent back to the router, see {@link #owns(int)}. The new segment is published
+   * before this lock is released.
+   *
+   * @param factory a new segment with the given limit
+   * @param total the capacity of all segments, the limit of a segment follows from its depth
+   * @param publish puts the new segment into the routing
+   */
+  public void splitIfWanted(LongFunction<AbstractEviction> factory, long total,
+                            Consumer<AbstractEviction> publish) {
+    lock.lock();
+    try {
+      if (!splitWanted || insertsWithChunk != 0 || evictionRunningCount != 0) {
+        return;
+      }
+      splitWanted = false;
+      int bit = 1 << depth;
+      long limit = EvictionFactory.determineMaxSize(total, bit << 1);
+      AbstractEviction target = factory.apply(limit);
+      target.initRoute(router, depth + 1, routeIndex | bit);
+      target.insertIdleStamp = insertIdleStamp;
+      target.idleStamp = idleStamp;
+      target.lock.lock();
+      try {
+        target.lock.startWithPeakOf(lock);
+        depth++;
+        routeMask = (bit << 1) - 1;
+        splitEntriesInLock(target, bit);
+        maxSize = limit;
+        if (estimatedEntryCapacity > 0) {
+          updatesSizesAfterLimitReached();
+          target.updatesSizesAfterLimitReached();
+        }
+        sizeChanged();
+        target.sizeChanged();
+      } finally {
+        target.lock.unlock();
+      }
+      publish.accept(target);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  /** The entry belongs to this segment, for integrity checks with the lock held */
+  protected boolean ownsEntry(Entry e) {
+    return (e.intHash() & routeMask) == routeIndex;
   }
 
   /** Finish the chunk of an insert, which no longer holds it */
@@ -770,7 +1011,8 @@ public abstract class AbstractEviction implements Eviction {
       ", inFlight=" + lock.getInFlight() +
       ", peakInFlight=" + lock.getPeakInFlight() +
       ", skipped=" + skippedCount +
-      ", peakAboveLimit=" + peakAboveLimit;
+      ", peakAboveLimit=" + peakAboveLimit +
+      ", depth=" + depth;
     return s + toStringExtension();
   }
 

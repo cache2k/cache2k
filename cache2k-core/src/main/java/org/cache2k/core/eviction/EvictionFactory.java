@@ -4,6 +4,7 @@
 package org.cache2k.core.eviction;
 
 import org.cache2k.operation.Weigher;
+import org.jspecify.annotations.Nullable;
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.core.api.InternalCacheBuildContext;
 import org.cache2k.core.SegmentedEviction;
@@ -65,6 +66,45 @@ public class EvictionFactory {
       }
     }
     int segmentCountOverride = ctx.internalConfig().getEvictionSegmentCount();
+    Eviction eviction = null;
+    if (weigher == null && !strictEviction && segmentCountOverride <= 0
+      && entryCapacity >= AbstractEviction.MIN_LIMIT_TO_SPLIT) {
+      eviction = splittable(hc, l, entryCapacity, segmentFactory);
+    }
+    if (eviction == null) {
+      eviction = fixedSegments(hc, l, entryCapacity, maximumWeight, weigher, strictEviction,
+        boostConcurrency, availableProcessors, segmentCountOverride, segmentFactory);
+    }
+    if (config.getIdleScanTime() != null) {
+      IdleStampClock idleStampClock = new IdleStampClock(ctx.getTimeReference(),
+        ctx.getTimeReference().toTicks(config.getIdleScanTime()));
+      IdleScan idleScan = new IdleScan(ctx.createScheduler(), eviction, idleStampClock);
+      eviction = new IdleScanEviction(eviction, idleScan);
+    }
+    return eviction;
+  }
+
+  /**
+   * One segment that splits when more threads insert at the same time, or {@code null} if the
+   * implementation does not support it, see {@link AbstractEviction#isSplittable()}.
+   */
+  private static @Nullable Eviction splittable(HeapCacheForEviction hc,
+                                               InternalEvictionListener l, long entryCapacity,
+                                               SegmentFactory segmentFactory) {
+    Eviction first = segmentFactory.create(hc, l, entryCapacity, null, -1, false);
+    if (!(first instanceof AbstractEviction) || !((AbstractEviction) first).isSplittable()) {
+      return null;
+    }
+    return new SegmentedEviction((AbstractEviction) first, entryCapacity,
+      limit -> segmentFactory.create(hc, l, limit, null, -1, false));
+  }
+
+  private static Eviction fixedSegments(HeapCacheForEviction hc, InternalEvictionListener l,
+                                        long entryCapacity, long maximumWeight,
+                                        @Nullable Weigher weigher, boolean strictEviction,
+                                        boolean boostConcurrency, int availableProcessors,
+                                        int segmentCountOverride,
+                                        SegmentFactory segmentFactory) {
     int segmentCount =
       EvictionFactory.determineSegmentCount(
         strictEviction, availableProcessors,
@@ -75,14 +115,7 @@ public class EvictionFactory {
     for (int i = 0; i < segments.length; i++) {
       segments[i] = segmentFactory.create(hc, l, maxSize, weigher, maxWeight, strictEviction);
     }
-    Eviction eviction = segmentCount == 1 ? segments[0] : new SegmentedEviction(segments);
-    if (config.getIdleScanTime() != null) {
-      IdleStampClock idleStampClock = new IdleStampClock(ctx.getTimeReference(),
-        ctx.getTimeReference().toTicks(config.getIdleScanTime()));
-      IdleScan idleScan = new IdleScan(ctx.createScheduler(), eviction, idleStampClock);
-      eviction = new IdleScanEviction(eviction, idleScan);
-    }
-    return eviction;
+    return segmentCount == 1 ? segments[0] : new SegmentedEviction(segments);
   }
 
   public static long determineMaxSize(long entryCapacity, int segmentCount) {

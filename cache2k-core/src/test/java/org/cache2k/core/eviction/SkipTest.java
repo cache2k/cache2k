@@ -70,6 +70,22 @@ public class SkipTest {
   }
 
   @Test
+  public void segmentPercent() {
+    List<String> warnings = new ArrayList<>();
+    assertThat(EvictionLock.percent(null, warnings::add))
+      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionLock.percent(" ", warnings::add))
+      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionLock.percent(" 150 ", warnings::add)).isEqualTo(150);
+    assertThat(warnings).isEmpty();
+    assertThat(EvictionLock.percent("0", warnings::add))
+      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionLock.percent("many", warnings::add))
+      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
+    assertThat(warnings).hasSize(2);
+  }
+
+  @Test
   public void noSkipWithStrictEviction() throws Exception {
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .entryCapacity(100)

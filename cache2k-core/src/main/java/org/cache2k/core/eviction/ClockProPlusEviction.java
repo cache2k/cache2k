@@ -390,6 +390,69 @@ public class ClockProPlusEviction extends AbstractEviction {
   }
 
   @Override
+  protected boolean canSplit() {
+    return true;
+  }
+
+  /**
+   * Walk each clock once from its hand and move the entries with the bit set to the target, in
+   * the order of the walk. Both keep the order of their entries, their hot or cold state and
+   * hit counters, and a hand on the first entry after the old hand. The ghosts move from the
+   * oldest to the newest, so their order is kept as well.
+   */
+  @Override
+  protected void splitEntriesInLock(AbstractEviction target, int bit) {
+    ClockProPlusEviction t = (ClockProPlusEviction) target;
+    int n = coldSize;
+    Entry e = handCold;
+    for (int i = 0; i < n; i++) {
+      Entry next = e.next;
+      if ((e.intHash() & bit) != 0) {
+        handCold = Entry.removeFromCyclicList(handCold, e);
+        coldSize--;
+        t.handCold = Entry.insertIntoTailCyclicList(t.handCold, e);
+        t.coldSize++;
+      }
+      e = next;
+    }
+    n = hotSize;
+    e = handHot;
+    for (int i = 0; i < n; i++) {
+      Entry next = e.next;
+      if ((e.intHash() & bit) != 0) {
+        handHot = Entry.removeFromCyclicList(handHot, e);
+        hotSize--;
+        t.handHot = Entry.insertIntoTailCyclicList(t.handHot, e);
+        t.hotSize++;
+      }
+      e = next;
+    }
+    Ghost g = ghostHead.prev;
+    while (g != ghostHead) {
+      Ghost newer = g.prev;
+      if ((g.hash & bit) != 0) {
+        Ghost.removeFromList(g);
+        boolean removed = removeGhost(g, g.hash);
+        assert removed;
+        t.insertGhost(g, g.hash);
+        Ghost.insertInList(t.ghostHead, g);
+      }
+      g = newer;
+    }
+  }
+
+  private int countForeignEntries(Entry head) {
+    if (head == null) { return 0; }
+    int cnt = 0;
+    Entry e = head;
+    do {
+      if (!ownsEntry(e)) { cnt++; }
+      e = e.next;
+    } while (e != head);
+    return cnt;
+  }
+
+  @Override
   protected long getScanCount() {
     assert lock.isHeldByCurrentThread();
     return coldScanCnt + hotScanCnt;
@@ -405,7 +468,9 @@ public class ClockProPlusEviction extends AbstractEviction {
       .checkEquals("getCyclicListEntryCount(handCold) == coldSize",
         Entry.getCyclicListEntryCount(handCold), coldSize)
       .checkEquals("Ghost.listSize(ghostHead) == ghostSize",
-        Ghost.listSize(ghostHead), ghostSize);
+        Ghost.listSize(ghostHead), ghostSize)
+      .checkEquals("entries of other segments", 0,
+        countForeignEntries(handHot) + countForeignEntries(handCold));
   }
 
   @Override

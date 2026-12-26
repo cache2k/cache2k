@@ -64,7 +64,7 @@ public class InFlightTest {
       .build();
     Eviction eviction = eviction(cache);
     Object noChunk = eviction.evictEventuallyBeforeInsertOnSegment(1);
-    assertThat(noChunk).isSameAs(AbstractEviction.NO_CHUNK);
+    assertThat(noChunk).isInstanceOf(AbstractEviction.class);
     assertThat(eviction.getMetrics().getInFlight()).isEqualTo(1);
     eviction.completeEviction(1, noChunk);
     assertThat(eviction.getMetrics().getInFlight()).isZero();
