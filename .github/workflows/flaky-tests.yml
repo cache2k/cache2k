@@ -5,12 +5,15 @@ name: Flaky tests
 # (`.github/scripts/flaky_runs.sh`). A test that fails in some runs and passes in others is flaky;
 # the report in the run summary lists each failed test with the number of runs it failed in, an
 # overview per run with its line and branch coverage, and the lines whose coverage differs
-# between runs (a test path that depends on timing). On x64 and ARM, a job and a report each. A
-# job fails if any test failed, so GitHub notifies. The reports and logs of every run are kept as
+# between runs (a test path that depends on timing). On x64 and ARM, a job and a report each;
+# RISC-V only when started by hand, see the input architecture. A job fails if any test failed, so GitHub notifies. The reports and logs of every run are kept as
 # an artifact, one per architecture.
 #
 # Maintained in the internal repository and copied to cache2k/cache2k by copyToPublic.sh; the job
 # runs only there.
+#
+# Start by hand, e.g. only on ARM with 3 rounds (architecture: x64+arm, x64, arm, riscv, all):
+# gh workflow run flaky-tests.yml -R cache2k/cache2k -f architecture=arm -f rounds=3
 #
 # To check and retrieve the outcomes via GitHub CLI:
 #
@@ -36,6 +39,11 @@ on:
       rounds:
         description: 'Number of rounds'
         default: '5'
+      architecture:
+        description: 'Runner architecture'
+        type: choice
+        options: [x64+arm, x64, arm, riscv, all]
+        default: x64+arm
 
 # never two hunts at once, they would slow each other down and produce flakes of their own
 concurrency:
@@ -54,15 +62,27 @@ jobs:
   hunt:
     if: github.repository == 'cache2k/cache2k'
     # x64 and ARM: ARM orders memory accesses less strictly than x86, a missing memory barrier
-    # can show there only; ubuntu-24.04-arm is free for public repositories
+    # can show there only; ubuntu-24.04-arm is free for public repositories. A scheduled run has
+    # no inputs and runs both. RISC-V (ubuntu-24.04-riscv, the GitHub App RISE RISC-V Runners,
+    # see nightly.yml) only by hand: on that much slower board the default 25 verify runs would
+    # take far too long, start it with fewer rounds.
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
+        runner: >-
+          ${{ fromJSON(
+          github.event.inputs.architecture == 'x64' && '["ubuntu-latest"]' ||
+          github.event.inputs.architecture == 'arm' && '["ubuntu-24.04-arm"]' ||
+          github.event.inputs.architecture == 'riscv' && '["ubuntu-24.04-riscv"]' ||
+          github.event.inputs.architecture == 'all' &&
+          '["ubuntu-latest", "ubuntu-24.04-arm", "ubuntu-24.04-riscv"]' ||
+          '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.runner }}
     # a verify run takes about 60 s on 16 cores (measured 2026-12-13), estimated 3 to 5 min alone
-    # on the hosted runner (4 CPUs); 25 runs five at a time not measured yet, generous margin
-    timeout-minutes: 120
+    # on the hosted runner (4 CPUs); 25 runs five at a time not measured yet, generous margin.
+    # RISC-V: a much slower board, a self-hosted runner for GitHub, so more than the 6 hours of a
+    # hosted job are allowed; an estimate, start it with fewer rounds.
+    timeout-minutes: ${{ matrix.runner == 'ubuntu-24.04-riscv' && 600 || 120 }}
 
     steps:
     - name: Checkout code
