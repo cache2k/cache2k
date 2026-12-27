@@ -25,7 +25,11 @@ public class EvictionLockTest {
 
   @Test
   public void reentryFailsWithAssertion() {
-    EvictionLock lock = new EvictionLock();
+    Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
+      .entryCapacity(100)
+      .build();
+    AbstractEviction lock = (AbstractEviction)
+      cache.requestInterface(InternalCache.class).getEviction().getSegments()[0];
     lock.lock();
     try {
       assertThat(lock.isHeldByCurrentThread()).isTrue();
@@ -37,6 +41,7 @@ public class EvictionLockTest {
     assertThat(lock.isHeldByCurrentThread()).isFalse();
     assertThat(lock.tryLock()).isTrue();
     lock.unlock();
+    cache.close();
   }
 
   @Test

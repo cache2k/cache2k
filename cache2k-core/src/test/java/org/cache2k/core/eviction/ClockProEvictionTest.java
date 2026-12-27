@@ -4,6 +4,7 @@
 package org.cache2k.core.eviction;
 
 import org.cache2k.Cache;
+import org.cache2k.core.api.InternalConfig;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -33,7 +34,11 @@ public class ClockProEvictionTest extends TestingBase {
   public void testChunking() {
     final int maxSize = 10000;
     final int minChunkSize = 1;
-    Cache<Integer, Integer> c = provideCache(maxSize);
+    Cache<Integer, Integer> c = builder(Integer.class, Integer.class)
+      .with(InternalConfig.class, b -> b.evictionSegmentCount(2))
+      .eternal(true)
+      .entryCapacity(maxSize)
+      .build();
     int evictionChunk = 1;
     int previousSize = 0;
     for (int i = 0; i < maxSize * 2; i++) {

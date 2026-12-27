@@ -11,6 +11,7 @@ import org.cache2k.core.eviction.EvictionMetrics;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
@@ -21,8 +22,10 @@ import java.util.function.Supplier;
  * same time, in the style of extendible hashing: segment {@code i} of {@code n} splits into
  * {@code i} and {@code i + n} by the next bit of the hash, the routing array doubles if needed,
  * and a segment that did not split yet is in several slots of it. Routing stays
- * {@code hash & (length - 1)}. A split holds the monitor of this object and the lock of the
- * segment. So do {@link #runLocked} and {@link #changeCapacity}, then no split runs under them.
+ * {@code hash & (length - 1)}. A split holds the structure lock of this object and the lock of
+ * the segment. So do {@link #runLocked} and {@link #changeCapacity}, then no split runs under
+ * them. They take the structure lock first; the split runs in the selection of an insert, which
+ * holds the segment lock already, so it only tries the structure lock and never waits for it.
  *
  * @author Jens Wilke
  */
@@ -41,15 +44,26 @@ public class SegmentedEviction implements Eviction {
   }
 
   private volatile Segments segments;
+  /** Held by a split, {@link #runLocked} and {@link #changeCapacity} */
+  private final ReentrantLock structure = new ReentrantLock();
   /** Creates a segment with the given limit, {@code null} for a fixed number of segments */
   private final @Nullable LongFunction<Eviction> segmentFactory;
-  /** Capacity of all segments, for the limit of a segment by its depth. Guarded by this. */
+  /**
+   * Capacity of all segments, for the limit of a segment by its depth. Guarded by the structure
+   * lock.
+   */
   private long total;
 
   /** A fixed number of segments, a power of two */
   public SegmentedEviction(Eviction[] segments) {
     this.segments = new Segments(segments, segments);
     segmentFactory = null;
+    int depth = Integer.numberOfTrailingZeros(segments.length);
+    for (int i = 0; i < segments.length; i++) {
+      if (segments[i] instanceof AbstractEviction) {
+        ((AbstractEviction) segments[i]).initRoute(null, depth, i);
+      }
+    }
   }
 
   /**
@@ -110,41 +124,45 @@ public class SegmentedEviction implements Eviction {
     route(e.intHash()).removeWithoutTriggeringEviction(e, reason);
   }
 
-  /**
-   * Split the segment first if the inserting threads asked for it. The insert that asked
-   * holds a chunk maybe, which keeps the segment from splitting, so a later insert splits.
-   */
   @Override
   public Object evictEventuallyBeforeInsertOnSegment(int hashCodeHint) {
-    Eviction segment = route(hashCodeHint);
-    if (segmentFactory != null && ((AbstractEviction) segment).isSplitWanted()) {
-      split((AbstractEviction) segment);
-      segment = route(hashCodeHint);
-    }
-    return segment.evictEventuallyBeforeInsertOnSegment(hashCodeHint);
-  }
-
-  private synchronized void split(AbstractEviction segment) {
-    LongFunction<Eviction> factory = segmentFactory;
-    assert factory != null;
-    segment.splitIfWanted(limit -> (AbstractEviction) factory.apply(limit), total,
-      this::publish);
-  }
-
-  /** For testing: split the segment of the hash, if the bounds allow it */
-  void splitForTesting(int hash) {
-    AbstractEviction segment = (AbstractEviction) route(hash);
-    segment.requestSplit();
-    split(segment);
+    return route(hashCodeHint).evictEventuallyBeforeInsertOnSegment(hashCodeHint);
   }
 
   /**
-   * Puts the new segment of a split into the routing, with the monitor of this and the lock of
+   * Split the segment, called in its selection with its lock held. False if the structure lock
+   * is busy, a later selection tries again.
+   */
+  public boolean trySplit(AbstractEviction segment) {
+    if (!structure.tryLock()) {
+      return false;
+    }
+    try {
+      LongFunction<Eviction> factory = segmentFactory;
+      assert factory != null;
+      segment.splitInLock(limit -> (AbstractEviction) factory.apply(limit), total,
+        this::publish);
+      return true;
+    } finally {
+      structure.unlock();
+    }
+  }
+
+  /**
+   * For testing: split the segment of the hash, if the bounds allow it and no chunk is
+   * outstanding, otherwise at its next selection.
+   */
+  void splitForTesting(int hash) {
+    ((AbstractEviction) route(hash)).splitForTesting();
+  }
+
+  /**
+   * Puts the new segment of a split into the routing, with the structure lock and the lock of
    * the old segment held: a thread that waits for that lock routes again after it, see
-   * {@link AbstractEviction#splitIfWanted}.
+   * {@link AbstractEviction#splitInLock}.
    */
   private void publish(AbstractEviction added) {
-    assert Thread.holdsLock(this);
+    assert structure.isHeldByCurrentThread();
     Segments s = segments;
     int depth = added.getDepth();
     Eviction[] route;
@@ -231,10 +249,15 @@ public class SegmentedEviction implements Eviction {
     }
   }
 
-  /** Holds the monitor, so the segments do not change while all are locked */
+  /** Holds the structure lock, so the segments do not change while all are locked */
   @Override
-  public synchronized <T> T runLocked(Supplier<T> j) {
-    return runLocked(segments.distinct, 0, j);
+  public <T> T runLocked(Supplier<T> j) {
+    structure.lock();
+    try {
+      return runLocked(segments.distinct, 0, j);
+    } finally {
+      structure.unlock();
+    }
   }
 
   private static <T> T runLocked(Eviction[] distinct, int idx, Supplier<T> j) {
@@ -345,7 +368,16 @@ public class SegmentedEviction implements Eviction {
    * the depth of the segment, as segments of different depth exist side by side.
    */
   @Override
-  public synchronized void changeCapacity(long entryCountOrWeight) {
+  public void changeCapacity(long entryCountOrWeight) {
+    structure.lock();
+    try {
+      changeCapacityLocked(entryCountOrWeight);
+    } finally {
+      structure.unlock();
+    }
+  }
+
+  private void changeCapacityLocked(long entryCountOrWeight) {
     Eviction[] distinct = segments.distinct;
     if (segmentFactory == null) {
       long limitPerSegment = isWeigherPresent() ?

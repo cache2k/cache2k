@@ -7,6 +7,7 @@ import org.cache2k.Cache;
 import org.cache2k.Cache2kBuilder;
 import org.cache2k.core.api.InternalCache;
 import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.api.InternalConfig;
 import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.eviction.EvictionMetrics;
@@ -131,7 +132,8 @@ public class SplitTest {
 
   /**
    * The split through the inserts, without threads: two inserts in flight at once give a peak
-   * of 2, so the segment asks for 2 × 200% = 4 segments; the next insert splits it.
+   * of 2, so the segment asks for 2 × 200% = 4 segments. No chunk is outstanding below the
+   * limit, so the second selection splits at once.
    */
   @Test
   public void twoInsertsInFlightSplit() {
@@ -141,11 +143,10 @@ public class SplitTest {
     Object first = eviction.evictEventuallyBeforeInsertOnSegment(0);
     Object second = eviction.evictEventuallyBeforeInsertOnSegment(0);
     assertThat(eviction.getMetrics().getPeakInFlight()).isEqualTo(2);
+    assertThat(segments(cache)).isEqualTo(2);
     eviction.completeEviction(0, first);
     eviction.completeEviction(0, second);
-    assertThat(segments(cache)).isEqualTo(1);
-    cache.put(300, 300);
-    assertThat(segments(cache)).isEqualTo(2);
+    assertThat(eviction.getMetrics().getInFlight()).isZero();
     fill(cache, 600);
     assertThat(segments(cache)).as("4 segments for a peak of 2, not more").isEqualTo(4);
     checkIntegrity(cache, 600);
@@ -195,7 +196,7 @@ public class SplitTest {
     cache.close();
   }
 
-  /** An insert that skipped the selection, see {@code EvictionLock.SKIP_WHEN_BUSY} */
+  /** An insert that skipped the selection, see {@code EvictionTuning.SKIP_WHEN_BUSY} */
   @Test
   public void skippedInsert() {
     Cache<Integer, Integer> cache = cache(1000);
@@ -227,6 +228,32 @@ public class SplitTest {
     cache.close();
   }
 
+  /**
+   * A busy segment, one insert holds a chunk while the second asks for the split, splits in
+   * the next selection after the chunk was finished.
+   */
+  @Test
+  public void busySegmentSplitsAtNextQuietSelection() {
+    Cache<Integer, Integer> cache = cache(100);
+    fill(cache, 300);
+    SegmentedEviction eviction = eviction(cache);
+    Object first = eviction.evictEventuallyBeforeInsertOnSegment(0);
+    assertThat(first).isInstanceOf(Entry[].class);
+    Object second = eviction.evictEventuallyBeforeInsertOnSegment(0);
+    assertThat(eviction.getMetrics().getPeakInFlight()).isEqualTo(2);
+    assertThat(segments(cache)).as("a chunk is outstanding").isEqualTo(1);
+    eviction.completeEviction(0, first);
+    eviction.completeEviction(0, second);
+    assertThat(segments(cache)).isEqualTo(1);
+    Object third = eviction.evictEventuallyBeforeInsertOnSegment(1);
+    assertThat(segments(cache)).isEqualTo(2);
+    assertThat(eviction.getMetrics().getInFlight()).isEqualTo(1);
+    eviction.completeEviction(1, third);
+    assertThat(eviction.getMetrics().getInFlight()).isZero();
+    checkIntegrity(cache, 100);
+    cache.close();
+  }
+
   @Test
   public void unboundedSplits() {
     Cache<Integer, Integer> cache = cache(Long.MAX_VALUE);
@@ -252,6 +279,38 @@ public class SplitTest {
     }
     assertThat(segments(cache)).isEqualTo(AbstractEviction.MAX_SEGMENTS);
     checkIntegrity(cache, 3000);
+    cache.close();
+  }
+
+  /** The chunk size is the number of segments as a segment sees them, from 1000 entries on */
+  @Test
+  public void chunkSizeFromSegments() {
+    Cache<Integer, Integer> cache = cache(10_000);
+    fill(cache, 30_000);
+    SegmentedEviction eviction = eviction(cache);
+    assertThat(eviction.getSegment(0).toString()).as("one segment").contains("chunkSize=1,");
+    eviction.splitForTesting(0);
+    for (Eviction segment : eviction.getSegments()) {
+      assertThat(segment.toString()).contains("chunkSize=2,");
+    }
+    eviction.splitForTesting(0);
+    assertThat(eviction.getSegment(0).toString()).contains("chunkSize=4,");
+    assertThat(eviction.getSegment(1).toString()).as("not split again").contains("chunkSize=2,");
+    cache.close();
+  }
+
+  @Test
+  public void chunkSizeFixedSegments() {
+    Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
+      .with(InternalConfig.class, b -> b.evictionSegmentCount(4))
+      .entryCapacity(8000)
+      .build();
+    fill(cache, 20_000);
+    Eviction eviction = cache.requestInterface(InternalCache.class).getEviction();
+    assertThat(eviction.getSegments()).hasSize(4);
+    for (Eviction segment : eviction.getSegments()) {
+      assertThat(segment.toString()).contains("chunkSize=4,");
+    }
     cache.close();
   }
 

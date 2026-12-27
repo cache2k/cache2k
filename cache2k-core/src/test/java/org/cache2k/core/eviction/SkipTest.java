@@ -21,7 +21,7 @@ import static org.cache2k.pinpoint.Await.waitFor;
 import static org.junit.Assume.assumeTrue;
 
 /**
- * With {@link EvictionLock#SKIP_WHEN_BUSY} an insert that finds the eviction lock busy skips the
+ * With {@link EvictionTuning#SKIP_WHEN_BUSY} an insert that finds the eviction lock busy skips the
  * selection, goes ahead and waits only at its submit. A later insert evicts the difference. The
  * flag is off by default, the test of the skip runs with {@code CACHE2K_EVICTION_SKIP=on}.
  */
@@ -30,7 +30,7 @@ public class SkipTest {
 
   @Test
   public void skipWhenBusy() throws Exception {
-    assumeTrue(EvictionLock.SKIP_WHEN_BUSY);
+    assumeTrue(EvictionTuning.SKIP_WHEN_BUSY);
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .entryCapacity(100)
       .build();
@@ -46,7 +46,7 @@ public class SkipTest {
 
   @Test
   public void noSkipByDefault() throws Exception {
-    assumeTrue(!EvictionLock.SKIP_WHEN_BUSY);
+    assumeTrue(!EvictionTuning.SKIP_WHEN_BUSY);
     Cache<Integer, Integer> cache = Cache2kBuilder.of(Integer.class, Integer.class)
       .entryCapacity(100)
       .build();
@@ -60,28 +60,28 @@ public class SkipTest {
   @Test
   public void onOff() {
     List<String> warnings = new ArrayList<>();
-    assertThat(EvictionLock.onOff(null, warnings::add)).isFalse();
-    assertThat(EvictionLock.onOff(" ", warnings::add)).isFalse();
-    assertThat(EvictionLock.onOff(" ON ", warnings::add)).isTrue();
-    assertThat(EvictionLock.onOff("off", warnings::add)).isFalse();
+    assertThat(EvictionTuning.onOff(null, warnings::add)).isFalse();
+    assertThat(EvictionTuning.onOff(" ", warnings::add)).isFalse();
+    assertThat(EvictionTuning.onOff(" ON ", warnings::add)).isTrue();
+    assertThat(EvictionTuning.onOff("off", warnings::add)).isFalse();
     assertThat(warnings).isEmpty();
-    assertThat(EvictionLock.onOff("yes", warnings::add)).isFalse();
+    assertThat(EvictionTuning.onOff("yes", warnings::add)).isFalse();
     assertThat(warnings).hasSize(1);
   }
 
   @Test
   public void segmentPercent() {
     List<String> warnings = new ArrayList<>();
-    assertThat(EvictionLock.percent(null, warnings::add))
-      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
-    assertThat(EvictionLock.percent(" ", warnings::add))
-      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
-    assertThat(EvictionLock.percent(" 150 ", warnings::add)).isEqualTo(150);
+    assertThat(EvictionTuning.percent(null, warnings::add))
+      .isEqualTo(EvictionTuning.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionTuning.percent(" ", warnings::add))
+      .isEqualTo(EvictionTuning.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionTuning.percent(" 150 ", warnings::add)).isEqualTo(150);
     assertThat(warnings).isEmpty();
-    assertThat(EvictionLock.percent("0", warnings::add))
-      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
-    assertThat(EvictionLock.percent("many", warnings::add))
-      .isEqualTo(EvictionLock.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionTuning.percent("0", warnings::add))
+      .isEqualTo(EvictionTuning.DEFAULT_SEGMENT_PERCENT);
+    assertThat(EvictionTuning.percent("many", warnings::add))
+      .isEqualTo(EvictionTuning.DEFAULT_SEGMENT_PERCENT);
     assertThat(warnings).hasSize(2);
   }
 

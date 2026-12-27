@@ -21,7 +21,7 @@ import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
  * The inserts in flight, between their selection and their end, see
- * {@link EvictionLock#insertStarted()}: each insert counts down again, whatever path it takes.
+ * {@link AbstractEviction#insertStarted()}: each insert counts down again, whatever path it takes.
  */
 @Category(FastTests.class)
 public class InFlightTest {

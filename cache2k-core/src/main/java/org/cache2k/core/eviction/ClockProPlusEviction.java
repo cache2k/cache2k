@@ -454,7 +454,7 @@ public class ClockProPlusEviction extends AbstractEviction {
 
   @Override
   protected long getScanCount() {
-    assert lock.isHeldByCurrentThread();
+    assert isHeldByCurrentThread();
     return coldScanCnt + hotScanCnt;
   }
 
