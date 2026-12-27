@@ -88,6 +88,7 @@
     <jacoco-maven-plugin-version>0.8.16</jacoco-maven-plugin-version>
     <junit4.version>4.13.2</junit4.version>
     <junit5.version>5.14.4</junit5.version>
+    <lincheck.version>4.0</lincheck.version>
     <assertj.version>3.27.7</assertj.version>
     <!-- failsafe 3.6 does not bind -DskipTests anymore, keep skipping unit and integration tests -->
     <skipTests>false</skipTests>
@@ -705,8 +706,9 @@
       </properties>
     </profile>
 
-    <!-- Aggregated coverage report, not needed when tests are skipped, e.g. for releases.
-         The module is always the last in the reactor, since it depends on all others. -->
+    <!-- Aggregated coverage reports, not needed when tests are skipped, e.g. for releases.
+         cache2k-coverage is always the last in the reactor, since it depends on all others.
+         The internal modules have a report of their own. -->
     <profile>
       <id>coverage</id>
       <activation>
@@ -716,6 +718,20 @@
       </activation>
       <modules>
         <module>cache2k-coverage</module>
+      </modules>
+    </profile>
+
+    <!-- ./mvnw verify -Dexcessive: also the Lincheck tests, slow and with Kotlin, coroutines, ASM
+         and ByteBuddy as test dependencies, a normal build does not resolve them -->
+    <profile>
+      <id>excessive</id>
+      <activation>
+        <property>
+          <name>excessive</name>
+        </property>
+      </activation>
+      <modules>
+        <module>cache2k-lincheck</module>
       </modules>
     </profile>
 

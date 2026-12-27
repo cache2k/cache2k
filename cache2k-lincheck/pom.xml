@@ -1,0 +1,91 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.cache2k</groupId>
+    <artifactId>test-parent</artifactId>
+    <version>3.0-SNAPSHOT</version>
+    <relativePath>../test-parent/pom.xml</relativePath>
+  </parent>
+
+  <artifactId>cache2k-lincheck</artifactId>
+  <name>cache2k lincheck tests</name>
+
+  <description>
+    Linearizability tests with Lincheck: the results of concurrent operations must match some
+    sequential order of them, checked against a sequential model. Integration tests only, without
+    coverage: the JaCoCo agent and the instrumentation of Lincheck would both rewrite the classes,
+    and what the tests cover depends on thread timing.
+  </description>
+
+  <properties>
+    <!-- no agent: prepare-agent sets an empty argLine -->
+    <jacoco.skip>true</jacoco.skip>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>cache2k-core</artifactId>
+      <version>${project.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.lincheck</groupId>
+      <artifactId>lincheck</artifactId>
+      <version>${lincheck.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter-api</artifactId>
+      <version>${junit5.version}</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>2.0.20</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <!-- Lincheck attaches its agent at runtime, since Java 21 that warns without this -->
+          <argLine>@{argLine} -XX:+EnableDynamicAgentLoading</argLine>
+        </configuration>
+        <executions>
+          <execution>
+            <id>default</id>
+            <configuration>
+              <excludedGroups>model-checking</excludedGroups>
+            </configuration>
+          </execution>
+          <!--
+            Model checking without the assertions of cache2k: it replaces the monitors by its own,
+            so Thread.holdsLock is false within synchronized and the assertions on it fail.
+          -->
+          <execution>
+            <id>model-checking</id>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+            <configuration>
+              <argLine>@{argLine} -XX:+EnableDynamicAgentLoading -da:org.cache2k...</argLine>
+              <groups>model-checking</groups>
+              <reportsDirectory>${project.build.directory}/failsafe-reports-model-checking</reportsDirectory>
+              <summaryFile>${project.build.directory}/failsafe-reports-model-checking/failsafe-summary.xml</summaryFile>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>
