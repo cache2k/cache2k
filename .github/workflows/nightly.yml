@@ -1,0 +1,55 @@
+name: Nightly
+
+# The full gate plus the tests of the profile excessive (-Dexcessive, see pom.xml): the Lincheck
+# linearizability tests of the module cache2k-lincheck, too slow for every push, and with
+# dependencies a normal build does not resolve. The job fails if a test failed, so GitHub
+# notifies; the test reports are kept as an artifact then.
+#
+# Maintained in the internal repository and copied to cache2k/cache2k by copyToPublic.sh; the job
+# runs only there.
+#
+# Status of the last run:
+# gh run list -R cache2k/cache2k --workflow nightly.yml --limit 1
+
+on:
+  schedule:
+    # 21:47 Singapore time (UTC+8, no daylight saving time) is 13:47 UTC, before the flaky test
+    # hunt at 14:17 UTC; GitHub cron runs in UTC, and GitHub may start a scheduled run late
+    - cron: '47 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'cache2k/cache2k'
+    runs-on: ubuntu-latest
+    # the gate as in CI (30 min) plus about 2 min of Lincheck tests on 16 cores (measured
+    # 2026-12-26), more on the hosted runner with 4 CPUs
+    timeout-minutes: 45
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Set up JDK 25
+      uses: actions/setup-java@v6
+      with:
+        java-version: 25
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Build, test and check, with the excessive tests
+      run: ./mvnw -B clean verify -Dexcessive
+
+    # failsafe-reports* includes the reports of the model checking execution of cache2k-lincheck
+    - name: Upload test reports
+      uses: actions/upload-artifact@v7
+      if: failure()
+      with:
+        name: nightly-test-reports
+        path: |
+          **/target/surefire-reports/
+          **/target/failsafe-reports*/
+        retention-days: 7
