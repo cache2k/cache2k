@@ -13,8 +13,9 @@
   <name>cache2k test coverage report</name>
 
   <description>
-    Aggregated JaCoCo coverage report of unit and integration tests of all modules, written
-    to target/site/jacoco-aggregate on mvn verify. Used for the coverage badges by the CI.
+    Aggregated JaCoCo coverage report of unit and integration tests of the public modules,
+    written to target/site/jacoco-aggregate on mvn verify. The internal modules have a report of
+    their own, so the counts here are the same as in the public repository. Used for the coverage badges by the CI.
     Verify writes a cleaned report without the assert lines to target/site/jacoco-cleaned and
     fails when its covered ratio of lines or branches drops below the coverage floor set in the
     properties of this pom.
@@ -22,7 +23,8 @@
 
   <dependencies>
     <!-- Classes and execution data of these modules are in the report. Type pom: the report
-         uses the reactor projects, no jars are needed. -->
+         uses the reactor projects, no jars are needed. No internal module: they have a report
+         of their own, and their tests do not count for the public modules. -->
     <dependency>
       <groupId>${project.groupId}</groupId>
       <artifactId>cache2k-api</artifactId>
@@ -150,11 +152,13 @@
       Measure with `clean` only: a workspace that was not cleaned keeps classes of deleted
       sources and execution data of other runs in the target directories, which raises the
       counts.
-      Measured 2026-12-21, lowest of two runs without the assert lines: lines 10271 of 10523,
-      branches 3657 of 3866; floor 10261 lines (0.9751), 3647 branches (0.9433).
+      Measured 2026-12-26, lowest of two runs without the assert lines: lines 9886 of 10157,
+      branches 3538 of 3756; floor 9876 lines (0.9723), 3528 branches (0.9392). Lower than
+      before, since the internal modules no longer count, neither their classes nor the code
+      of the public modules their tests ran.
     -->
-    <coverage.floor.lines>0.9751</coverage.floor.lines>
-    <coverage.floor.branches>0.9433</coverage.floor.branches>
+    <coverage.floor.lines>0.9723</coverage.floor.lines>
+    <coverage.floor.branches>0.9392</coverage.floor.branches>
     <!-- lines removed from the cleaned report, a regular expression, with their continuation
          lines up to the line ending with ';' -->
     <coverage.exclude.lines>^\s*assert\b</coverage.exclude.lines>
