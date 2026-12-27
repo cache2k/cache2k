@@ -46,8 +46,9 @@ props=$(sh src/scripts/build-commit.sh) || die "build-commit.sh failed";
 if [ -n "$(echo "$props" | sed -n 's/^cache2k.build.dirty=//p')" ]; then
   die "the working tree is not clean";
 fi
-pom=$(./mvnw -N -q help:evaluate -Dexpression=changelist -DforceStdout) \
-  || die "changelist of the pom not found";
+# the value as written in the root pom, no Maven needed; <changelist/> or an empty element is
+# a release
+pom=$(sed -n 's|.*<changelist>\(.*\)</changelist>.*|\1|p' pom.xml | head -1);
 if [ "$pom" = -SNAPSHOT ]; then
   echo "-$(echo "$props" | sed -n 's/^cache2k.build.commit=//p')";
 else
