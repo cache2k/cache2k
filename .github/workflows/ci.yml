@@ -1,6 +1,7 @@
 name: CI
 
-# Build, unit and integration tests, coverage summary and the coverage badges for the README.
+# Build, unit and integration tests, coverage summary and the coverage badges for the README. A
+# push also stages the artifacts for a release, see release.sh.
 # The workflows are maintained in the internal repository and copied to cache2k/cache2k by
 # copyToPublic.sh; every job runs only there.
 
@@ -37,8 +38,39 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
+    # The version is revision + changelist of the pom. changelist -SNAPSHOT becomes the build
+    # commit, e.g. -202612261302-abc1234, so the staged artifacts carry the build version
+    # 3.0.0-Beta-202612261302-abc1234; a release (empty changelist) stays 3.0.0. See release.sh.
+    - name: Changelist
+      id: changelist
+      run: |
+        changelist=$(sh release.sh changelist)
+        echo "changelist: $changelist"
+        echo "changelist=$changelist" >> "$GITHUB_OUTPUT"
+
+    # deploy includes verify (tests, coverage floor); it deploys into a directory only, the
+    # Maven layout that `sh release.sh publish <run-id>` signs and uploads to Maven Central
     - name: Build, test and check
-      run: ./mvnw -B clean verify
+      run: >
+        ./mvnw -B -Dchangelist=${{ steps.changelist.outputs.changelist }} clean deploy
+        -DaltDeploymentRepository=staging::file://${{ runner.temp }}/staging
+
+    # the version in the artifact name: release.sh reads it from the list of artifacts
+    - name: Staged version
+      id: staged
+      if: success() && github.event_name == 'push'
+      run: |
+        version=$(ls "${{ runner.temp }}/staging/org/cache2k/cache2k-parent" | grep -v maven-metadata)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    # only a push stages a release candidate, a pull request does not
+    - name: Upload release staging
+      uses: actions/upload-artifact@v7
+      if: success() && github.event_name == 'push'
+      with:
+        name: release-staging-${{ steps.staged.outputs.version }}
+        path: ${{ runner.temp }}/staging/
+        retention-days: 30
 
     # line and branch coverage of unit and integration tests of all modules, from the aggregated
     # JaCoCo report of the module cache2k-coverage, cleaned from the assert lines

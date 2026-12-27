@@ -2,8 +2,8 @@ name: Nightly
 
 # The full gate plus the tests of the profile excessive (-Dexcessive, see pom.xml): the Lincheck
 # linearizability tests of the module cache2k-lincheck, too slow for every push, and with
-# dependencies a normal build does not resolve. The job fails if a test failed, so GitHub
-# notifies; the test reports are kept as an artifact then.
+# dependencies a normal build does not resolve. On x64 and ARM. A job fails if a test failed, so
+# GitHub notifies; the test reports are kept as an artifact then, one per architecture.
 #
 # Maintained in the internal repository and copied to cache2k/cache2k by copyToPublic.sh; the job
 # runs only there.
@@ -24,7 +24,13 @@ permissions:
 jobs:
   build:
     if: github.repository == 'cache2k/cache2k'
-    runs-on: ubuntu-latest
+    # x64 and ARM: ARM orders memory accesses less strictly than x86, a missing memory barrier
+    # can show there only; ubuntu-24.04-arm is free for public repositories
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     # the gate as in CI (30 min) plus about 2 min of Lincheck tests on 16 cores (measured
     # 2026-12-26), more on the hosted runner with 4 CPUs
     timeout-minutes: 45
@@ -48,7 +54,7 @@ jobs:
       uses: actions/upload-artifact@v7
       if: failure()
       with:
-        name: nightly-test-reports
+        name: nightly-test-reports-${{ runner.arch }}
         path: |
           **/target/surefire-reports/
           **/target/failsafe-reports*/

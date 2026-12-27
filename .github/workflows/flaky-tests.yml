@@ -5,8 +5,9 @@ name: Flaky tests
 # (`.github/scripts/flaky_runs.sh`). A test that fails in some runs and passes in others is flaky;
 # the report in the run summary lists each failed test with the number of runs it failed in, an
 # overview per run with its line and branch coverage, and the lines whose coverage differs
-# between runs (a test path that depends on timing). The job fails if any test failed, so
-# GitHub notifies. The reports and logs of every run are kept as an artifact.
+# between runs (a test path that depends on timing). On x64 and ARM, a job and a report each. A
+# job fails if any test failed, so GitHub notifies. The reports and logs of every run are kept as
+# an artifact, one per architecture.
 #
 # Maintained in the internal repository and copied to cache2k/cache2k by copyToPublic.sh; the job
 # runs only there.
@@ -52,7 +53,13 @@ env:
 jobs:
   hunt:
     if: github.repository == 'cache2k/cache2k'
-    runs-on: ubuntu-latest
+    # x64 and ARM: ARM orders memory accesses less strictly than x86, a missing memory barrier
+    # can show there only; ubuntu-24.04-arm is free for public repositories
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     # a verify run takes about 60 s on 16 cores (measured 2026-12-13), estimated 3 to 5 min alone
     # on the hosted runner (4 CPUs); 25 runs five at a time not measured yet, generous margin
     timeout-minutes: 120
@@ -86,6 +93,6 @@ jobs:
       uses: actions/upload-artifact@v7
       if: always()
       with:
-        name: flaky-test-runs
+        name: flaky-test-runs-${{ runner.arch }}
         path: flaky-runs/
         retention-days: 14

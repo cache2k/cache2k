@@ -4,11 +4,10 @@
   <parent>
     <groupId>org.cache2k</groupId>
     <artifactId>cache2k-parent</artifactId>
-    <version>3.0-SNAPSHOT</version>
+    <version>${revision}${changelist}</version>
   </parent>
 
   <artifactId>documentation</artifactId>
-  <version>3.0-SNAPSHOT</version>
   <name>cache2k documentation</name>
   <packaging>pom</packaging>
 
@@ -137,23 +136,5 @@
 
     </plugins>
   </build>
-
-  <profiles>
-    <!-- this module is not deployed to OSS -->
-    <profile>
-      <id>sonatype-oss-release</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.sonatype.plugins</groupId>
-            <artifactId>nexus-staging-maven-plugin</artifactId>
-            <configuration>
-              <skipNexusStagingDeployMojo>true</skipNexusStagingDeployMojo>
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 
 </project>

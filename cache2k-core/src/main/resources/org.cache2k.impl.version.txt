@@ -1,3 +1,2 @@
-version=${version}
-buildNumber=${buildNumber}
-gitSha1=${gitSha1}
+version=${cache2k.build.version}
+gitSha1=${cache2k.build.sha}

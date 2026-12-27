@@ -4,7 +4,8 @@
   <groupId>org.cache2k</groupId>
   <artifactId>cache2k-parent</artifactId>
   <packaging>pom</packaging>
-  <version>3.0-SNAPSHOT</version>
+  <!-- the version is revision and changelist, see there -->
+  <version>${revision}${changelist}</version>
   <!-- This name is also used as header for the cache2k.org homepage -->
   <name>cache2k Java Caching</name>
 
@@ -72,16 +73,28 @@
     <module>cache2k-spring</module>
     <module>cache2k-micrometer</module>
     <module>cache2k-jcache</module>
-    <!-- a deployed module must be last for the
-         nexus staging deploy / OSS release -->
   </modules>
 
   <properties>
+    <!-- The version segment of the documentation URLs on cache2k.org: the user guide links to
+         https://cache2k.org/docs/${series}/... (asciidoctor attributes cache2k_docs and
+         api_link in documentation/pom.xml). site.sh publishes to docs/latest, which always has
+         the newest state, development included, so the links stay stable. -->
     <series>latest</series>
-    <buildNumber>undefined</buildNumber>
-    <timestamp>0</timestamp>
-    <gitBranch>unknown</gitBranch>
-    <gitSha1>unknown</gitSha1>
+    <!-- The version is revision + changelist, the only properties Maven allows in <version>.
+         revision is the declared version with its phase: 3.0.0-Alpha, 3.0.0-Beta, 3.0.0-CR,
+         or 3.0.0 for the release; a phase change edits only it. changelist is -SNAPSHOT, and
+         empty in the commit of a release. A build replaces SNAPSHOT by the build commit in
+         cache2k.build.version (3.0.0-Alpha-202612261302-abc1234) for the manifests. Maven
+         resolves the version before any plugin runs, so publishing passes the build commit
+         as -Dchangelist=-202612261302-abc1234, see release.sh changelist; then the Maven
+         version is the build version. -->
+    <revision>3.0.0-Alpha</revision>
+    <changelist>-SNAPSHOT</changelist>
+    <!-- The build commit, see the execution cache2k-build-commit; none for a build without
+         git, e.g. from git archive. No defaults for the properties it sets: Maven would
+         interpolate them when it reads the pom, before the build commit is known. -->
+    <cache2k.build.ref>HEAD</cache2k.build.ref>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jcache.version>1.1.1</jcache.version>
@@ -131,6 +144,21 @@
           <version>3.5.1</version>
         </plugin>
         <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>properties-maven-plugin</artifactId>
+          <version>1.5.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>build-helper-maven-plugin</artifactId>
+          <version>3.9.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.codehaus.mojo</groupId>
+          <artifactId>flatten-maven-plugin</artifactId>
+          <version>1.10.1</version>
+        </plugin>
+        <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>
           <version>3.16.0</version>
@@ -149,10 +177,12 @@
               <manifest>
                 <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
               </manifest>
+              <!-- Implementation-Version overrides the default entry, project.version, with the
+                   build version; Bundle-Version alone, there is no OSGi bundle manifest yet -->
               <manifestEntries>
-                <Implementation-Build>${buildNumber}</Implementation-Build>
-                <X-Git-Branch>${gitBranch}</X-Git-Branch>
-                <X-Git-SHA1>${gitSha1}</X-Git-SHA1>
+                <Implementation-Version>${cache2k.build.version}</Implementation-Version>
+                <Bundle-Version>${cache2k.osgi.version}</Bundle-Version>
+                <X-Git-SHA1>${cache2k.build.sha}</X-Git-SHA1>
               </manifestEntries>
             </archive>
           </configuration>
@@ -288,24 +318,11 @@
         </plugin>
 
 
-        <plugin>
-          <groupId>org.sonatype.plugins</groupId>
-          <artifactId>nexus-staging-maven-plugin</artifactId>
-          <version>1.7.0</version>
-        </plugin>
-        <plugin>
-          <groupId>org.apache.maven.plugins</groupId>
-          <artifactId>maven-gpg-plugin</artifactId>
-          <version>3.2.8</version>
-          <configuration>
-            <executable>gpg2</executable>
-          </configuration>
-        </plugin>
-
       </plugins>
     </pluginManagement>
 
     <plugins>
+
 
       <!-- Coverage is recorded unless -Dfast, target/jacoco.exec for unit tests,
            target/jacoco-it.exec for integration tests. Aggregated report: cache2k-coverage.
@@ -453,6 +470,141 @@
         -->
       </plugin>
 
+      <!-- The build version, the same for every build of a commit. All in initialize, in this
+           order, in every module. Last in this list: in a phase the executions run in the order
+           of the plugins, and the exec plugin also runs the coverage floor of cache2k-coverage,
+           which must follow the report of jacoco. build-commit.sh writes the build commit
+           cache2k.build.ref (HEAD by default): cache2k.build.commit (UTC commit time and
+           abbreviated id, 202612261302-abc1234), cache2k.build.sha, cache2k.build.dirty (-Dirty
+           if the working tree is not clean) and project.build.outputTimestamp (commit time, the
+           time of every JAR entry, which makes the JARs reproducible). Run with sh, so the file
+           mode does not matter. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>cache2k-build-commit</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <executable>sh</executable>
+              <outputFile>${project.build.directory}/cache2k-build-commit.properties</outputFile>
+              <arguments>
+                <argument>${maven.multiModuleProjectDirectory}/src/scripts/build-commit.sh</argument>
+                <argument>${cache2k.build.ref}</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>properties-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>cache2k-build-commit</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>read-project-properties</goal>
+            </goals>
+            <configuration>
+              <files>
+                <file>${project.build.directory}/cache2k-build-commit.properties</file>
+              </files>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- cache2k.build.version: SNAPSHOT replaced by the build commit, the dirty marker also
+           on a release version; cache2k.osgi.version from it: 3.0.0.Alpha-..., 3.0.0.Beta-...,
+           3.0.0.CR-..., 3.0.0.Final. The steps of the OSGi version run in order, the result of
+           one does not match the steps after it. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>cache2k-build-version</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>regex-property</goal>
+            </goals>
+            <configuration>
+              <name>cache2k.build.version</name>
+              <value>${revision}${changelist}${cache2k.build.dirty}</value>
+              <regex>SNAPSHOT</regex>
+              <replacement>${cache2k.build.commit}</replacement>
+              <failIfNoMatch>false</failIfNoMatch>
+            </configuration>
+          </execution>
+          <execution>
+            <id>cache2k-osgi-version-final</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>regex-property</goal>
+            </goals>
+            <configuration>
+              <name>cache2k.osgi.version</name>
+              <value>${cache2k.build.version}</value>
+              <regex>^(\d+\.\d+\.\d+)$</regex>
+              <replacement>$1.Final</replacement>
+              <failIfNoMatch>false</failIfNoMatch>
+            </configuration>
+          </execution>
+          <execution>
+            <id>cache2k-osgi-version-phase</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>regex-property</goal>
+            </goals>
+            <configuration>
+              <name>cache2k.osgi.version</name>
+              <value>${cache2k.osgi.version}</value>
+              <regex>^(\d+\.\d+\.\d+)-(Alpha|Beta|CR)-</regex>
+              <replacement>$1.$2-</replacement>
+              <failIfNoMatch>false</failIfNoMatch>
+            </configuration>
+          </execution>
+          <execution>
+            <id>cache2k-osgi-version-alpha</id>
+            <phase>initialize</phase>
+            <goals>
+              <goal>regex-property</goal>
+            </goals>
+            <configuration>
+              <name>cache2k.osgi.version</name>
+              <value>${cache2k.osgi.version}</value>
+              <regex>^(\d+\.\d+\.\d+)-</regex>
+              <replacement>$1.Alpha-</replacement>
+              <failIfNoMatch>false</failIfNoMatch>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- The poms say ${revision}${changelist}: installed and deployed poms get the resolved
+           version.
+           The flattened pom is in target/, it does not make the working tree dirty. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>flatten-maven-plugin</artifactId>
+        <configuration>
+          <flattenMode>resolveCiFriendliesOnly</flattenMode>
+          <updatePomFile>true</updatePomFile>
+        </configuration>
+        <executions>
+          <execution>
+            <id>flatten</id>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>flatten</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+
     </plugins>
 
     <extensions>
@@ -547,84 +699,6 @@
       </activation>
       <build>
         <directory>${project.basedir}/target-ide</directory>
-      </build>
-    </profile>
-
-    <!-- profile used for the oss release via sonatype. This is taken from
-         oss-parent-9.pom -->
-    <profile>
-      <id>sonatype-oss-release</id>
-      <distributionManagement>
-        <snapshotRepository>
-          <id>sonatype-nexus-snapshots</id>
-          <name>Sonatype Nexus Snapshots</name>
-          <url>https://oss.sonatype.org/content/repositories/snapshots/</url>
-        </snapshotRepository>
-        <repository>
-          <id>sonatype-nexus-staging</id>
-          <name>Nexus Release Repository</name>
-          <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-        </repository>
-      </distributionManagement>
-      <build>
-        <plugins>
-          <!-- sign artifact, see:
-               https://docs.sonatype.org/display/Repository/How+To+Generate+PGP+Signatures+With+Maven
-               override sonatype key signing to configure correct key name
-               -->
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-gpg-plugin</artifactId>
-            <configuration>
-              <keyname>D37F5C87</keyname>
-            </configuration>
-            <executions>
-              <execution>
-                <id>sign-artifacts</id>
-                <phase>verify</phase>
-                <goals>
-                  <goal>sign</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.sonatype.plugins</groupId>
-            <artifactId>nexus-staging-maven-plugin</artifactId>
-            <extensions>true</extensions>
-            <configuration>
-              <serverId>sonatype-nexus-staging</serverId>
-              <nexusUrl>https://oss.sonatype.org/</nexusUrl>
-              <!-- skip remote stating lets us inspect the locally staged artifacts first
-              -->
-              <skipRemoteStaging>true</skipRemoteStaging>
-            </configuration>
-          </plugin>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-enforcer-plugin</artifactId>
-            <version>3.7.0</version>
-            <executions>
-              <execution>
-                <id>enforce-versions</id>
-                <goals>
-                  <goal>enforce</goal>
-                </goals>
-                <configuration>
-                  <rules>
-                    <requireMavenVersion>
-                      <version>3.6.3</version>
-                    </requireMavenVersion>
-                    <requireJavaVersion>
-                      <version>11</version>
-                    </requireJavaVersion>
-                  </rules>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-
-        </plugins>
       </build>
     </profile>
 
