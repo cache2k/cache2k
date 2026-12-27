@@ -153,6 +153,13 @@ public interface Eviction extends NeedsClose {
   EvictionMetrics getMetricsLocked();
 
   /**
+   * The peak of the inserts in flight, as {@link EvictionMetrics#getPeakInFlight()}, read
+   * without a lock for the lock segments of the hash table, which it passes after each insert.
+   * A stale value only delays their grow.
+   */
+  int getPeakInFlightWithoutLock();
+
+  /**
    * {@code toString()} for a caller that holds the lock through {@link #runLocked}.
    */
   String toStringLocked();

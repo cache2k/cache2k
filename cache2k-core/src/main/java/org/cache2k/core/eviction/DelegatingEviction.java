@@ -19,6 +19,11 @@ public abstract class DelegatingEviction implements Eviction {
   protected abstract Eviction delegate();
 
   @Override
+  public int getPeakInFlightWithoutLock() {
+    return delegate().getPeakInFlightWithoutLock();
+  }
+
+  @Override
   public void close(InternalCacheCloseContext closeContext) {
     delegate().close(closeContext);
   }

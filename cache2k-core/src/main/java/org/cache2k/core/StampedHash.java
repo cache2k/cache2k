@@ -36,32 +36,14 @@ public class StampedHash<K, V> {
    */
   private static final int MIN_SLOTS_PER_SEGMENT = 4;
 
-  /** Upper bound of {@link #MAX_LOCK_SEGMENTS}, so a cache stays small on hosts with many CPUs */
-  private static final int MAX_LOCK_SEGMENTS_BOUND = 256;
+  /** At most this many lock segments, independent of the number of CPUs */
+  static final int MAX_LOCK_SEGMENTS = 256;
 
   /**
-   * Lock segments a table grows to under contention: eight per CPU (rounded down to a power
-   * of two), 32 with 4 CPUs, at most {@value #MAX_LOCK_SEGMENTS_BOUND}. A load with eviction
-   * writes two or three segments, the insert and the removal of the evicted entries, and a
-   * lookup falls back to the read lock when a write intervenes; with 2 per CPU the threads
-   * waited on the segment locks most of the time.
-   * GraalVM: This runs at runtime, see native-image.properties
+   * Lock segments of a new table. A segment is padded to its own cache line, many caches are
+   * used by one thread each. The segments grow with the threads, see {@link #segmentTarget}.
    */
-  static final int MAX_LOCK_SEGMENTS = Math.min(MAX_LOCK_SEGMENTS_BOUND,
-    8 << (31 - Integer.numberOfLeadingZeros(Runtime.getRuntime().availableProcessors())));
-
-  /**
-   * Lock segments of a new table. A segment is padded to its own cache line, with 256 of them
-   * an empty cache took 28 KB, which many caches used by one thread each pay for nothing. The
-   * segments double when writers wait, see {@link #lockSegment(int)}.
-   */
-  static final int INITIAL_LOCK_SEGMENTS = Math.min(8, MAX_LOCK_SEGMENTS);
-
-  /**
-   * Writes of one segment that had to wait for its lock before the segments double. Counted
-   * per segment, in the line the waiting thread writes anyway.
-   */
-  static final int GROW_AFTER_CONTENDED = 32;
+  static final int INITIAL_LOCK_SEGMENTS = 1;
 
   /**
    * Counts clear and close operation on the hash.
@@ -71,7 +53,7 @@ public class StampedHash<K, V> {
 
   /**
    * Share of one segment of the entry capacity of the table. A segment above its share
-   * triggers the check of the total size, see {@link #checkExpand(int)}. Although there are
+   * triggers the check of the total size, see {@link #checkExpand(int, int)}. Although there are
    * concurrent updates/reads this field does not need to be volatile, since expansion occurs
    * very seldom.
    */
@@ -80,13 +62,17 @@ public class StampedHash<K, V> {
   private Entry<K, V>[] entries;
   /**
    * The lock of each segment, together with its size. Replaced by a larger array when the
-   * segments grow, see {@link #growSegments()}. Volatile, so the new segments are published
+   * segments grow, see {@link #growSegments(int)}. Volatile, so the new segments are published
    * safely; a thread that took a lock of the old array sees the replacement and tries again.
    */
   private volatile Segment[] locks;
 
-  /** Set when a segment saw enough contention, the next {@link #checkExpand(int)} grows */
-  private boolean growSegments;
+  /**
+   * Peak of the readers holding the read lock of a segment in a lookup that fell back to it,
+   * see {@link #lookupWithReadLock}. Written by the readers without exclusion, only when it
+   * rises, a lost update costs nothing.
+   */
+  private int readerPeak;
 
   /** Cache reference, only used for CacheClosedException */
   private final Cache<?, ?> maybeClosedCache;
@@ -146,6 +132,11 @@ public class StampedHash<K, V> {
     return locks.length;
   }
 
+  /** The largest peak of readers in the read lock fallback of a segment */
+  public int getReaderPeak() {
+    return readerPeak;
+  }
+
   private void calcMaxFill() {
     Segment[] locks = this.locks;
     segmentShare = getEntryCapacity() / locks.length;
@@ -185,7 +176,7 @@ public class StampedHash<K, V> {
 
   private Entry<K, V> lookupWithReadLock(K key, int hash, long keyValue) {
     Segment[] locks;
-    StampedLock l;
+    Segment l;
     long stamp;
     for (;;) {
       locks = this.locks;
@@ -195,6 +186,10 @@ public class StampedHash<K, V> {
         break;
       }
       l.unlockRead(stamp);
+    }
+    int readers = l.getReadLockCount();
+    if (readers > readerPeak) {
+      readerPeak = readers;
     }
     try {
       Entry<K, V>[] tab = entries;
@@ -251,7 +246,8 @@ public class StampedHash<K, V> {
   /**
    * Checks whether expansion is needed and expand when {@link #insertWithinLock(Entry, int, long)}
    * is used. No lock may be hold when calling this method, since the table must be locked
-   * completely using the proper lock order.
+   * completely using the proper lock order. First the segments: grown to the target from the
+   * writers and the readers, see {@link #segmentTarget}.
    *
    * <p>The table is expanded by the total number of entries, not by the fullest segment.
    * Expanding by the fullest segment makes the table size depend on the number of segments:
@@ -263,10 +259,13 @@ public class StampedHash<K, V> {
    * the segment is not checked again until it grew by an eighth of its share, so a table
    * just below its limit does not sum up the segments on every insert. Should be called after
    * insert after giving up the lock.
+   *
+   * @param writers the peak of the threads inserting at the same time, from the eviction
    */
-  public void checkExpand(int hash) {
-    if (growSegments) {
-      growSegments(true);
+  public void checkExpand(int hash, int writers) {
+    int target = segmentTarget(writers, readerPeak);
+    if (target > locks.length) {
+      growSegments(target);
     }
     Segment s = segment(hash);
     long size = s.size;
@@ -297,27 +296,34 @@ public class StampedHash<K, V> {
   }
 
   /**
+   * Segments for the threads: {@code (writers + readers / 2) × 2}, a power of two, at most
+   * {@value #MAX_LOCK_SEGMENTS}. Writers are the peak of the inserts in flight, readers the
+   * peak of the readers that fell back to the read lock of a segment. Readers count half: they
+   * only wait when a write meets their miss, a peak from an occasional writer raises the
+   * segments by half of it. Factor 2: threads in as many segments still meet. Counts of
+   * threads, not of contention, so the segments do not creep up to the maximum: a count of
+   * the writers that waited for a lock grew to the maximum within 100 ms with one writer,
+   * which waited for readers in the fallback.
+   */
+  static int segmentTarget(int writers, int readers) {
+    long t = ((long) writers + readers / 2) * 2;
+    if (t >= MAX_LOCK_SEGMENTS) {
+      return MAX_LOCK_SEGMENTS;
+    }
+    return t <= 1 ? 1 : Integer.highestOneBit((int) t - 1) << 1;
+  }
+
+  /**
    * Take the write lock of the segment of the hash, release it with {@link #unlockSegment}.
-   * A writer that has to wait counts it in the segment, enough of them double the segments,
-   * after the operation, see {@link #checkExpand(int)}.
    */
   public StampedLock lockSegment(int hash) {
     for (;;) {
       Segment[] locks = this.locks;
       Segment s = locks[hash & (locks.length - 1)];
-      long stamp = s.tryWriteLock();
-      boolean contended = stamp == 0;
-      if (contended) {
-        stamp = s.writeLock();
-      }
+      long stamp = s.writeLock();
       if (locks != this.locks) {
         s.unlockWrite(stamp);
         continue;
-      }
-      if (contended && ++s.contended >= GROW_AFTER_CONTENDED
-        && locks.length < MAX_LOCK_SEGMENTS) {
-        s.contended = 0;
-        growSegments = true;
       }
       return s;
     }
@@ -424,27 +430,24 @@ public class StampedHash<K, V> {
   }
 
   /**
-   * Double the segments, all locks held, and count the entries of each new segment anew. At
-   * most a few times per cache, up to {@link #MAX_LOCK_SEGMENTS}. No lock may be held, the
-   * old locks are released only after the new ones are published, a thread that waits for one
-   * of them sees the new array and tries again.
+   * Grow the segments to the target in one step, all locks held, and count the entries of each
+   * new segment anew: a grow locks everything and visits every entry, doubling from 1 to 64
+   * would do that six times. No lock may be held, the old locks are released only after the
+   * new ones are published, a thread that waits for one of them sees the new array and tries
+   * again. Threads that saw the same target at the same time grow once.
    *
-   * @param requested only if still requested: threads that saw the request at the same time
-   *                  grow once
+   * @param target a power of two, at most {@link #MAX_LOCK_SEGMENTS}
    */
-  void growSegments(boolean requested) {
+  void growSegments(int target) {
+    assert Integer.bitCount(target) == 1 && target <= MAX_LOCK_SEGMENTS;
     long[] stamps = lockAll();
     Segment[] old = locks;
     try {
-      if (requested && !growSegments) {
-        return;
-      }
-      growSegments = false;
       Entry<K, V>[] tab = entries;
-      if (old.length >= MAX_LOCK_SEGMENTS || tab == null) {
+      if (old.length >= target || tab == null) {
         return;
       }
-      Segment[] grown = newSegments(old.length * 2);
+      Segment[] grown = newSegments(target);
       while (entries.length < grown.length * MIN_SLOTS_PER_SEGMENT) {
         rehash();
       }
@@ -666,10 +669,8 @@ public class StampedHash<K, V> {
     long size;
     /** Entries in {@link #size} not counted in the size of the cache */
     long uncounted;
-    /** Check the total size when the segment grows above, see {@link #checkExpand(int)} */
+    /** Check the total size when the segment grows above, see {@link #checkExpand(int, int)} */
     long checkSize;
-    /** Writers that waited for the lock, see {@link #lockSegment(int)} */
-    int contended;
     long p1, p2, p3, p4, p5;
   }
 

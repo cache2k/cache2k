@@ -17,7 +17,6 @@ import org.junit.experimental.categories.Category;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.StampedLock;
 import static org.cache2k.pinpoint.Await.joinThread;
-import static org.junit.Assume.assumeTrue;
 
 /**
  * @author Jens Wilke
@@ -161,7 +160,7 @@ public class StampedHashTest {
         } finally {
           ht.unlockSegment(l);
         }
-        ht.checkExpand(hc);
+        ht.checkExpand(hc, 1);
       }
       long capacity = ht.getEntryCapacity();
       assertThat((long) n).as("not expanded too early, %d entries", n)
@@ -171,40 +170,70 @@ public class StampedHashTest {
   }
 
   /**
-   * A new table has few segments. Writers that wait for a segment lock double them, after an
-   * insert, up to the maximum by the number of CPUs.
+   * A new table has one segment. After an insert it grows to the target from the writers and
+   * the readers in one step, {@code (writers + readers / 2) × 2}, never back.
    */
   @Test
-  public void segmentsGrowOnContention() throws Exception {
-    assumeTrue(StampedHash.MAX_LOCK_SEGMENTS > StampedHash.INITIAL_LOCK_SEGMENTS);
+  public void segmentsGrowToTarget() {
     StampedHash<Integer, Object> ht = new StampedHash<>(null);
-    assertThat(ht.getSegmentCount()).isEqualTo(StampedHash.INITIAL_LOCK_SEGMENTS);
-    for (int i = 0; i < StampedHash.GROW_AFTER_CONTENDED; i++) {
-      writeWhileLocked(ht);
-    }
-    assertThat(ht.getSegmentCount()).as("grows after the operation")
-      .isEqualTo(StampedHash.INITIAL_LOCK_SEGMENTS);
-    ht.checkExpand(HASH);
-    assertThat(ht.getSegmentCount()).isEqualTo(StampedHash.INITIAL_LOCK_SEGMENTS * 2);
-    ht.growSegments(true);
-    assertThat(ht.getSegmentCount()).as("a second thread that saw the request grows once")
-      .isEqualTo(StampedHash.INITIAL_LOCK_SEGMENTS * 2);
+    assertThat(ht.getSegmentCount()).isEqualTo(1);
+    ht.checkExpand(HASH, 0);
+    assertThat(ht.getSegmentCount()).as("no insert counted yet").isEqualTo(1);
+    ht.checkExpand(HASH, 1);
+    assertThat(ht.getSegmentCount()).as("one writer").isEqualTo(2);
+    ht.checkExpand(HASH, 5);
+    assertThat(ht.getSegmentCount()).as("10 rounded up, in one step").isEqualTo(16);
+    ht.checkExpand(HASH, 1);
+    assertThat(ht.getSegmentCount()).as("no shrinking").isEqualTo(16);
+    ht.checkExpand(HASH, 1_000);
+    assertThat(ht.getSegmentCount()).isEqualTo(StampedHash.MAX_LOCK_SEGMENTS);
   }
 
-  /** A write in another thread waits for the segment lock held by this thread */
-  private static void writeWhileLocked(StampedHash<Integer, Object> ht) throws Exception {
+  @Test
+  public void segmentTarget() {
+    assertThat(StampedHash.segmentTarget(0, 0)).isEqualTo(1);
+    assertThat(StampedHash.segmentTarget(1, 0)).isEqualTo(2);
+    assertThat(StampedHash.segmentTarget(1, 1)).as("a single reader adds nothing").isEqualTo(2);
+    assertThat(StampedHash.segmentTarget(1, 2)).isEqualTo(4);
+    assertThat(StampedHash.segmentTarget(2, 0)).isEqualTo(4);
+    assertThat(StampedHash.segmentTarget(1, 16)).as("18 rounded up").isEqualTo(32);
+    assertThat(StampedHash.segmentTarget(0, 1_000)).isEqualTo(StampedHash.MAX_LOCK_SEGMENTS);
+    assertThat(StampedHash.segmentTarget(Integer.MAX_VALUE, Integer.MAX_VALUE))
+      .isEqualTo(StampedHash.MAX_LOCK_SEGMENTS);
+  }
+
+  /**
+   * Readers that fall back to the read lock while a writer holds it raise the reader peak, the
+   * next insert grows by half of it. How many overlap after the writer unlocks depends on the
+   * scheduling, each reader counts itself when it is let in and holds the lock briefly.
+   */
+  @Test
+  public void readersInFallbackRaiseTarget() throws Exception {
+    StampedHash<Integer, Object> ht = new StampedHash<>(null);
+    int readers = 4;
     StampedLock lock = ht.lockSegment(HASH);
-    Thread thread = new Thread(() -> ht.unlockSegment(ht.lockSegment(HASH)));
+    Thread[] threads = new Thread[readers];
     try {
-      thread.start();
-      waitFor("write waits for segment lock", () -> {
-        assertThat(thread.isAlive()).isTrue();
-        return thread.getState() == Thread.State.WAITING;
-      });
+      for (int i = 0; i < readers; i++) {
+        threads[i] = new Thread(() -> ht.lookup(4711, HASH, HASH));
+        threads[i].start();
+      }
+      for (Thread t : threads) {
+        waitFor("reader waits for the read lock", () -> {
+          assertThat(t.isAlive()).isTrue();
+          return t.getState() == Thread.State.WAITING;
+        });
+      }
     } finally {
       ht.unlockSegment(lock);
     }
-    joinThread(thread);
+    for (Thread t : threads) {
+      joinThread(t);
+    }
+    assertThat(ht.getReaderPeak()).isBetween(1, readers);
+    ht.checkExpand(HASH, 1);
+    assertThat(ht.getSegmentCount())
+      .isEqualTo(StampedHash.segmentTarget(1, ht.getReaderPeak()));
   }
 
   /**
@@ -231,11 +260,11 @@ public class StampedHashTest {
       } finally {
         ht.unlockSegment(l);
       }
-      ht.checkExpand(hc);
+      ht.checkExpand(hc, 1);
     }
     long uncounted = (n + 2) / 3;
     while (ht.getSegmentCount() < StampedHash.MAX_LOCK_SEGMENTS) {
-      ht.growSegments(false);
+      ht.growSegments(ht.getSegmentCount() * 2);
       assertThat(ht.getSize()).isEqualTo(n - uncounted);
       assertThat(ht.runTotalLocked(ht::getUncountedWithGlobalLock)).isEqualTo(uncounted);
       assertThat(ht.getSegmentMaxFill())
@@ -243,7 +272,7 @@ public class StampedHashTest {
       assertThat(ht.getTableLength()).as("a bucket in one segment")
         .isGreaterThanOrEqualTo(ht.getSegmentCount() * 4);
     }
-    ht.growSegments(false);
+    ht.growSegments(StampedHash.MAX_LOCK_SEGMENTS);
     assertThat(ht.getSegmentCount()).isEqualTo(StampedHash.MAX_LOCK_SEGMENTS);
     for (int i = 0; i < n; i++) {
       int hc = i * 0x9E3779B9;
@@ -268,7 +297,7 @@ public class StampedHashTest {
   public void growExpandsSmallTable() {
     StampedHash<Integer, Object> ht = new StampedHash<>(null);
     while (ht.getSegmentCount() < StampedHash.MAX_LOCK_SEGMENTS) {
-      ht.growSegments(false);
+      ht.growSegments(ht.getSegmentCount() * 2);
       assertThat(ht.getTableLength()).isGreaterThanOrEqualTo(ht.getSegmentCount() * 4);
     }
   }
@@ -279,7 +308,6 @@ public class StampedHashTest {
    */
   @Test
   public void writerWaitingDuringGrowRetries() throws Exception {
-    assumeTrue(StampedHash.MAX_LOCK_SEGMENTS > StampedHash.INITIAL_LOCK_SEGMENTS);
     StampedHash<Integer, Object> ht = new StampedHash<>(null);
     StampedLock lock = ht.lockSegment(HASH);
     AtomicReference<StampedLock> taken = new AtomicReference<>();
@@ -288,7 +316,7 @@ public class StampedHashTest {
       taken.set(l);
       ht.unlockSegment(l);
     });
-    Thread grow = new Thread(() -> ht.growSegments(false));
+    Thread grow = new Thread(() -> ht.growSegments(StampedHash.INITIAL_LOCK_SEGMENTS * 2));
     try {
       grow.start();
       waitFor("grow waits for segment lock", () -> {

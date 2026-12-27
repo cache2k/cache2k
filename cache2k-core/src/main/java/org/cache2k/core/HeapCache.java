@@ -1579,7 +1579,7 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     } finally {
       eviction.completeEviction(evictionHint, pendingEviction);
     }
-    hash.checkExpand(hc);
+    hash.checkExpand(hc, eviction.getPeakInFlightWithoutLock());
     return e2;
   }
 

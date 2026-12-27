@@ -82,6 +82,12 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
    */
   private @Nullable SegmentedEviction router;
   /**
+   * The segmented eviction this is a segment of, {@code null} for an eviction that is not
+   * segmented. Gets a rise of the peak of the inserts in flight, see
+   * {@link SegmentedEviction#peakInFlightRaised(int)}.
+   */
+  private @Nullable SegmentedEviction parent;
+  /**
    * The hashes of this segment: {@code (hash & routeMask) == routeIndex}, with {@code depth}
    * bits in the mask. 0 for an eviction that is not split. Guarded by lock, a split changes
    * them.
@@ -270,6 +276,9 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     assert isHeldByCurrentThread();
     if (++inFlight > peakInFlight) {
       peakInFlight = inFlight;
+      if (parent != null) {
+        parent.peakInFlightRaised(inFlight);
+      }
     }
   }
 
@@ -613,13 +622,14 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   }
 
   /**
-   * For the router of the segments: this segment routes calls back to it, and has the hashes
-   * {@code (hash & ((1 << depth) - 1)) == index}. Before the segment is published. The router is
-   * {@code null} for a fixed number of segments, which do not split; the depth still gives the
-   * chunk size.
+   * For the segmented eviction: this segment has the hashes
+   * {@code (hash & ((1 << depth) - 1)) == index}, and with {@code splits} it routes calls back
+   * to it. Before the segment is published. A fixed number of segments does not split; the
+   * depth still gives the chunk size.
    */
-  public void initRoute(@Nullable SegmentedEviction router, int depth, int index) {
-    this.router = router;
+  public void initRoute(SegmentedEviction parent, boolean splits, int depth, int index) {
+    this.parent = parent;
+    this.router = splits ? parent : null;
     this.depth = depth;
     this.routeMask = (1 << depth) - 1;
     this.routeIndex = index;
@@ -671,7 +681,7 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     int bit = 1 << depth;
     long limit = EvictionFactory.determineMaxSize(total, bit << 1);
     AbstractEviction target = factory.apply(limit);
-    target.initRoute(router, depth + 1, routeIndex | bit);
+    target.initRoute(parent, true, depth + 1, routeIndex | bit);
     target.insertIdleStamp = insertIdleStamp;
     target.idleStamp = idleStamp;
     target.lock();
@@ -1018,6 +1028,11 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     } finally {
       unlock();
     }
+  }
+
+  @Override
+  public int getPeakInFlightWithoutLock() {
+    return peakInFlight;
   }
 
   @Override

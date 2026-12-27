@@ -44,6 +44,12 @@ public class SegmentedEviction implements Eviction {
   }
 
   private volatile Segments segments;
+  /**
+   * The largest peak of the inserts in flight of a segment, see {@link #peakInFlightRaised}.
+   * Written by the segments under their own lock, without exclusion between them, only on a
+   * rise; a lost update is corrected at the next rise.
+   */
+  private int peakInFlight;
   /** Held by a split, {@link #runLocked} and {@link #changeCapacity} */
   private final ReentrantLock structure = new ReentrantLock();
   /** Creates a segment with the given limit, {@code null} for a fixed number of segments */
@@ -61,7 +67,7 @@ public class SegmentedEviction implements Eviction {
     int depth = Integer.numberOfTrailingZeros(segments.length);
     for (int i = 0; i < segments.length; i++) {
       if (segments[i] instanceof AbstractEviction) {
-        ((AbstractEviction) segments[i]).initRoute(null, depth, i);
+        ((AbstractEviction) segments[i]).initRoute(this, false, depth, i);
       }
     }
   }
@@ -74,7 +80,7 @@ public class SegmentedEviction implements Eviction {
    */
   public SegmentedEviction(AbstractEviction first, long total,
                            LongFunction<Eviction> segmentFactory) {
-    first.initRoute(this, 0, 0);
+    first.initRoute(this, true, 0, 0);
     Eviction[] one = new Eviction[]{first};
     this.segments = new Segments(one, one);
     this.total = total;
@@ -284,6 +290,18 @@ public class SegmentedEviction implements Eviction {
       metrics[i] = distinct[i].getMetrics();
     }
     return sum(metrics);
+  }
+
+  /** A segment's peak of the inserts in flight rose, called with its lock held */
+  public void peakInFlightRaised(int peak) {
+    if (peak > peakInFlight) {
+      peakInFlight = peak;
+    }
+  }
+
+  @Override
+  public int getPeakInFlightWithoutLock() {
+    return peakInFlight;
   }
 
   @Override
