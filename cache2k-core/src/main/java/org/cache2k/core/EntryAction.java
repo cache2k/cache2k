@@ -634,10 +634,9 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   @Override
   public void load() {
     semanticCallback++;
-    nextProcessingStep(LOAD);
     assert entryLocked;
     Entry<K, V> e = heapEntry;
-    assert e.isProcessing();
+    nextProcessingStep(LOAD);
     valueLoaded = true;
     long t0 = needsLoadTimes() ? modificationTime = loadStartedTime = getMutationStartTime() : 0;
     valueDefinitelyLoaded = true;

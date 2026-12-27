@@ -112,10 +112,9 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
    * happen we will link to the PiggyBack object to add more information as needed. While
    * processing, the owner of the processing is the head of the chain.
    *
-   * <p>Guarded by the entry lock: written only with the entry lock held. Read with the entry
-   * lock held, or without it by the owner of the processing, which reads its own piggy backs
-   * and state (e.g. {@link #getRefreshAheadPolicyData()}); the owner took the entry lock to
-   * start the processing, so it sees at least that state.
+   * <p>Guarded by the entry lock, also for the owner of the processing: a blind write may
+   * change the entry while a load runs and take over or end its processing, see
+   * {@link #takeOverLoad}.
    */
   private Object misc;
 
@@ -982,7 +981,7 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
   }
 
   public <X> X getPiggyBack(Class<X> type) {
-    assert Thread.holdsLock(this) || isProcessing();
+    assert Thread.holdsLock(this);
     Object obj = misc;
     if (!(obj instanceof PiggyBack)) {
       return null;

@@ -83,10 +83,15 @@ public class BlindWriteDuringLoadStressIT extends StressTestingBase {
       tst.addTask(() -> {
         if (ThreadLocalRandom.current().nextInt(4) == 0) {
           c.remove(key);
+          // a gap for a reader to start a load, which the next put meets; without it a run
+          // with the slow put of the writer ended with no load at all
+          spin();
           return;
         }
         int v = ++value[0];
         c.put(key, v);
+        // a cache may evict an entry right after the put; the capacity of the builder,
+        // StressTestingBase.DEFAULT_MAX_SIZE, is far above the KEYS, so nothing is evicted here
         assertThat(c.peek(key)).as("put value stays after put").isEqualTo(v);
         assertThat(c.get(key)).isEqualTo(v);
       });
