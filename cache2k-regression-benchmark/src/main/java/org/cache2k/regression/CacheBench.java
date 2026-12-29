@@ -25,6 +25,11 @@ import java.util.concurrent.TimeUnit;
  * like in an application: a lookup runs the whole critical path including {@code equals} on
  * the key, which reads the key data of both objects. Keep it so, with the same objects the
  * identity check in front of {@code equals} would skip that.
+ *
+ * <p>{@code call}: {@code proxy}, the default, calls the cache through {@link NotInlinedCache},
+ * never inlined into the benchmark loop, so the result does not depend on whether the JIT
+ * inlines the cache in a JVM, see there; for comparisons between versions. {@code direct} calls
+ * the cache itself, inlined or not, as it turns out per JVM: {@code -p call=direct}.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.Throughput)
@@ -36,6 +41,9 @@ public class CacheBench {
 
   @Param({"1000", "10000", "100000", "1000000"})
   public int entryCount;
+
+  @Param({"proxy"})
+  public String call;
 
   /** One key object per entry, so a hit reads no more than the cache needs */
   Object[] keys;
@@ -78,7 +86,8 @@ public class CacheBench {
     if (loading) {
       b.loader(k -> 42);
     }
-    return b.build();
+    Cache<Object, Integer> cache = b.build();
+    return "direct".equals(call) ? cache : new NotInlinedCache<>(cache);
   }
 
   void fill(Cache<Object, Integer> c) {
