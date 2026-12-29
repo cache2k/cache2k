@@ -51,7 +51,8 @@ import java.util.regex.Pattern;
  * </pre>
  *
  * <p>The source of a file in the group (module) {@code m} is searched in
- * {@code ROOT/m/src/main/java}, then in all {@code ROOT/}*{@code /src/main/java}.
+ * {@code ROOT/m/src/main/java}, then in all {@code ROOT/}*{@code /src/main/java}; the same for
+ * {@code src/main/java11}, sources compiled for Java 11 into the same output.
  * Exits with 1 if a ratio is below its floor.
  */
 public class CleanCoverage {
@@ -209,24 +210,31 @@ public class CleanCoverage {
     if (sourceCache.containsKey(key)) {
       return sourceCache.get(key);
     }
-    Path relative = Paths.get("src", "main", "java").resolve(packageName).resolve(fileName);
-    Path candidate = sources.resolve(module).resolve(relative);
     List<String> lines = null;
-    if (Files.isRegularFile(candidate)) {
-      lines = Files.readAllLines(candidate, StandardCharsets.UTF_8);
-    } else {
-      try (var dirs = Files.list(sources)) {
-        for (Path dir : (Iterable<Path>) dirs::iterator) {
-          Path p = dir.resolve(relative);
-          if (Files.isRegularFile(p)) {
-            lines = Files.readAllLines(p, StandardCharsets.UTF_8);
-            break;
-          }
-        }
+    for (String root : new String[]{"java", "java11"}) {
+      lines = readSource(module, Paths.get("src", "main", root).resolve(packageName).resolve(fileName));
+      if (lines != null) {
+        break;
       }
     }
     sourceCache.put(key, lines);
     return lines;
+  }
+
+  private List<String> readSource(String module, Path relative) throws IOException {
+    Path candidate = sources.resolve(module).resolve(relative);
+    if (Files.isRegularFile(candidate)) {
+      return Files.readAllLines(candidate, StandardCharsets.UTF_8);
+    }
+    try (var dirs = Files.list(sources)) {
+      for (Path dir : (Iterable<Path>) dirs::iterator) {
+        Path p = dir.resolve(relative);
+        if (Files.isRegularFile(p)) {
+          return Files.readAllLines(p, StandardCharsets.UTF_8);
+        }
+      }
+    }
+    return null;
   }
 
   /**

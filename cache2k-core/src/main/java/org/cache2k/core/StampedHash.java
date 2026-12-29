@@ -16,7 +16,7 @@ import java.util.function.Supplier;
  * @author Jens Wilke
  */
 @SuppressWarnings({"WeakerAccess", "rawtypes"})
-public class StampedHash<K, V> {
+public class StampedHash<K, V> implements HashTable<K, V> {
 
   /**
    * Size of the hash table before inserting the first entry. Must be power
@@ -148,6 +148,7 @@ public class StampedHash<K, V> {
   /**
    * Lookup the entry in the hash table and return it. First tries an optimistic read.
    */
+  @Override
   public Entry<K, V> lookup(K key, int hash, long keyValue) {
     Segment[] locks = this.locks;
     StampedLock l = locks[hash & (locks.length - 1)];
@@ -220,9 +221,7 @@ public class StampedHash<K, V> {
     return (ek = e.getKeyObj()) == key || (ek.equals(key));
   }
 
-  /**
-   * Insert an entry. Checks if an entry already exists.
-   */
+  @Override
   public Entry<K, V> insertWithinLock(Entry<K, V> e, int hash, long keyValue) {
     K key = e.getKeyObj();
     Entry<K, V> f; Object ek; Entry<K, V>[] tab = entries;
@@ -262,6 +261,7 @@ public class StampedHash<K, V> {
    *
    * @param writers the peak of the threads inserting at the same time, from the eviction
    */
+  @Override
   public void checkExpand(int hash, int writers) {
     int target = segmentTarget(writers, readerPeak);
     if (target > locks.length) {
@@ -290,7 +290,7 @@ public class StampedHash<K, V> {
     return sum;
   }
 
-  private Segment segment(int hash) {
+  Segment segment(int hash) {
     Segment[] locks = this.locks;
     return locks[hash & (locks.length - 1)];
   }
@@ -313,62 +313,42 @@ public class StampedHash<K, V> {
     return t <= 1 ? 1 : Integer.highestOneBit((int) t - 1) << 1;
   }
 
-  /**
-   * Take the write lock of the segment of the hash, release it with {@link #unlockSegment}.
-   */
-  public StampedLock lockSegment(int hash) {
+  @Override
+  public void lockSegment(int hash) {
     for (;;) {
       Segment[] locks = this.locks;
       Segment s = locks[hash & (locks.length - 1)];
       long stamp = s.writeLock();
-      if (locks != this.locks) {
-        s.unlockWrite(stamp);
-        continue;
+      if (locks == this.locks) {
+        return;
       }
-      return s;
+      s.unlockWrite(stamp);
     }
-  }
-
-  /** Release the lock taken by {@link #lockSegment(int)} */
-  public void unlockSegment(StampedLock l) {
-    l.tryUnlockWrite();
   }
 
   /**
-   * Remove existing entry from the hash.
-   *
-   * @return true, if entry was found and removed.
+   * Release the lock taken by {@link #lockSegment(int)}. The segment of the hash is the locked
+   * one: the segments are replaced only with all locks held.
    */
-  public boolean remove(Entry<K, V> e) {
-    int hash = spreadHashFromEntry(e.hashCode);
-    StampedLock l = lockSegment(hash);
-    try {
-      Entry<K, V> f; Entry<K, V>[] tab = entries;
-      if (tab == null) {
-        throw new CacheClosedException(maybeClosedCache);
-      }
-      int n = tab.length, mask = n - 1, idx = hash & (mask);
-      f = tab[idx];
-      if (f == e) {
-        tab[idx] = f.another;
-        segment(hash).size--;
-        return true;
-      }
-      while (f != null) {
-        Entry<K, V> another = f.another;
-        if (another == e) {
-          f.another = another.another;
-          segment(hash).size--;
-          return true;
-        }
-        f = another;
-      }
-    } finally {
-      unlockSegment(l);
-    }
-    return false;
+  @Override
+  public void unlockSegment(int hash) {
+    Segment s = segment(hash);
+    assert s.isWriteLocked();
+    s.tryUnlockWrite();
   }
 
+  @Override
+  public boolean remove(Entry<K, V> e) {
+    int hash = spreadHashFromEntry(e.hashCode);
+    lockSegment(hash);
+    try {
+      return removeWithinLock(e, hash);
+    } finally {
+      unlockSegment(hash);
+    }
+  }
+
+  @Override
   public boolean removeWithinLock(Entry<K, V> e, int hash) {
     Entry<K, V> f; Entry<K, V>[] tab = entries;
     if (tab == null) {
@@ -378,14 +358,14 @@ public class StampedHash<K, V> {
     f = tab[idx];
     if (f == e) {
       tab[idx] = f.another;
-      segment(hash).size--;
+      removed(e, hash);
       return true;
     }
     while (f != null) {
       Entry<K, V> another = f.another;
       if (another == e) {
         f.another = another.another;
-        segment(hash).size--;
+        removed(e, hash);
         return true;
       }
       f = another;
@@ -393,9 +373,17 @@ public class StampedHash<K, V> {
     return false;
   }
 
-  /**
-   * True, if the entry is in the hash table. The segment lock of the hash is held.
-   */
+  /** The entry left the segment of the hash, a stub leaves the stub count as well */
+  private void removed(Entry<K, V> e, int hash) {
+    Segment s = segment(hash);
+    s.size--;
+    if (isStubWithinLock(e)) {
+      s.stubs--;
+      assert s.stubs >= 0;
+    }
+  }
+
+  @Override
   public boolean containsWithinLock(Entry<K, V> e, int hash) {
     Entry<K, V>[] tab = entries;
     if (tab == null) {
@@ -409,24 +397,21 @@ public class StampedHash<K, V> {
     return false;
   }
 
-  /**
-   * Count an entry of the segment of the hash that is not counted in the size of the cache,
-   * e.g. a stub, or one that is counted again. The entry stays in the table. The segment lock
-   * is held.
-   */
-  protected void countUncountedWithinLock(int hash, int delta) {
+  @Override
+  public void countStubsWithinLock(int hash, int delta) {
     Segment s = segment(hash);
-    s.uncounted += delta;
-    assert s.uncounted >= 0;
+    s.stubs += delta;
+    assert s.stubs >= 0;
   }
 
   /**
-   * The entry is not counted in the size of the cache, see
-   * {@link #countUncountedWithinLock(int, int)}. Called with all segment locks held, when the
-   * segments grow and their counts are taken anew.
+   * The entry is a stub, see {@link Entry#isStub()} and {@link #countStubsWithinLock(int, int)}.
+   * The segment lock of the entry is held: when it is removed, and with all segment locks when
+   * the segments grow and their counts are taken anew. A hook, so a test can count entries
+   * as stubs.
    */
-  protected boolean isUncountedWithGlobalLock(Entry<K, V> e) {
-    return false;
+  protected boolean isStubWithinLock(Entry<K, V> e) {
+    return e.isStub();
   }
 
   /**
@@ -457,8 +442,8 @@ public class StampedHash<K, V> {
         for (; e != null; e = e.another) {
           Segment s = grown[spreadHashFromEntry(e.hashCode) & mask];
           s.size++;
-          if (isUncountedWithGlobalLock(e)) {
-            s.uncounted++;
+          if (isStubWithinLock(e)) {
+            s.stubs++;
           }
         }
       }
@@ -519,12 +504,8 @@ public class StampedHash<K, V> {
     }
   }
 
-  /**
-   * Return the spreaded hash code from the hash code that is stored in the entry.
-   * For int and long keys we store the key directly, so we need to calculate the spread
-   * again.
-   */
-  protected int spreadHashFromEntry(long hc) {
+  @Override
+  public int spreadHashFromEntry(long hc) {
     return (int) hc;
   }
 
@@ -554,20 +535,21 @@ public class StampedHash<K, V> {
   }
 
   /**
-   * Number of hash table entries without the uncounted ones, the size of the cache, see
-   * {@link #countUncountedWithinLock(int, int)}. Uses locking to read the latest changes and
+   * Number of hash table entries without the stubs, the size of the cache, see
+   * {@link #countStubsWithinLock(int, int)}. Uses locking to read the latest changes and
    * consistent long values for 32 bit systems. May not be called when lock is held.
    */
+  @Override
   public long getSize() {
     for (;;) {
       Segment[] locks = this.locks;
       long sum = 0;
       for (Segment s : locks) {
         long stamp = s.tryOptimisticRead();
-        long v = s.size - s.uncounted;
+        long v = s.size - s.stubs;
         if (!s.validate(stamp)) {
           stamp = s.readLock();
-          v = s.size - s.uncounted;
+          v = s.size - s.stubs;
           s.unlockRead(stamp);
         }
         sum += v;
@@ -578,20 +560,16 @@ public class StampedHash<K, V> {
     }
   }
 
-  /**
-   * Number of hash table entries not counted in the size, all segments are locked.
-   */
-  public long getUncountedWithGlobalLock() {
+  @Override
+  public long getStubCountWithGlobalLock() {
     long sum = 0;
     for (Segment s : locks) {
-      sum += s.uncounted;
+      sum += s.stubs;
     }
     return sum;
   }
 
-  /**
-   * Separate version of getSize expected all segments are locked.
-   */
+  @Override
   public long getSizeWithGlobalLock() {
     long sum = 0;
     for (Segment l : locks) {
@@ -600,9 +578,7 @@ public class StampedHash<K, V> {
     return sum;
   }
 
-  /**
-   * Lock all segments and run the job.
-   */
+  @Override
   public <T> T runTotalLocked(Supplier<T> j) {
     long[] stamps = lockAll();
     try {
@@ -612,15 +588,17 @@ public class StampedHash<K, V> {
     }
   }
 
+  @Override
   public void clearWhenLocked() {
     for (Segment l : locks) {
       l.size = 0;
-      l.uncounted = 0;
+      l.stubs = 0;
     }
     clearOrCloseCount++;
     initArray();
   }
 
+  @Override
   public int getClearOrCloseCount() {
     return clearOrCloseCount;
   }
@@ -632,15 +610,13 @@ public class StampedHash<K, V> {
    * Using the entry table for closing has the advantage that the close check collapses with
    * the implicit null check and has no additional overhead.
    */
+  @Override
   public void close() {
     clearOrCloseCount++;
     entries = null;
   }
 
-  /**
-   * Count the entries in the hash table, by scanning through the hash table.
-   * This is used for integrity checks.
-   */
+  @Override
   public long calcEntryCount() {
     long count = 0;
     for (Entry e : entries) {
@@ -652,9 +628,7 @@ public class StampedHash<K, V> {
     return count;
   }
 
-  /**
-   * Entry table used by the iterator.
-   */
+  @Override
   public Entry<K, V>[] getEntries() {
     return entries;
   }
@@ -667,8 +641,8 @@ public class StampedHash<K, V> {
   @SuppressWarnings("unused")
   static final class Segment extends StampedLock {
     long size;
-    /** Entries in {@link #size} not counted in the size of the cache */
-    long uncounted;
+    /** Stubs in {@link #size}, not in the size of the cache */
+    long stubs;
     /** Check the total size when the segment grows above, see {@link #checkExpand(int, int)} */
     long checkSize;
     long p1, p2, p3, p4, p5;

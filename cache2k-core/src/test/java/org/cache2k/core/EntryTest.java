@@ -79,14 +79,14 @@ public class EntryTest {
     };
     synchronized (e) {
       e.setTask(task);
-      e.startProcessing(Entry.PROCESSING_LOAD);
+      Entry.ProcessingOwner owner = e.startProcessing(Entry.PROCESSING_LOAD);
       assertThat(e.isProcessing()).isTrue();
       assertThat(e.toString(null)).contains("processing=load");
       assertThat(e.getEntryAction()).as("marker, no action").isNull();
       e.setRefreshAheadPolicyData("data");
       assertThat(e.isProcessing()).isTrue();
       assertThat(e.getTask()).isSameAs(task);
-      e.processingDone();
+      e.processingDone(owner);
       assertThat(e.isProcessing()).isFalse();
       assertThat(e.toString(null)).doesNotContain("processing=");
       assertThat(e.getTask()).isSameAs(task);
@@ -132,24 +132,23 @@ public class EntryTest {
   }
 
   /**
-   * Removed while processing: gone at once, the piggy backs are kept until the processing
-   * is done.
+   * Removed while processing, by its owner as its last step: gone at once, the removal ends
+   * the processing and drops the piggy backs, the owner finds the processing ended.
    */
   @Test
   public void goneWhileProcessing() {
     Entry e = new ObjKeyEntry();
     synchronized (e) {
       assertThat(e.isGone()).isFalse();
-      e.startProcessing(Entry.PROCESSING_LOAD);
+      Entry.ProcessingOwner owner = e.startProcessing(Entry.PROCESSING_LOAD);
       e.setRefreshAheadPolicyData("data");
       e.setGone();
       assertThat(e.isGone()).isTrue();
-      assertThat(e.isProcessing()).isTrue();
-      assertThat(e.getRefreshAheadPolicyData()).isEqualTo("data");
-      e.processingDone();
-      assertThat(e.isGone()).isTrue();
       assertThat(e.isProcessing()).isFalse();
       assertThat(e.getRefreshAheadPolicyData()).isNull();
+      e.processingDone(owner);
+      assertThat(e.isGone()).isTrue();
+      assertThat(e.isProcessingBy(owner)).isFalse();
       assertThat(e.toString()).contains("gone");
     }
   }

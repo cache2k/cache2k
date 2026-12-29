@@ -49,10 +49,10 @@ public class IntHeapCache<V> extends HeapCache<Integer, V> implements IntCache<V
    * Modified hash table implementation. Rehash needs to calculate the correct hash code again.
    */
   @Override
-  public StampedHash<Integer, V> createHashTable() {
+  public HashTable<Integer, V> createHashTable() {
     return new StampedHash<Integer, V>(this) {
       @Override
-      protected int spreadHashFromEntry(long hc) {
+      public int spreadHashFromEntry(long hc) {
         return hash((int) hc);
       }
     };

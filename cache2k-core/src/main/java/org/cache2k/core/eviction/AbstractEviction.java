@@ -99,6 +99,14 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   private boolean splitWanted;
 
   /**
+   * Keeps the content of the entries evicted from this segment, they stay in the hash table as
+   * stubs, see {@link ColdStorage}. {@code null} without. Only without eviction listener, which
+   * would see the entry evicted, and without weigher. Guarded by lock, follows the segment when
+   * it splits.
+   */
+  private @Nullable ColdStorage<?, ?> coldStorage;
+
+  /**
    * Set when size is reached.
    */
   private long estimatedEntryCapacity = 0;
@@ -175,6 +183,36 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     this.noChunking = noChunking;
     this.maxSize = maxSize;
     this.maxWeight = maxWeight;
+  }
+
+  /**
+   * Keep the content of evicted entries in a cold storage, called once after the construction,
+   * see {@link EvictionFactory}. Ignored with an eviction listener or a weigher.
+   */
+  void initColdStorage(ColdStorage.Factory factory) {
+    if (noListenerCall && weigher == null) {
+      coldStorage = factory.create(maxSize);
+    }
+  }
+
+  @Override
+  public boolean hasColdStorage() {
+    return coldStorage != null;
+  }
+
+  /** For testing: the cold storage of this segment, {@code null} without */
+  public @Nullable ColdStorage<?, ?> getColdStorage() {
+    return coldStorage;
+  }
+
+  /**
+   * The storage, typed like the entries passed to it. The eviction is not typed, the entries of
+   * one cache share their types.
+   */
+  @SuppressWarnings("unchecked")
+  private <K, V> ColdStorage<K, V> coldStorage() {
+    assert coldStorage != null;
+    return (ColdStorage<K, V>) coldStorage;
   }
 
    @Override
@@ -457,6 +495,8 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     Entry[] chunk;
     boolean moreNeeded;
     Object work;
+    ColdStorage.@Nullable Drops<?> drops = null;
+    int dropsClearCount = 0;
     if (!EvictionTuning.SKIP_WHEN_BUSY || noChunking) {
       lock();
     } else if (!tryLock()) {
@@ -477,6 +517,8 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
         moreNeeded = false;
       } else {
         work = beforeEvictionInLock();
+        drops = takeColdStorageDropsInLock();
+        dropsClearCount = heapCache.getClearOrCloseCount();
         chunk = fillEvictionChunk(1);
         if (chunk != null) {
           insertsWithChunk++;
@@ -489,6 +531,7 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     if (work == MOVED) {
       return router().evictEventuallyBeforeInsertOnSegment(hashCodeHint);
     }
+    dropStubs(drops, dropsClearCount);
     beforeEvictionUnlocked(work);
     if (chunk == null) { return this; }
     int processCount = removeFromHash(chunk);
@@ -690,6 +733,9 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
       depth++;
       routeMask = (bit << 1) - 1;
       splitEntriesInLock(target, bit);
+      if (coldStorage != null) {
+        target.coldStorage = coldStorage.split(hc -> (Entry.intHash(hc) & bit) != 0, limit);
+      }
       maxSize = limit;
       if (estimatedEntryCapacity > 0) {
         updatesSizesAfterLimitReached();
@@ -750,16 +796,123 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
 
   /**
    * Hook, evicts the entry from the cache, with the entry lock held, only without eviction
-   * listener. Here it is removed from the hash table.
+   * listener. Here it is removed from the hash table, and from the replacement list when the
+   * eviction finishes.
+   *
+   * @return true, if the entry left the replacement list already, see
+   *         {@link #evictFromReplacementListInLock(Entry)}: the eviction forgets it, the entry
+   *         may enter the list again before the eviction finishes
    */
-  protected void evictEntryLocked(Entry e) {
+  protected boolean evictEntryLocked(Entry e) {
+    if (coldStorage != null) {
+      return heapCache.evictToColdStorage(e, this);
+    }
     heapCache.removeEntryForEviction(e);
+    return false;
   }
 
   /**
    * Hook, called with the lock held after all entries were removed. Does nothing here.
    */
   protected void removedAllInLock() { }
+
+  /**
+   * Entries of the drop queue of the cold storage, taken in the locked section the eviction
+   * enters anyway, at most a chunk per eviction, so the drops of many keys spread over many
+   * evictions. Step 1 of the eviction with a cold storage, see {@code ColdStorageSupport}.
+   */
+  private ColdStorage.@Nullable Drops<?> takeColdStorageDropsInLock() {
+    assert isHeldByCurrentThread();
+    return coldStorage != null ? coldStorage.takeDrops(getChunkSizeInLock()) : null;
+  }
+
+  /**
+   * Drop the stubs of the drop queue entries, which needs their entry locks, so this runs
+   * without a lock held. The address of a dropped stub, if above 0, is released in the segment
+   * that owns the key now; a key without a stub is skipped, see {@link ColdStorage}. Step 2 of
+   * the eviction with a cold storage.
+   */
+  private void dropStubs(ColdStorage.@Nullable Drops<?> drops, int clearCount) {
+    if (drops == null) {
+      return;
+    }
+    for (int i = 0; i < drops.size(); i++) {
+      @Nullable Object key = drops.getKeyObj(i);
+      long hashCode = drops.getStoredHashCode(i);
+      int address = heapCache.dropStubOf(key, hashCode);
+      if (address > 0) {
+        releaseFromColdStorage(key, hashCode, address, clearCount);
+      }
+    }
+  }
+
+  /**
+   * The entry becomes a stub: it leaves the replacement list like an evicted entry, and its
+   * content goes into the cold storage of this segment, in one lock. Step 3 of the eviction,
+   * called by the heap cache with the entry lock held, before the entry becomes a stub. No
+   * routing check: a segment with evicted entries outstanding does not split.
+   *
+   * @return the address of the content, see {@link ColdStorage#add}
+   */
+  public <K, V> int addToColdStorage(Entry<K, V> e) {
+    lock();
+    try {
+      evictFromReplacementListInLock(e);
+      return this.<K, V>coldStorage().add(e, maxSize);
+    } finally {
+      unlock();
+    }
+  }
+
+  @Override
+  public <K, V> long restoreFromColdStorage(Entry<K, V> stub, ColdStorage.Restore<K, V> restore) {
+    boolean moved;
+    lock();
+    try {
+      moved = !owns(stub.intHash());
+      if (!moved) {
+        return this.<K, V>coldStorage().take(stub, stub.getStubAddress(), restore);
+      }
+    } finally {
+      unlock();
+    }
+    return router().restoreFromColdStorage(stub, restore);
+  }
+
+  /**
+   * The clear count is read with the eviction lock: a clear increments it and clears the
+   * storages with all locks held, so either both happened or none.
+   */
+  @Override
+  public void releaseFromColdStorage(@Nullable Object key, long hashCode, int address,
+                                     int clearCount) {
+    boolean moved;
+    lock();
+    try {
+      moved = !owns(Entry.intHash(hashCode));
+      if (!moved && heapCache.getClearOrCloseCount() == clearCount) {
+        coldStorage().release(key, hashCode, address);
+      }
+    } finally {
+      unlock();
+    }
+    if (moved) {
+      router().releaseFromColdStorage(key, hashCode, address, clearCount);
+    }
+  }
+
+  @Override
+  public void dropColdStorage() {
+    if (coldStorage == null) {
+      return;
+    }
+    lock();
+    try {
+      coldStorage.dropAll();
+    } finally {
+      unlock();
+    }
+  }
 
   /**
    * Hook, appended to {@link #toString()}, with the lock held. Empty here.
@@ -801,13 +954,18 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   private void evictEventually(int spaceNeeded) {
     Entry[] chunk;
     Object work;
+    ColdStorage.@Nullable Drops<?> drops;
+    int dropsClearCount;
     lock();
     try {
       work = beforeEvictionInLock();
+      drops = takeColdStorageDropsInLock();
+      dropsClearCount = heapCache.getClearOrCloseCount();
       chunk = fillEvictionChunk(spaceNeeded);
     } finally {
       unlock();
     }
+    dropStubs(drops, dropsClearCount);
     beforeEvictionUnlocked(work);
     if (chunk == null) { return; }
     boolean needsEviction = (evictChunk(chunk, spaceNeeded) & 1) > 0;
@@ -968,11 +1126,13 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
       Entry e = chunk[i];
       if (e == null) { continue; }
       synchronized (e) {
-        if (e.isGone() || e.isProcessing()) {
+        if (e.isEvicted() || e.isProcessing()) {
           chunk[i] = null;
           continue;
         }
-        evictEntryLocked(e);
+        if (evictEntryLocked(e)) {
+          chunk[i] = null;
+        }
       }
       processCount++;
     }
@@ -990,7 +1150,7 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
       Entry e = chunk[i];
       Entry.ProcessingOwner owner;
       synchronized (e) {
-        if (e.isGone() || e.isProcessing()) {
+        if (e.isEvicted() || e.isProcessing()) {
           chunk[i] = null; continue;
         }
         owner = e.startProcessing(Entry.PROCESSING_EVICT);
@@ -1009,14 +1169,25 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     for (int i = 0; i < chunk.length; i++) {
       Entry e = chunk[i];
       if (e != null) {
-        if (!e.isRemovedFromReplacementList()) {
-          removeFromReplacementListOnEvict(e);
-          updateTotalWeightForRemove(e);
-          evictedCount++;
-        }
+        evictFromReplacementListInLock(e);
         /* we reuse the chunk array, null the array position to avoid memory leak */
         chunk[i] = null;
       }
+    }
+  }
+
+  /**
+   * Remove an evicted entry from the replacement list and count it, if not done already. With
+   * the lock held. Called for the entries of a chunk when the eviction finishes; an extension
+   * may call it earlier, in {@link #evictEntryLocked(Entry)}, so the entry is out of the list
+   * before its lock is released, and return true there.
+   */
+  protected final void evictFromReplacementListInLock(Entry e) {
+    assert isHeldByCurrentThread();
+    if (!e.isRemovedFromReplacementList()) {
+      removeFromReplacementListOnEvict(e);
+      updateTotalWeightForRemove(e);
+      evictedCount++;
     }
   }
 
@@ -1114,6 +1285,9 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
       ", skipped=" + skippedCount +
       ", peakAboveLimit=" + peakAboveLimit +
       ", depth=" + depth;
+    if (coldStorage != null) {
+      s += ", coldStorage(" + coldStorage.describe() + ")";
+    }
     return s + toStringExtension();
   }
 
@@ -1165,6 +1339,9 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   public final long removeAll() {
     assert isHeldByCurrentThread();
     long removedCount = removeAllFromReplacementList();
+    if (coldStorage != null) {
+      coldStorage.clear();
+    }
     removedAllInLock();
     totalWeight = 0;
     assert getSize() == 0;

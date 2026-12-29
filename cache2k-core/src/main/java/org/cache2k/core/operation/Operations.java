@@ -488,6 +488,15 @@ public class Operations<K, V> {
       @Override
       public void loaded(K key, Progress<K, V, R> c, ExaminationEntry<K, V> e) {
       }
+
+      /**
+       * Asked only when no data was requested: the processor ran in {@link #start} without an
+       * entry, any read there requests the data, so it only wrote.
+       */
+      @Override
+      public boolean isWriteWithoutData() {
+        return true;
+      }
     };
   }
 

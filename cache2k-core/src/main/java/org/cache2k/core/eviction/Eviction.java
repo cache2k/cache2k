@@ -52,6 +52,44 @@ public interface Eviction extends NeedsClose {
    */
   void removeWithoutTriggeringEviction(Entry e, int reason);
 
+  /** The segments keep the content of evicted entries in a cold storage, see {@link ColdStorage} */
+  default boolean hasColdStorage() {
+    return false;
+  }
+
+  /**
+   * Take the content of the stub out of the cold storage of its segment and pass it to the
+   * callback, see {@link ColdStorage#take}. Called with the locks of the stub and of its hash
+   * table segment held, takes the eviction lock nested, see {@code ColdStorageSupport}.
+   *
+   * @return the raw expiry of the content, or {@link ColdStorage#GONE}
+   */
+  default <K, V> long restoreFromColdStorage(Entry<K, V> stub,
+                                             ColdStorage.Restore<K, V> restore) {
+    throw new UnsupportedOperationException("no cold storage");
+  }
+
+  /**
+   * No stub holds the address any more, in the segment of the key, see
+   * {@link ColdStorage#release}: a write on the stub without reading it, or the cache dropped the
+   * stub for a drop entry. Nothing if the cache was cleared since: the clear freed the address.
+   *
+   * @param key the key object, {@code null} for int and long keys
+   * @param hashCode the stored hash code, see {@link EntryData#getStoredHashCode()}
+   * @param clearCount the clear count of the cache when the stub was known to hold the address, see
+   *                   {@link HeapCacheForEviction#getClearOrCloseCount()}
+   */
+  default void releaseFromColdStorage(@Nullable Object key, long hashCode, int address,
+                                      int clearCount) {
+    throw new UnsupportedOperationException("no cold storage");
+  }
+
+  /**
+   * All content of the cold storages goes away, for {@code removeAll()}, see
+   * {@link ColdStorage#dropAll()}. Called without a lock held.
+   */
+  default void dropColdStorage() { }
+
   /**
    * Updates the weight on the entry and recalculates the total weight if needed.
    *

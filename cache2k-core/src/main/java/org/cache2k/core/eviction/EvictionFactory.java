@@ -45,6 +45,19 @@ public class EvictionFactory {
                                     HeapCacheForEviction hc, InternalEvictionListener l,
                                     Cache2kConfig config, int availableProcessors,
                                     SegmentFactory segmentFactory) {
+    return constructEviction(ctx, hc, l, config, availableProcessors, segmentFactory,
+      ctx.internalConfig().getColdStorage());
+  }
+
+  /**
+   * @param coldStorage creates the cold storage of each segment, {@code null} for none, see
+   *                    {@link ColdStorage}; ignored with an eviction listener or a weigher
+   */
+  public Eviction constructEviction(InternalCacheBuildContext<?, ?> ctx,
+                                    HeapCacheForEviction hc, InternalEvictionListener l,
+                                    Cache2kConfig config, int availableProcessors,
+                                    SegmentFactory segmentFactory,
+                                    ColdStorage.@Nullable Factory coldStorage) {
     boolean strictEviction = config.isStrictEviction();
     boolean boostConcurrency = config.isBoostConcurrency();
     long maximumWeight = config.getMaximumWeight();
@@ -74,6 +87,13 @@ public class EvictionFactory {
     if (eviction == null) {
       eviction = fixedSegments(hc, l, entryCapacity, maximumWeight, weigher, strictEviction,
         boostConcurrency, availableProcessors, segmentCountOverride, segmentFactory);
+    }
+    if (coldStorage != null) {
+      for (Eviction segment : eviction.getSegments()) {
+        if (segment instanceof AbstractEviction) {
+          ((AbstractEviction) segment).initColdStorage(coldStorage);
+        }
+      }
     }
     if (config.getIdleScanTime() != null) {
       IdleStampClock idleStampClock = new IdleStampClock(ctx.getTimeReference(),

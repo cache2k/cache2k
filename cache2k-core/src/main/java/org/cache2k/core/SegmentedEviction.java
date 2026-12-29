@@ -5,6 +5,7 @@ package org.cache2k.core;
 
 import org.cache2k.core.api.InternalCacheCloseContext;
 import org.cache2k.core.eviction.AbstractEviction;
+import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.eviction.EvictionFactory;
 import org.cache2k.core.eviction.EvictionMetrics;
@@ -128,6 +129,30 @@ public class SegmentedEviction implements Eviction {
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
     route(e.intHash()).removeWithoutTriggeringEviction(e, reason);
+  }
+
+  @Override
+  public boolean hasColdStorage() {
+    return segments.distinct[0].hasColdStorage();
+  }
+
+  @Override
+  public <K, V> long restoreFromColdStorage(Entry<K, V> stub,
+                                            ColdStorage.Restore<K, V> restore) {
+    return route(stub.intHash()).restoreFromColdStorage(stub, restore);
+  }
+
+  @Override
+  public void releaseFromColdStorage(@Nullable Object key, long hashCode, int address,
+                                     int clearCount) {
+    route(Entry.intHash(hashCode)).releaseFromColdStorage(key, hashCode, address, clearCount);
+  }
+
+  @Override
+  public void dropColdStorage() {
+    for (Eviction ev : segments.distinct) {
+      ev.dropColdStorage();
+    }
   }
 
   @Override

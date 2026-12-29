@@ -10,6 +10,7 @@ import org.cache2k.core.timing.Tasks;
 import org.cache2k.core.timing.TimerTask;
 import org.cache2k.expiry.ExpiryPolicy;
 import org.cache2k.core.operation.ExaminationEntry;
+import org.cache2k.core.eviction.EntryData;
 import org.cache2k.core.eviction.IdleStampClock;
 import org.cache2k.expiry.ExpiryTimeValues;
 import org.cache2k.io.LoadExceptionInfo;
@@ -30,7 +31,8 @@ import org.cache2k.io.LoadExceptionInfo;
  * @author Jens Wilke
  */
 @SuppressWarnings("unchecked")
-public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<K, V> {
+public abstract class Entry<K, V>
+  implements CacheEntry<K, V>, ExaminationEntry<K, V>, EntryData<K, V> {
 
   /**
    * A value greater as this means it is a time value.
@@ -56,14 +58,19 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
   public static final int EXPIRED_REFRESH_PENDING = 5;
 
   /**
-   * Content of {@link #misc} after the entry was removed from the hash table.
-   *
-   * @see #isGone()
+   * Content of {@link #misc} after the entry was evicted, see {@link #isEvicted()}: removed from
+   * the hash table, see {@link #isGone()}, or a stub, see {@link #isStub()}.
    */
-  private static final Object GONE = new Object() {
+  private static final Object EVICTED = new Object() {
     @Override
-    public String toString() { return "GONE"; }
+    public String toString() { return "EVICTED"; }
   };
+
+  /**
+   * Value of a stub, see {@link #isStub()}. For a reader without lock an expired entry without
+   * data, unique by identity.
+   */
+  private static final Object STUB = new ExpiredWrapper(null, false);
 
   /**
    * Holds the associated entry value or an exception via the {@link ExceptionWrapper}, and the
@@ -394,8 +401,8 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
   public ProcessingOwner startProcessing(ProcessingOwner owner) {
     assert Thread.holdsLock(this);
     assert !isProcessing();
-    assert !isGone() : "no processing of a removed entry";
-    assert owner.next == null && !owner.entryGone : "owner is used once";
+    assert !isEvicted() : "no processing of a removed entry or a stub";
+    assert owner.next == null : "owner is used once";
     owner.next = existingPiggyBackForInserting();
     misc = owner;
     assert isProcessing();
@@ -410,29 +417,29 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
   }
 
   /**
-   * Processing is done, by an owner that is not an entry action, see
-   * {@link #processingDone(ProcessingOwner)}. Used where the owner is not at hand, the
-   * caller is the thread that started the processing.
-   */
-  public void processingDone() {
-    assert !(misc instanceof EntryAction) : "entry action passes itself";
-    processingDone(getOwner());
-  }
-
-  /**
    * Remove the owner from the piggy back chain and notify all that wait for processing
    * this entry. A remaining timer task is stored directly again. Only the owner ends its
-   * processing.
+   * processing. If the owner removed the entry, the removal ended the processing already,
+   * see {@link #setGone()}.
    */
   public void processingDone(ProcessingOwner owner) {
     assert Thread.holdsLock(this);
-    assert owner != null && misc == owner : "processing is ended by its owner";
+    assert owner != null && (misc == owner || misc == EVICTED) :
+      "processing is ended by its owner";
+    if (misc == owner) {
+      endProcessing(owner);
+    }
+  }
+
+  /**
+   * The owner leaves, the piggy backs it kept are stored again, the threads that wait for the
+   * processing are notified.
+   */
+  private void endProcessing(ProcessingOwner owner) {
     notifyAll();
     PiggyBack next = owner.next;
     owner.next = null;
-    if (owner.entryGone) {
-      misc = GONE;
-    } else if (next instanceof TaskPiggyBack && next.next == null) {
+    if (next instanceof TaskPiggyBack && next.next == null) {
       misc = ((TaskPiggyBack) next).task;
     } else {
       misc = next;
@@ -544,9 +551,10 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
 
   /**
    * For a blind write: wait for a concurrent processing, unless it is a load. A load is
-   * neutralised instead: the write proceeds at once and the load does not store its
-   * result. The load stays the owner of the processing and ends it, the write changes the
-   * entry in place with the entry lock held.
+   * neutralised instead: its processing ends here, the write proceeds at once and changes the
+   * entry in place with the entry lock held. The load does not store its result: it finds
+   * itself no longer the owner, see {@link #isProcessingBy(ProcessingOwner)}, an entry action
+   * is told as well, see {@link ProcessingOwner#neutralize()}.
    */
   public void waitForProcessingOrNeutralizeLoad() {
     assert Thread.holdsLock(this);
@@ -554,7 +562,8 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
     while (isProcessing()) {
       ProcessingOwner owner = getOwner();
       if (owner.isNeutralizableLoad()) {
-        owner.neutralized = true;
+        owner.neutralize();
+        endProcessing(owner);
         break;
       }
       try {
@@ -569,15 +578,6 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
   }
 
   /**
-   * True if the entry is processing by a load that a blind write neutralised, so the
-   * write may change the entry while it is processing.
-   */
-  public boolean isProcessingByNeutralizedLoad() {
-    ProcessingOwner owner = getOwner();
-    return owner != null && owner.neutralized;
-  }
-
-  /**
    * For a blind write that needs the processing ownership itself, an entry action:
    * if the entry is processing by a load, neutralise the load and take over the
    * processing. The piggy back chain moves to the new owner, the load ends without
@@ -587,12 +587,12 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
    */
   public boolean takeOverLoad(ProcessingOwner newOwner) {
     assert Thread.holdsLock(this);
-    assert newOwner.next == null && !newOwner.entryGone : "owner is used once";
+    assert newOwner.next == null : "owner is used once";
     ProcessingOwner owner = getOwner();
-    if (owner == null || owner.entryGone || !owner.isNeutralizableLoad()) {
+    if (owner == null || !owner.isNeutralizableLoad()) {
       return false;
     }
-    owner.neutralized = true;
+    owner.neutralize();
     newOwner.next = owner.next;
     owner.next = null;
     misc = newOwner;
@@ -771,18 +771,34 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
 
   /**
    * Mark the entry as removed from the hash table. The piggy backs are dropped, so the timer
-   * task must be cancelled before. If the entry is processing, it is marked gone when the
-   * processing is done.
+   * task must be cancelled before. Only the owner removes a processing entry, as its last step
+   * with the entry lock held: the removal ends the processing, the owner's
+   * {@link #processingDone(ProcessingOwner)} finds it ended. Another operation waits for the
+   * processing, the eviction skips a processing entry, a blind write ends a load first, see
+   * {@link #waitForProcessingOrNeutralizeLoad()}. A removed entry keeps its value, a thread
+   * that read the entry before may still return its data. A stub that is removed has no data,
+   * its value becomes {@code null}, so it is gone and no stub.
    */
   public void setGone() {
     assert Thread.holdsLock(this);
     assert !isGone() : "removed once";
-    ProcessingOwner owner = getOwner();
-    if (owner != null) {
-      owner.entryGone = true;
-      return;
+    if (isProcessing()) {
+      notifyAll();
     }
-    misc = GONE;
+    if (valueOrWrapper == STUB) {
+      valueOrWrapper = null;
+    }
+    misc = EVICTED;
+  }
+
+  /**
+   * The entry was evicted: removed from the hash table or a stub. An operation that locked it
+   * looks it up again, the lookup restores a stub. The main test of the locked paths. With the
+   * entry lock held.
+   */
+  public boolean isEvicted() {
+    assert Thread.holdsLock(this);
+    return misc == EVICTED;
   }
 
   /**
@@ -792,57 +808,96 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
    */
   public boolean isGone() {
     assert Thread.holdsLock(this);
-    Object obj = misc;
-    return obj == GONE ||
-      (obj instanceof ProcessingOwner && ((ProcessingOwner) obj).entryGone);
+    return misc == EVICTED && valueOrWrapper != STUB;
   }
 
   /**
-   * For a subclass that keeps its own state in {@link #misc}, e.g. a stub that is gone while it
-   * stays in the hash table. With the entry lock held, or before the entry is visible to other
-   * threads.
+   * The entry is a stub: it stays in the hash table while its data is kept elsewhere, e.g. in
+   * a history, see {@code HeapCache.restoreIfStub}. One read of the volatile value, exact
+   * without lock: an entry becomes a stub and stops being one with the entry lock and the
+   * lock of its hash table segment held, a reader that finds no fresh data checks it and
+   * restores, which takes the lock. A stub is evicted, see {@link #isEvicted()}, and never
+   * processing: an operation that locks one looks it up again. Core has no stubs.
    */
-  protected final Object getMiscRaw() {
-    return misc;
+  public boolean isStub() {
+    return valueOrWrapper == STUB;
   }
 
   /**
-   * For a subclass, see {@link #getMiscRaw()}: replace the raw content. With the entry lock
-   * held, or before the entry is visible to other threads.
+   * The entry becomes a stub, see {@link #isStub()}. Its content is kept in a cold storage, the
+   * timer is cancelled before, other content of {@link #misc} is dropped. Replacing the value is
+   * safe since the entry stays in the table: a reader that read the value before returns it,
+   * linearised before the eviction, a reader after it sees no fresh data and restores. The
+   * address of the content goes into {@link #hotAndWeight}: the stub is not in the replacement
+   * list, hot flag, idle stamp and weight are free, see {@link #getStubAddress()}. With the
+   * entry lock and the segment lock held.
+   *
+   * @param address of the content in the cold storage
    */
-  protected final void setMiscRaw(Object v) {
-    misc = v;
+  public final void toStub(int address) {
+    assert Thread.holdsLock(this);
+    assert !isProcessing() && !isEvicted();
+    assert getTask() == null : "timer cancelled";
+    misc = EVICTED;
+    valueOrWrapper = STUB;
+    hotAndWeight = address;
+  }
+
+  /** The address of the content of the stub in the cold storage, see {@link #toStub(int)} */
+  public final int getStubAddress() {
+    assert Thread.holdsLock(this);
+    assert isStub();
+    return hotAndWeight;
   }
 
   /**
-   * For a subclass: replace the raw value, see {@link #getRawValueOrWrapper()}, without
-   * changing the timer. With the entry lock held, or before the entry is visible to other
-   * threads.
+   * The stub has data again, see {@link #toStub(int)}, the content as it was evicted, the
+   * wrapper of a sharp expiry included, the caller starts the timer. The list links, the hot
+   * flag, the idle stamp and the hit counter are reset, so it enters the replacement list like a
+   * new entry; the weight comes back. With the entry lock and the segment lock held.
+   *
+   * @param rawValueOrWrapper the restored content, see {@link #getRawValueOrWrapper()}
+   * @param compressedWeight the weight as it was evicted, see {@link #getCompressedWeight()}
    */
-  protected final void setRawValueOrWrapper(Object v) {
-    valueOrWrapper = v;
+  public final void stubToLive(Object rawValueOrWrapper, int compressedWeight) {
+    assert Thread.holdsLock(this);
+    assert isStub() && isEvicted();
+    assert rawValueOrWrapper != STUB;
+    assert compressedWeight >= 0 && compressedWeight <= 0xffff;
+    next = null;
+    prev = null;
+    hotAndWeight = compressedWeight;
+    hitCnt = 0;
+    misc = null;
+    valueOrWrapper = rawValueOrWrapper;
   }
 
   /**
-   * For {@link #toString()}: how the entry is gone, with the entry lock held.
+   * The stub becomes a live entry without data, like a new entry, see {@link #isVirgin()}: a
+   * write that does not read the old content, whose address was given back to the cold storage.
+   * A reader without lock sees no data, the key is absent until the write. With the entry lock
+   * and the segment lock held.
    */
-  protected String describeGone() {
-    return "gone";
+  public final void stubToVirgin() {
+    assert Thread.holdsLock(this);
+    assert isStub() && isEvicted();
+    next = null;
+    prev = null;
+    hotAndWeight = 0;
+    hitCnt = 0;
+    misc = null;
+    valueOrWrapper = null;
   }
 
-  /**
-   * For a subclass: a new value for {@link #setRawValueOrWrapper(Object)} that a reader sees as
-   * an expired entry without data, unique by identity.
-   */
-  protected static Object newExpiredNoDataValue() {
-    return new ExpiredWrapper(null, false);
+  @Override
+  public final long getStoredHashCode() {
+    return hashCode;
   }
 
-  /**
-   * For a subclass: the raw value is an expired state, see {@link #newExpiredNoDataValue()}.
-   */
-  protected static boolean isExpiredWrapper(Object rawValueOrWrapper) {
-    return rawValueOrWrapper instanceof ExpiredWrapper;
+  /** Hot flag, idle stamp and weight; the address of the content while a stub */
+  @Override
+  public final int getHotAndWeight() {
+    return hotAndWeight;
   }
 
   public boolean isHot() { return hotAndWeight < 0; }
@@ -941,7 +996,9 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
     }
     if (Thread.holdsLock(this)) {
       if (isGone()) {
-        sb.append(", ").append(describeGone());
+        sb.append(", gone");
+      } else if (isStub()) {
+        sb.append(", stub");
       }
       if (getTask() != null) {
         sb.append(", timerState=").append(getTask());
@@ -998,8 +1055,8 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
 
   public void setTask(TimerTask v) {
     assert Thread.holdsLock(this);
-    if (misc == GONE) {
-      assert v == null : "no timer for a removed entry";
+    if (misc == EVICTED) {
+      assert v == null : "no timer for a removed entry or a stub";
       return;
     }
     if (misc == null || misc instanceof TimerTask) {
@@ -1038,7 +1095,7 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
    */
   private void insertPiggyBack(PiggyBack pb) {
     assert Thread.holdsLock(this);
-    assert misc != GONE : "no piggy back for a removed entry";
+    assert misc != EVICTED : "no piggy back for a removed entry or a stub";
     assert pb.next == null;
     Object obj = misc;
     if (obj instanceof ProcessingOwner) {
@@ -1105,19 +1162,19 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
    * without an entry action, e.g. a load in {@link HeapCache} or eviction.
    */
   public abstract static class ProcessingOwner extends PiggyBack {
-    /** The entry was removed while processing, see {@link #setGone()} */
-    boolean entryGone;
-
-    /**
-     * A blind write (put or remove) replaced the data while this owner was loading, see
-     * {@link #waitForProcessingOrNeutralizeLoad()} and {@link #takeOverLoad}. The owner
-     * does not store the loaded value. Written and read with the entry lock held.
-     */
-    boolean neutralized;
 
     ProcessingOwner() {
       super(null);
     }
+
+    /**
+     * A blind write (put or remove) replaced the data while this owner was loading, see
+     * {@link #waitForProcessingOrNeutralizeLoad()} and {@link #takeOverLoad}: the owner is
+     * not the owner of the processing any more and does not store the loaded value. For an
+     * owner that needs to know it in another place than its result, an entry action. Called
+     * with the entry lock held.
+     */
+    void neutralize() { }
 
     /** What processes the entry, for diagnostics in {@link Entry#toString(HeapCache)} */
     abstract String describeProcessing();
@@ -1148,7 +1205,8 @@ public abstract class Entry<K, V> implements CacheEntry<K, V>, ExaminationEntry<
 
     /**
      * A marker load stores its result within one locked section after the loader, see
-     * {@link HeapCache#load(Entry)}, so it is neutralisable as long as it is the owner.
+     * {@link HeapCache#load(Entry, ProcessingOwner)}, so it is neutralisable as long as it is the
+     * owner.
      */
     @Override
     boolean isNeutralizableLoad() {

@@ -6,6 +6,7 @@ package org.cache2k.core.eviction;
 import org.cache2k.core.Entry;
 import org.cache2k.core.IntegrityState;
 import org.cache2k.core.api.InternalCacheCloseContext;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -41,6 +42,28 @@ public abstract class DelegatingEviction implements Eviction {
   @Override
   public void removeWithoutTriggeringEviction(Entry e, int reason) {
     delegate().removeWithoutTriggeringEviction(e, reason);
+  }
+
+  @Override
+  public boolean hasColdStorage() {
+    return delegate().hasColdStorage();
+  }
+
+  @Override
+  public <K, V> long restoreFromColdStorage(Entry<K, V> stub,
+                                            ColdStorage.Restore<K, V> restore) {
+    return delegate().restoreFromColdStorage(stub, restore);
+  }
+
+  @Override
+  public void releaseFromColdStorage(@Nullable Object key, long hashCode, int address,
+                                     int clearCount) {
+    delegate().releaseFromColdStorage(key, hashCode, address, clearCount);
+  }
+
+  @Override
+  public void dropColdStorage() {
+    delegate().dropColdStorage();
   }
 
   @Override

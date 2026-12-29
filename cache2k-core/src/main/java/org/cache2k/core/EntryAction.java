@@ -169,6 +169,13 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   private boolean bulkMode;
 
   /**
+   * A blind write (put or remove) replaced the data while this action was loading, see
+   * {@link #neutralize()}: the action is not the owner of the processing any more and does
+   * not store the loaded value. Written and read with the entry lock held.
+   */
+  private boolean neutralized;
+
+  /**
    * A blind write neutralised the load of this action and it runs as continuation
    * after the write, to determine the result, see {@link #endNeutralizedLoad}.
    */
@@ -442,7 +449,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   public void retrieveDataFromHeap() {
     Entry<K, V> e = heapEntry;
     if (e == NON_FRESH_DUMMY) {
-      e = heapCache.lookupEntry(key);
+      e = heapCache.lookupEntryRestoring(key);
       if (e == null) {
         heapMiss();
         return;
@@ -682,12 +689,16 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
     if (e == NON_FRESH_DUMMY) {
       e = heapCache.lookupOrNewEntryNoHitRecord(key);
     }
+    boolean writeWithoutData = !wantData && operation.isWriteWithoutData();
     for (;;) {
+      if (writeWithoutData) {
+        heapCache.releaseIfStub(e);
+      }
       synchronized (e) {
         if (bulkMode && e.isProcessing()) {
           throw new AbortWhenProcessingException();
         }
-        if (operation.isBlindWrite() && !e.isGone() && e.takeOverLoad(this)) {
+        if (operation.isBlindWrite() && !e.isEvicted() && e.takeOverLoad(this)) {
           processingStarted(ps, e);
           return false;
         }
@@ -698,7 +709,8 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
           return false;
         }
       }
-      e = heapCache.lookupOrNewEntryNoHitRecordAgain(key);
+      e = writeWithoutData ? heapCache.lookupOrNewEntryNoHitRecord(key) :
+        heapCache.lookupOrNewEntryNoHitRecordRestoring(key);
     }
   }
 
@@ -732,7 +744,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
   @SuppressWarnings("rawtypes")
   private boolean waitForConcurrentProcessingOrStop(int ps, Entry e) {
     e.waitForProcessing();
-    if (!e.isGone()) {
+    if (!e.isEvicted()) {
       e.startProcessing(this);
       processingStarted(ps, e);
       return true;
@@ -850,6 +862,11 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
     return (s == LOAD || s == LOAD_ASYNC) && !loadAndRestart && !bulkMode;
   }
 
+  @Override
+  void neutralize() {
+    neutralized = true;
+  }
+
   private void onLoadSuccessIntern(V v) {
 
     newValueOrException = v;
@@ -890,20 +907,19 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
 
   /**
    * A blind write neutralised the load while the loader was running. The loaded value is not
-   * stored. End the processing, if this action still owns it, which is the case after a
-   * put of the heap cache, which changes the entry in place. After a takeover by an entry
-   * action, wait until it is done, or enqueue this action as continuation, if we are not
-   * the thread of a synchronous call.
+   * stored, the write ended the processing of this action already. After a takeover by an
+   * entry action, or if another operation processes the entry meanwhile, wait until it is
+   * done, or enqueue this action as continuation, if we are not the thread of a synchronous
+   * call.
    *
    * @return true if this action is enqueued as continuation of a running action
    */
   @SuppressWarnings("unchecked")
   private boolean endNeutralizedLoad(Entry<K, V> e) {
     assert Thread.holdsLock(e);
+    assert !e.isProcessingBy(this);
     entryLocked = false;
-    if (e.isProcessingBy(this)) {
-      e.processingDone(this);
-    } else if (e.isProcessing()) {
+    if (e.isProcessing()) {
       EntryAction<K, V, ?> runningAction = e.getEntryAction();
       if (runningAction != null && syncThread != Thread.currentThread()) {
         neutralizedContinuation = true;
@@ -1464,7 +1480,7 @@ public abstract class EntryAction<K, V, R> extends Entry.ProcessingOwner impleme
         heapCache.removeEntry(heapEntry, removalReason);
       } else {
         try {
-          heapEntry.setValueAndRawExpiry(newValueOrWrapper,
+              heapEntry.setValueAndRawExpiry(newValueOrWrapper,
             timing().stopStartTimer(heapEntry, expiry, refreshTime));
           evictionHint = heapCache.eviction.updateWeight(heapEntry);
           boolean entryExpired = heapEntry.isExpiredState();

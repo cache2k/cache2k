@@ -46,6 +46,15 @@ public interface Semantic<K, V, R> {
   }
 
   /**
+   * A write that does not read the current entry, so a stub is not restored for it, its address
+   * goes back to the cold storage, which frees the content. Only asked when the operation
+   * requested no data. The expiry policy sees no old entry then.
+   */
+  default boolean isWriteWithoutData() {
+    return isBlindWrite();
+  }
+
+  /**
    * Base class to provide a default for the load result.
    */
   abstract class Base<K, V, R> implements Semantic<K, V, R> {

@@ -3,6 +3,9 @@
 
 package org.cache2k.core.api;
 
+import org.cache2k.core.eviction.ColdStorage;
+import org.jspecify.annotations.Nullable;
+
 import org.cache2k.config.Cache2kConfig;
 import org.cache2k.config.ConfigSection;
 import org.cache2k.config.CustomizationReferenceSupplier;
@@ -19,6 +22,7 @@ public class InternalConfig implements ConfigSection<InternalConfig, InternalCon
   private static final CommonMetrics.Updater METRICS_BLACKHOLE = new CommonMetrics.BlackHole();
 
   private int evictionSegmentCount = Cache2kConfig.UNSET_INT;
+  private ColdStorage.@Nullable Factory coldStorage;
   private CustomizationSupplier<ThreadFactoryProvider> threadFactoryProvider =
     new CustomizationReferenceSupplier<>(ThreadFactoryProvider.DEFAULT);
   private CustomizationSupplier<CommonMetrics.Updater> commonMetrics = buildContext -> {
@@ -34,6 +38,17 @@ public class InternalConfig implements ConfigSection<InternalConfig, InternalCon
 
   public void setThreadFactoryProvider(CustomizationSupplier<ThreadFactoryProvider> v) {
     this.threadFactoryProvider = v;
+  }
+
+  public ColdStorage.@Nullable Factory getColdStorage() {
+    return coldStorage;
+  }
+
+  /**
+   * @see Builder#coldStorage(ColdStorage.Factory)
+   */
+  public void setColdStorage(ColdStorage.@Nullable Factory v) {
+    coldStorage = v;
   }
 
   public int getEvictionSegmentCount() {
@@ -75,6 +90,16 @@ public class InternalConfig implements ConfigSection<InternalConfig, InternalCon
      */
     public Builder evictionSegmentCount(int v) {
       cfg.setEvictionSegmentCount(v);
+      return this;
+    }
+
+    /**
+     * Keep the content of evicted entries in a cold storage per eviction segment, the evicted
+     * entry stays in the hash table as a stub and a later operation on the key restores it, see
+     * {@link ColdStorage}. Only without eviction listener and weigher.
+     */
+    public Builder coldStorage(ColdStorage.Factory v) {
+      cfg.setColdStorage(v);
       return this;
     }
 

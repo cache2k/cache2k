@@ -15,7 +15,6 @@ import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.StampedLock;
 import static org.cache2k.pinpoint.Await.joinThread;
 
 /**
@@ -106,7 +105,7 @@ public class StampedHashTest {
   private static Entry<String, Object> lookupWhileWriteLocked(StampedHash<String, Object> ht,
                                                               String key, Runnable update)
     throws Exception {
-    StampedLock lock = ht.lockSegment(HASH);
+    ht.lockSegment(HASH);
     AtomicReference<Entry<String, Object>> result = new AtomicReference<>();
     Thread thread = new Thread(() -> result.set(ht.lookup(key, HASH, HASH)));
     try {
@@ -117,7 +116,7 @@ public class StampedHashTest {
       });
       update.run();
     } finally {
-      ht.unlockSegment(lock);
+      ht.unlockSegment(HASH);
     }
     joinThread(thread);
     return result.get();
@@ -154,11 +153,11 @@ public class StampedHashTest {
       StampedHash<Integer, Object> ht = new StampedHash<>(null);
       for (int i = 0; i < n; i++) {
         int hc = i * 0x9E3779B9;
-        StampedLock l = ht.lockSegment(hc);
+        ht.lockSegment(hc);
         try {
           ht.insertWithinLock(new ObjKeyEntry<>(i, hc), hc, hc);
         } finally {
-          ht.unlockSegment(l);
+          ht.unlockSegment(hc);
         }
         ht.checkExpand(hc, 1);
       }
@@ -211,7 +210,7 @@ public class StampedHashTest {
   public void readersInFallbackRaiseTarget() throws Exception {
     StampedHash<Integer, Object> ht = new StampedHash<>(null);
     int readers = 4;
-    StampedLock lock = ht.lockSegment(HASH);
+    ht.lockSegment(HASH);
     Thread[] threads = new Thread[readers];
     try {
       for (int i = 0; i < readers; i++) {
@@ -225,7 +224,7 @@ public class StampedHashTest {
         });
       }
     } finally {
-      ht.unlockSegment(lock);
+      ht.unlockSegment(HASH);
     }
     for (Thread t : threads) {
       joinThread(t);
@@ -237,36 +236,36 @@ public class StampedHashTest {
   }
 
   /**
-   * The sizes of the segments are counted anew when they grow, also the uncounted entries of a
+   * The sizes of the segments are counted anew when they grow, also the stubs of a
    * subclass, and every entry is found afterwards. Stops at the maximum.
    */
   @Test
   public void growKeepsCounts() {
     StampedHash<Integer, Object> ht = new StampedHash<Integer, Object>(null) {
       @Override
-      protected boolean isUncountedWithGlobalLock(Entry<Integer, Object> e) {
+      protected boolean isStubWithinLock(Entry<Integer, Object> e) {
         return e.getKey() % 3 == 0;
       }
     };
     int n = 1000;
     for (int i = 0; i < n; i++) {
       int hc = i * 0x9E3779B9;
-      StampedLock l = ht.lockSegment(hc);
+      ht.lockSegment(hc);
       try {
         ht.insertWithinLock(new ObjKeyEntry<>(i, hc), hc, hc);
         if (i % 3 == 0) {
-          ht.countUncountedWithinLock(hc, 1);
+          ht.countStubsWithinLock(hc, 1);
         }
       } finally {
-        ht.unlockSegment(l);
+        ht.unlockSegment(hc);
       }
       ht.checkExpand(hc, 1);
     }
-    long uncounted = (n + 2) / 3;
+    long stubs = (n + 2) / 3;
     while (ht.getSegmentCount() < StampedHash.MAX_LOCK_SEGMENTS) {
       ht.growSegments(ht.getSegmentCount() * 2);
-      assertThat(ht.getSize()).isEqualTo(n - uncounted);
-      assertThat(ht.runTotalLocked(ht::getUncountedWithGlobalLock)).isEqualTo(uncounted);
+      assertThat(ht.getSize()).isEqualTo(n - stubs);
+      assertThat(ht.runTotalLocked(ht::getStubCountWithGlobalLock)).isEqualTo(stubs);
       assertThat(ht.getSegmentMaxFill())
         .isEqualTo(ht.getEntryCapacity() / ht.getSegmentCount());
       assertThat(ht.getTableLength()).as("a bucket in one segment")
@@ -277,13 +276,13 @@ public class StampedHashTest {
     for (int i = 0; i < n; i++) {
       int hc = i * 0x9E3779B9;
       assertThat(ht.lookup(i, hc, hc)).isNotNull();
-      StampedLock l = ht.lockSegment(hc);
+      ht.lockSegment(hc);
       try {
         if (i % 3 == 0) {
-          ht.countUncountedWithinLock(hc, -1);
+          ht.countStubsWithinLock(hc, -1);
         }
       } finally {
-        ht.unlockSegment(l);
+        ht.unlockSegment(hc);
       }
     }
     assertThat(ht.getSize()).isEqualTo(n);
@@ -309,12 +308,15 @@ public class StampedHashTest {
   @Test
   public void writerWaitingDuringGrowRetries() throws Exception {
     StampedHash<Integer, Object> ht = new StampedHash<>(null);
-    StampedLock lock = ht.lockSegment(HASH);
-    AtomicReference<StampedLock> taken = new AtomicReference<>();
+    StampedHash.Segment old = ht.segment(HASH);
+    ht.lockSegment(HASH);
+    AtomicReference<StampedHash.Segment> taken = new AtomicReference<>();
     Thread thread = new Thread(() -> {
-      StampedLock l = ht.lockSegment(HASH);
-      taken.set(l);
-      ht.unlockSegment(l);
+      ht.lockSegment(HASH);
+      StampedHash.Segment s = ht.segment(HASH);
+      assertThat(s.isWriteLocked()).isTrue();
+      taken.set(s);
+      ht.unlockSegment(HASH);
     });
     Thread grow = new Thread(() -> ht.growSegments(StampedHash.INITIAL_LOCK_SEGMENTS * 2));
     try {
@@ -329,12 +331,12 @@ public class StampedHashTest {
         return thread.getState() == Thread.State.WAITING;
       });
     } finally {
-      ht.unlockSegment(lock);
+      ht.unlockSegment(HASH);
     }
     joinThread(grow);
     joinThread(thread);
     assertThat(ht.getSegmentCount()).isEqualTo(StampedHash.INITIAL_LOCK_SEGMENTS * 2);
-    assertThat(taken.get()).as("lock of the new segments").isNotSameAs(lock);
+    assertThat(taken.get()).as("lock of the new segments").isNotSameAs(old);
   }
 
 }

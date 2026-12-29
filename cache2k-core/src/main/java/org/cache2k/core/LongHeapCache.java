@@ -49,10 +49,10 @@ public class LongHeapCache<V> extends HeapCache<Long, V> implements LongCache<V>
    * Modified hash table implementation. Rehash needs to calculate the correct hash code again.
    */
   @Override
-  public StampedHash<Long, V> createHashTable() {
+  public HashTable<Long, V> createHashTable() {
     return new StampedHash<Long, V>(this) {
       @Override
-      protected int spreadHashFromEntry(long hc) {
+      public int spreadHashFromEntry(long hc) {
         return hash(hc);
       }
     };
