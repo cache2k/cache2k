@@ -534,15 +534,48 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     if (loader == null) {
       return peekValue(key, hc, val);
     }
-    Entry<K, V> e;
+    return getLoading(key, hc, val);
+  }
+
+  /**
+   * The hit path with a loader. The methods of the hit paths have at most 35 bytes of bytecode
+   * ({@code MaxInlineSize}), so the JIT inlines them at every call site, whatever the profile
+   * says at warmup; before, {@code lookupOrNewEntry} was inlined in some JVMs only, see
+   * {@code doc/antipatterns/call-in-a-branch-cold-at-warmup.md}. A hit needs no new entry: the
+   * lookup is the one of {@code peek}, not {@code lookupOrNewEntry}, which {@code put} uses too;
+   * a phase of puts compiled it on its own with the insert, too big to be inlined here. The
+   * miss and the rest are in {@link #getNotFresh}.
+   */
+  private @Nullable V getLoading(@Nullable K key, int hc, long val) {
+    Entry<K, V> e = lookupEntry(key, hc, val);
+    Object v = plainValue(e);
+    if (v != null) {
+      return (V) v;
+    }
+    return getNotFresh(key, hc, val, e);
+  }
+
+  /**
+   * The value of the entry if it has one without a wrapper, else {@code null}: no entry, no
+   * value, or a wrapper of an exception or a sharp expiry time.
+   */
+  static @Nullable Object plainValue(@Nullable Entry<?, ?> e) {
+    if (e == null) {
+      return null;
+    }
+    Object v = e.getRawValueOrWrapper();
+    return v instanceof ValueWrapper ? null : v;
+  }
+
+  /** Not a plain hit: a miss, fresh data with a wrapper, a stub, a load. See {@link #getLoading} */
+  private @Nullable V getNotFresh(@Nullable K key, int hc, long val, @Nullable Entry<K, V> e) {
     Entry.ProcessingOwner owner;
-    for (e = lookupOrNewEntry(key, hc, val); ; e = lookupOrNewEntryRestoring(key, hc, val)) {
+    if (e == null) {
+      e = lookupOrNewEntry(key, hc, val);
+    }
+    for (; ; e = lookupOrNewEntryRestoring(key, hc, val)) {
       assert e != null;
-      Object v = e.getRawValueOrWrapper();
-      if (v != null && !(v instanceof ValueWrapper)) {
-        return (V) v;
-      }
-      v = Entry.freshValueOrWrapper(v, clock);
+      Object v = Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock);
       if (v != null) {
         return returnValue(v);
       }
@@ -970,17 +1003,31 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
    * the freshness check, or {@code null}.
    */
   @SuppressWarnings("unchecked")
+  /** The hit path without a loader, small for the JIT, see {@link #getLoading} */
   private @Nullable V peekValue(@Nullable K key, int hc, long val) {
     Entry<K, V> e = lookupEntry(key, hc, val);
     if (e == null) {
-      metrics.peekMiss();
-      return null;
+      return peekMiss();
     }
-    Object v = e.getRawValueOrWrapper();
-    if (v != null && !(v instanceof ValueWrapper)) {
+    return peekHit(e);
+  }
+
+  private @Nullable V peekHit(Entry<K, V> e) {
+    Object v = plainValue(e);
+    if (v != null) {
       return (V) v;
     }
-    v = Entry.freshValueOrWrapper(v, clock);
+    return peekWrapped(e);
+  }
+
+  private @Nullable V peekMiss() {
+    metrics.peekMiss();
+    return null;
+  }
+
+  /** A value with a wrapper, or no fresh data, see {@link #peekValue} */
+  private @Nullable V peekWrapped(Entry<K, V> e) {
+    Object v = Entry.freshValueOrWrapper(e.getRawValueOrWrapper(), clock);
     if (v == null) {
       return peekValueNotFresh(e);
     }

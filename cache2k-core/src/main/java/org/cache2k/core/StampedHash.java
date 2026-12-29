@@ -5,6 +5,7 @@ package org.cache2k.core;
 
 import org.cache2k.Cache;
 import org.cache2k.CacheClosedException;
+import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.locks.StampedLock;
 import java.util.function.Supplier;
@@ -152,24 +153,51 @@ public class StampedHash<K, V> implements HashTable<K, V> {
   public Entry<K, V> lookup(K key, int hash, long keyValue) {
     Segment l = segment(hash);
     long stamp = l.tryOptimisticRead();
+    Entry<K, V> e = find(first(hash), key, keyValue);
+    if (e != null) {
+      return e;
+    }
+    return lookupMiss(key, hash, keyValue, l, stamp);
+  }
+
+  /** The first entry of the bucket of the hash, without lock */
+  private @Nullable Entry<K, V> first(int hash) {
+    Entry<K, V>[] tab = table();
+    return tab[hash & (tab.length - 1)];
+  }
+
+  /**
+   * The entry of the key in the chain from {@code e}, {@code null} if none. Static, so its
+   * locals take the short instructions and it stays within 35 bytes of bytecode.
+   */
+  private static <K, V> @Nullable Entry<K, V> find(@Nullable Entry<K, V> e, K key,
+                                                   long keyValue) {
+    for (; e != null; e = e.another) {
+      if (e.hashCode == keyValue && keyObjIsEqual(key, e)) {
+        return e;
+      }
+    }
+    return null;
+  }
+
+  private Entry<K, V>[] table() {
     Entry<K, V>[] tab = entries;
     if (tab == null) {
       throw new CacheClosedException(maybeClosedCache);
     }
-    Entry<K, V> e;
-    int n = tab.length;
-    int mask = n - 1;
-    int idx = hash & (mask);
-    e = tab[idx];
-    for (;;) {
-      if (e == null) {
-        if (l.validate(stamp) && segment(hash) == l) { return null; }
-        break;
-      }
-      if (e.hashCode == keyValue && keyObjIsEqual(key, e)) {
-        return e;
-      }
-      e = e.another;
+    return tab;
+  }
+
+  /**
+   * Not found without lock: valid if no writer came between, else again with the read lock. A
+   * lock of a replaced array validates, but does not keep writers away; checked by the identity
+   * of the lock, a grow creates new ones: keeping the array for a comparison made it live across
+   * the probe, the JIT spilled the values of the hit path.
+   */
+  private @Nullable Entry<K, V> lookupMiss(K key, int hash, long keyValue, Segment l,
+                                           long stamp) {
+    if (l.validate(stamp) && segment(hash) == l) {
+      return null;
     }
     return lookupWithReadLock(key, hash, keyValue);
   }
@@ -192,11 +220,7 @@ public class StampedHash<K, V> implements HashTable<K, V> {
       readerPeak = readers;
     }
     try {
-      Entry<K, V>[] tab = entries;
-      if (tab == null) {
-        throw new CacheClosedException(maybeClosedCache);
-      }
-      Entry<K, V> e = tab[hash & (tab.length - 1)];
+      Entry<K, V> e = first(hash);
       while (e != null) {
         if (e.hashCode == keyValue && (keyObjIsEqual(key, e))) {
           return e;
@@ -216,7 +240,7 @@ public class StampedHash<K, V> implements HashTable<K, V> {
    * about 5 instructions per hit, {@code Integer} {@code getHit} +5% (10k entries); the key of
    * an object key cache is never null, its path is unchanged.
    */
-  private boolean keyObjIsEqual(K key, Entry e) {
+  private static boolean keyObjIsEqual(@Nullable Object key, Entry e) {
     Object ek;
     return key == null || (ek = e.getKeyObj()) == key || (ek.equals(key));
   }
