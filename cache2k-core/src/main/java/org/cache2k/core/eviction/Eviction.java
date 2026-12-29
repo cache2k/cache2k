@@ -59,20 +59,41 @@ public interface Eviction extends NeedsClose {
 
   /**
    * Take the content of the stub out of the cold storage of its segment and pass it to the
-   * callback, see {@link ColdStorage#take}. Called with the locks of the stub and of its hash
-   * table segment held, takes the eviction lock nested, see {@code ColdStorageSupport}.
+   * callback, see {@link ColdStorage#take}, and count the stub off. Called with the entry lock of
+   * the stub held, see {@code ColdStorageSupport} and the design note cold storage and clear.
    *
-   * @return the raw expiry of the content, or {@link ColdStorage#GONE}
+   * @param clearCount read before a lookup found the stub in the hash table: changed, a clear
+   *                   removed it and freed its address
+   * @return the raw expiry of the content, or {@link ColdStorage#GONE}, also after a clear
    */
-  default <K, V> long restoreFromColdStorage(Entry<K, V> stub,
-                                             ColdStorage.Restore<K, V> restore) {
+  default <K, V> long restoreFromColdStorage(Entry<K, V> stub, ColdStorage.Restore<K, V> restore,
+                                             int clearCount) {
     throw new UnsupportedOperationException("no cold storage");
   }
 
   /**
-   * No stub holds the address any more, in the segment of the key, see
-   * {@link ColdStorage#release}: a write on the stub without reading it, or the cache dropped the
-   * stub for a drop entry. Nothing if the cache was cleared since: the clear freed the address.
+   * A write on the stub that does not read its content: release the address, the stub becomes a
+   * live entry without data, see {@link Entry#stubToVirgin()}, and is counted off. The clear
+   * count as for {@link #restoreFromColdStorage}.
+   *
+   * @return false if a clear removed the stub
+   */
+  default <K, V> boolean releaseStub(Entry<K, V> stub, int clearCount) {
+    throw new UnsupportedOperationException("no cold storage");
+  }
+
+  /**
+   * Number of stubs, entries in the hash table whose content is in a cold storage, see
+   * {@link ColdStorage}. Not in the size of the eviction.
+   */
+  default long getStubCount() {
+    return 0;
+  }
+
+  /**
+   * Answer to a drop queue entry whose stub was dropped, in the segment of the key, see
+   * {@link ColdStorage#release}. Nothing if the cache was cleared since: the clear freed the
+   * address.
    *
    * @param key the key object, {@code null} for int and long keys
    * @param hashCode the stored hash code, see {@link EntryData#getStoredHashCode()}

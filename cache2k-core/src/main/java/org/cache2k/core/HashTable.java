@@ -44,15 +44,11 @@ public interface HashTable<K, V> {
   boolean remove(Entry<K, V> e);
 
   /**
-   * Remove the entry, the segment lock of the hash is held. A stub leaves the stub count, see
-   * {@link #countStubsWithinLock(int, int)}.
+   * Remove the entry, the segment lock of the hash is held.
    *
    * @return true, if the entry was in the table
    */
   boolean removeWithinLock(Entry<K, V> e, int hash);
-
-  /** True, if the entry is in the hash table. The segment lock of the hash is held. */
-  boolean containsWithinLock(Entry<K, V> e, int hash);
 
   /**
    * Take the write lock of the segment of the hash, release it with
@@ -71,30 +67,19 @@ public interface HashTable<K, V> {
   void checkExpand(int hash, int writers);
 
   /**
-   * Count an entry that became a stub ({@code +1}) or a stub that has data again ({@code -1}) in
-   * the segment of the hash, see {@link HeapCache}{@code .restoreIfStub}: a stub stays in the
-   * table, but is not in the size of the cache. A stub that is removed leaves the count with
-   * the removal. The segment lock is held.
-   */
-  void countStubsWithinLock(int hash, int delta);
-
-  /**
    * The spread hash code from the hash code stored in the entry. For int and long keys the
    * key is stored, the spread is calculated again.
    */
   int spreadHashFromEntry(long hc);
 
   /**
-   * Number of entries without the stubs, the size of the cache. May not be called
-   * when a lock is held.
+   * Number of entries, stubs of a cold storage included, they are counted by the eviction, see
+   * {@code Eviction.getStubCount()}. May not be called when a lock is held.
    */
   long getSize();
 
   /** Number of entries including the stubs, all segments are locked. */
   long getSizeWithGlobalLock();
-
-  /** Number of stubs, all segments are locked. */
-  long getStubCountWithGlobalLock();
 
   /** Counts clear and close, an iterator checks it to stop. */
   int getClearOrCloseCount();

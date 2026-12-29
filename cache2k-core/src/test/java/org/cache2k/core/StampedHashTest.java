@@ -236,36 +236,26 @@ public class StampedHashTest {
   }
 
   /**
-   * The sizes of the segments are counted anew when they grow, also the stubs of a
-   * subclass, and every entry is found afterwards. Stops at the maximum.
+   * The sizes of the segments are counted anew when they grow, and every entry is found
+   * afterwards. Stops at the maximum.
    */
   @Test
   public void growKeepsCounts() {
-    StampedHash<Integer, Object> ht = new StampedHash<Integer, Object>(null) {
-      @Override
-      protected boolean isStubWithinLock(Entry<Integer, Object> e) {
-        return e.getKey() % 3 == 0;
-      }
-    };
+    StampedHash<Integer, Object> ht = new StampedHash<>(null);
     int n = 1000;
     for (int i = 0; i < n; i++) {
       int hc = i * 0x9E3779B9;
       ht.lockSegment(hc);
       try {
         ht.insertWithinLock(new ObjKeyEntry<>(i, hc), hc, hc);
-        if (i % 3 == 0) {
-          ht.countStubsWithinLock(hc, 1);
-        }
       } finally {
         ht.unlockSegment(hc);
       }
       ht.checkExpand(hc, 1);
     }
-    long stubs = (n + 2) / 3;
     while (ht.getSegmentCount() < StampedHash.MAX_LOCK_SEGMENTS) {
       ht.growSegments(ht.getSegmentCount() * 2);
-      assertThat(ht.getSize()).isEqualTo(n - stubs);
-      assertThat(ht.runTotalLocked(ht::getStubCountWithGlobalLock)).isEqualTo(stubs);
+      assertThat(ht.getSize()).isEqualTo(n);
       assertThat(ht.getSegmentMaxFill())
         .isEqualTo(ht.getEntryCapacity() / ht.getSegmentCount());
       assertThat(ht.getTableLength()).as("a bucket in one segment")
@@ -276,14 +266,6 @@ public class StampedHashTest {
     for (int i = 0; i < n; i++) {
       int hc = i * 0x9E3779B9;
       assertThat(ht.lookup(i, hc, hc)).isNotNull();
-      ht.lockSegment(hc);
-      try {
-        if (i % 3 == 0) {
-          ht.countStubsWithinLock(hc, -1);
-        }
-      } finally {
-        ht.unlockSegment(hc);
-      }
     }
     assertThat(ht.getSize()).isEqualTo(n);
     ht.runTotalLocked(() -> { ht.clearWhenLocked(); return null; });

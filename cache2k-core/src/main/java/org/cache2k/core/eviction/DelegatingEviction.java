@@ -51,8 +51,18 @@ public abstract class DelegatingEviction implements Eviction {
 
   @Override
   public <K, V> long restoreFromColdStorage(Entry<K, V> stub,
-                                            ColdStorage.Restore<K, V> restore) {
-    return delegate().restoreFromColdStorage(stub, restore);
+                                            ColdStorage.Restore<K, V> restore, int clearCount) {
+    return delegate().restoreFromColdStorage(stub, restore, clearCount);
+  }
+
+  @Override
+  public <K, V> boolean releaseStub(Entry<K, V> stub, int clearCount) {
+    return delegate().releaseStub(stub, clearCount);
+  }
+
+  @Override
+  public long getStubCount() {
+    return delegate().getStubCount();
   }
 
   @Override

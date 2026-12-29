@@ -830,7 +830,7 @@ public abstract class Entry<K, V>
    * linearised before the eviction, a reader after it sees no fresh data and restores. The
    * address of the content goes into {@link #hotAndWeight}: the stub is not in the replacement
    * list, hot flag, idle stamp and weight are free, see {@link #getStubAddress()}. With the
-   * entry lock and the segment lock held.
+   * entry lock held, the eviction counted it as stub.
    *
    * @param address of the content in the cold storage
    */
@@ -854,7 +854,7 @@ public abstract class Entry<K, V>
    * The stub has data again, see {@link #toStub(int)}, the content as it was evicted, the
    * wrapper of a sharp expiry included, the caller starts the timer. The list links, the hot
    * flag, the idle stamp and the hit counter are reset, so it enters the replacement list like a
-   * new entry; the weight comes back. With the entry lock and the segment lock held.
+   * new entry; the weight comes back. With the entry lock and the eviction lock held.
    *
    * @param rawValueOrWrapper the restored content, see {@link #getRawValueOrWrapper()}
    * @param compressedWeight the weight as it was evicted, see {@link #getCompressedWeight()}
@@ -876,7 +876,7 @@ public abstract class Entry<K, V>
    * The stub becomes a live entry without data, like a new entry, see {@link #isVirgin()}: a
    * write that does not read the old content, whose address was given back to the cold storage.
    * A reader without lock sees no data, the key is absent until the write. With the entry lock
-   * and the segment lock held.
+   * and the eviction lock held.
    */
   public final void stubToVirgin() {
     assert Thread.holdsLock(this);

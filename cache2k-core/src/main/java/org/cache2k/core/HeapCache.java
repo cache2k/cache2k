@@ -1631,8 +1631,8 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
   }
 
   @Override
-  public int dropStubOf(@Nullable Object key, long hashCode) {
-    return coldStorage != null ? coldStorage.dropStubOf(key, hashCode) : 0;
+  public long dropStubOf(@Nullable Object key, long hashCode) {
+    return coldStorage != null ? coldStorage.dropStubOf(key, hashCode) : NO_STUB;
   }
 
   @Override
@@ -2312,14 +2312,20 @@ public class HeapCache<K, V> extends BaseCache<K, V> implements HeapCacheForEvic
     return Thread.holdsLock(lock);
   }
 
+  /**
+   * The stubs of a cold storage are in the hash table, but not in the size. Both counts change
+   * in separate lock sections: a drop removes its stubs from the table first and the eviction
+   * counts the batch off afterwards, so while it runs the difference may be too low, in a small
+   * cache of mostly stubs below 0. Approximate under concurrency anyway, so never below 0.
+   */
   public final long getTotalEntryCount() {
-    return hash.getSize();
+    return Math.max(0, hash.getSize() - eviction.getStubCount());
   }
 
   protected IntegrityState getIntegrityState() {
     assert bigLockHold();
     EvictionMetrics em = eviction.getMetricsLocked();
-    long size = hash.getSizeWithGlobalLock() - hash.getStubCountWithGlobalLock();
+    long size = hash.getSizeWithGlobalLock() - eviction.getStubCount();
     IntegrityState is = new IntegrityState()
       .checkEquals("hash.getSize() == hash.calcEntryCount()",
         hash.getSizeWithGlobalLock(),

@@ -40,11 +40,15 @@ public interface HeapCacheForEviction<K, V> {
    *
    * @param key the key object, {@code null} for int and long keys
    * @param hashCode the stored hash code, see {@link EntryData#getStoredHashCode()}
-   * @return the address of the dropped stub, which the caller releases if above 0; 0 if none
+   * @return the address of the dropped stub, which the caller releases if above 0, or
+   *         {@link #NO_STUB}
    */
-  default int dropStubOf(@Nullable Object key, long hashCode) {
-    return 0;
+  default long dropStubOf(@Nullable Object key, long hashCode) {
+    return NO_STUB;
   }
+
+  /** See {@link #dropStubOf}, outside the range of the addresses */
+  long NO_STUB = Long.MIN_VALUE;
 
   /**
    * Counts clear and close of the cache. A clear frees all addresses of the cold storage, so a

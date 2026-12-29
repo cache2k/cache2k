@@ -119,8 +119,8 @@ public interface ColdStorage<K, V> extends DataAware<K, V> {
 
   /**
    * Implemented by the cache: puts the content back into the stub, unless it expired, then the
-   * cache drops the stub after take. Called within {@link #take}, with the locks of the entry, of
-   * its hash table segment and of the eviction segment held. The stub is passed back as given to
+   * cache drops the stub after take. Called within {@link #take}, with the locks of the entry and
+   * of the eviction segment held. The stub is passed back as given to
    * take, so one object without state serves all calls.
    */
   interface Restore<K, V> extends DataAware<K, V> {

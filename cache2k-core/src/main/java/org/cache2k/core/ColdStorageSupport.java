@@ -8,6 +8,7 @@ import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.EntryData;
 import org.cache2k.core.eviction.Eviction;
+import org.cache2k.core.eviction.HeapCacheForEviction;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,9 +17,10 @@ import org.jspecify.annotations.Nullable;
  * key; drop a stub whose content went away. One per cache, used by the hooks of
  * {@link HeapCache}.
  *
- * <p>Lock order: entry, hash table segment, eviction segment. The eviction lock is taken nested
- * in the hash table segment lock to evict into the storage and to restore, as
- * {@link HeapCache#removeEntry} nests them, so a clear cannot come between.
+ * <p>The storage is called with the entry lock and the eviction lock held, no hash table segment
+ * lock: a concurrent clear is told by its clear count, or for the eviction to a stub by the entry
+ * not being in the replacement list any more, see {@link #confirmInTable} and the design note cold
+ * storage and clear. The stubs are counted by the eviction segments.
  *
  * @author Jens Wilke
  */
@@ -137,12 +139,12 @@ final class ColdStorageSupport<K, V> {
 
   /**
    * Take the content of the stub out of the cold storage and put it back into the stub, which
-   * stays in the hash table: no entry object is created. Within the hash table segment lock and,
-   * nested, the eviction lock, see {@link Restore}. Afterwards the entry enters the replacement
-   * list like a new entry, the ghost check of the eviction included, and its expiry timer
-   * starts. If the content is gone or expired, the stub is dropped, it is gone afterwards and
-   * the key is absent. A stub is never processing: an operation that locks one looks it up
-   * again, see {@link Entry#isEvicted()}.
+   * stays in the hash table: no entry object is created. Afterwards the entry enters the
+   * replacement list like a new entry, the ghost check of the eviction included, and its expiry
+   * timer starts. If the content is gone or expired, the stub is dropped, it is gone afterwards
+   * and the key is absent. A stub is never processing: an operation that locks one looks it up
+   * again, see {@link Entry#isEvicted()}. Against a concurrent clear, see
+   * {@link #confirmInTable}: only the eviction lock, no hash table segment lock.
    *
    * @return true if an eviction is needed
    */
@@ -150,24 +152,14 @@ final class ColdStorageSupport<K, V> {
     if (!e.isStub()) {
       return false;
     }
-    HashTable<K, V> hash = hash();
-    long rawExpiry;
-    int clearCount;
-    hash.lockSegment(hc);
-    try {
-      if (!hash.containsWithinLock(e, hc)) {
-        e.setGone();
-        return false;
-      }
-      rawExpiry = eviction().restoreFromColdStorage(e, restore);
-      if (e.isStub()) {
-        removeStubWithinLock(e, hc);
-        return false;
-      }
-      hash.countStubsWithinLock(hc, -1);
-      clearCount = hash.getClearOrCloseCount();
-    } finally {
-      hash.unlockSegment(hc);
+    int clearCount = hash().getClearOrCloseCount();
+    if (!confirmInTable(e, hc)) {
+      return false;
+    }
+    long rawExpiry = eviction().restoreFromColdStorage(e, restore, clearCount);
+    if (e.isStub()) {
+      removeStub(e, hc);
+      return false;
     }
     boolean evict = submit(e, clearCount);
     cache.setValueAndRestartTimer(e, e.getValueOrWrapper(), rawExpiry, 0);
@@ -175,12 +167,29 @@ final class ColdStorageSupport<K, V> {
   }
 
   /**
+   * A stub leaves the hash table without its entry lock only by a clear, which frees all
+   * addresses. Read the clear count before, then this lookup without lock finds the stub: it was
+   * in the table after the count was read. Under the eviction lock, the count unchanged means no
+   * clear since, a clear holds all eviction locks: the stub is still in the table, its address
+   * valid. See the design note cold storage and clear.
+   *
+   * @return false if a clear removed the stub, it is gone now
+   */
+  private boolean confirmInTable(Entry<K, V> e, int hc) {
+    if (hash().lookup(keyForLookup(e.getKeyObj()), hc, e.hashCode) != e) {
+      e.setGone();
+      return false;
+    }
+    return true;
+  }
+
+  /**
    * A write on the stub that does not read the old content, e.g. a put: the address goes back
    * to the cold storage, which frees the content, see {@link ColdStorage#release}, and the stub
    * becomes a live entry without data, like a new entry, see {@link Entry#stubToVirgin()}; the
-   * expiry policy sees no old entry. The same locks as {@link #resurrectOrDrop}: a clear cannot
-   * come between the check that the stub is in the table and the release. Afterwards the entry enters the replacement
-   * list. If a clear removed the stub, it is gone afterwards. Called with the entry lock held.
+   * expiry policy sees no old entry. A clear as for {@link #resurrectOrDrop}. Afterwards the
+   * entry enters the replacement list. If a clear removed the stub, it is gone afterwards. Called
+   * with the entry lock held.
    *
    * @return true if an eviction is needed, the caller runs it after the entry lock
    */
@@ -188,29 +197,21 @@ final class ColdStorageSupport<K, V> {
     if (!e.isStub()) {
       return false;
     }
-    HashTable<K, V> hash = hash();
-    int clearCount;
-    hash.lockSegment(hc);
-    try {
-      if (!hash.containsWithinLock(e, hc)) {
-        e.setGone();
-        return false;
-      }
-      clearCount = hash.getClearOrCloseCount();
-      eviction().releaseFromColdStorage(e.getKeyObj(), e.hashCode, e.getStubAddress(),
-        clearCount);
-      e.stubToVirgin();
-      hash.countStubsWithinLock(hc, -1);
-    } finally {
-      hash.unlockSegment(hc);
+    int clearCount = hash().getClearOrCloseCount();
+    if (!confirmInTable(e, hc)) {
+      return false;
+    }
+    if (!eviction().releaseStub(e, clearCount)) {
+      e.setGone();
+      return false;
     }
     return submit(e, clearCount);
   }
 
   /**
    * The callback of {@link ColdStorage#take}: puts the content back into the stub, unless it
-   * expired, then the stub stays and the caller drops it. Called with the locks of the entry, of
-   * its hash table segment and of the eviction segment held. Without state, so one serves all
+   * expired, then the stub stays and the caller drops it. Called with the locks of the entry and
+   * of the eviction segment held. Without state, so one serves all
    * restores: take returns the expiry for the timer, which starts after the locks.
    */
   private final class Restore implements ColdStorage.Restore<K, V> {
@@ -238,8 +239,8 @@ final class ColdStorageSupport<K, V> {
    * Insert the entry that lives again into the replacement list, see
    * {@code HeapCache.insertNewEntry} for the check of a concurrent clear.
    *
-   * @param clearCount read with the segment lock, when the entry was known to be in the table:
-   *                   a clear after it removed the entry from the table
+   * @param clearCount read before a lookup found the entry in the table, see
+   *                   {@link #confirmInTable}: a clear after it removed the entry from the table
    * @return true if an eviction is needed
    */
   private boolean submit(Entry<K, V> e, int clearCount) {
@@ -253,12 +254,18 @@ final class ColdStorageSupport<K, V> {
   }
 
   /**
-   * Remove the stub from the hash table, which takes it out of the stub count, it is gone
-   * afterwards. The hash table segment lock is held.
+   * Remove the stub from the hash table, it is gone afterwards; the caller counted it off. After
+   * a clear it is not in the table any more, nothing to remove.
    */
-  private void removeStubWithinLock(Entry<K, V> e, int hc) {
-    hash().removeWithinLock(e, hc);
-    e.setGone();
+  private void removeStub(Entry<K, V> e, int hc) {
+    HashTable<K, V> hash = hash();
+    hash.lockSegment(hc);
+    try {
+      hash.removeWithinLock(e, hc);
+      e.setGone();
+    } finally {
+      hash.unlockSegment(hc);
+    }
   }
 
   /**
@@ -267,25 +274,26 @@ final class ColdStorageSupport<K, V> {
    * address was given back already. A stub that was restored and evicted again is dropped too,
    * its new content is lost.
    *
-   * @return the address of the dropped stub, the caller releases it if above 0; 0 if none
+   * @return the address of the dropped stub, the caller releases it if above 0, or
+   *         {@link HeapCacheForEviction#NO_STUB}
    */
-  int dropStubOf(@Nullable Object key, long hashCode) {
+  long dropStubOf(@Nullable Object key, long hashCode) {
     HashTable<K, V> hash = hash();
     int hc = hash.spreadHashFromEntry(hashCode);
     Entry<K, V> e = hash.lookup(keyForLookup((K) key), hc, hashCode);
     if (e == null || !e.isStub()) {
-      return 0;
+      return HeapCacheForEviction.NO_STUB;
     }
     synchronized (e) {
       if (!e.isStub()) {
-        return 0;
+        return HeapCacheForEviction.NO_STUB;
       }
       int address = e.getStubAddress();
       hash.lockSegment(hc);
       try {
         boolean dropped = hash.removeWithinLock(e, hc);
         e.setGone();
-        return dropped ? address : 0;
+        return dropped ? address : HeapCacheForEviction.NO_STUB;
       } finally {
         hash.unlockSegment(hc);
       }
@@ -296,10 +304,11 @@ final class ColdStorageSupport<K, V> {
    * Evict into the cold storage of the segment: entries with fresh data become a stub, see
    * {@link org.cache2k.core.eviction.HeapCacheForEviction#evictToColdStorage}. Not: refresh
    * ahead and recorded modification times, whose state lives in the entry and would need to
-   * travel with the content. In the hash table segment lock, so a clear cannot come between,
-   * and, nested, the eviction lock: the entry leaves the replacement list and the storage reads
-   * its content, then it becomes a stub. The entry lock is held throughout, a reader without lock
-   * sees the value until it becomes a stub.
+   * travel with the content. In the eviction lock the entry leaves the replacement list, the
+   * storage reads its content and it is counted as stub, see
+   * {@link AbstractEviction#addToColdStorage}, which also tells a clear; then it becomes a stub.
+   * The entry lock is held throughout, a reader without lock sees the value until it becomes a
+   * stub.
    */
   boolean evictToColdStorage(Entry<K, V> e, AbstractEviction segment) {
     assert Thread.holdsLock(e);
@@ -309,21 +318,13 @@ final class ColdStorageSupport<K, V> {
       cache.removeEntryForEviction(e);
       return false;
     }
-    int hc = cache.spreadHashFromEntry(e);
-    HashTable<K, V> hash = hash();
-    hash.lockSegment(hc);
-    try {
-      if (!hash.containsWithinLock(e, hc)) {
-        e.setGone();
-        return false;
-      }
-      int address = segment.addToColdStorage(e);
-      cache.getTiming().cancelExpiryTimer(e);
-      hash.countStubsWithinLock(hc, 1);
-      e.toStub(address);
-    } finally {
-      hash.unlockSegment(hc);
+    long address = segment.addToColdStorage(e);
+    if (address == AbstractEviction.CLEARED) {
+      e.setGone();
+      return false;
     }
+    cache.getTiming().cancelExpiryTimer(e);
+    e.toStub((int) address);
     cache.checkForHashCodeChange(e);
     return true;
   }

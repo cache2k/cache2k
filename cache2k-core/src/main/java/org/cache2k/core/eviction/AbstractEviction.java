@@ -107,6 +107,17 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   private @Nullable ColdStorage<?, ?> coldStorage;
 
   /**
+   * Stubs counted in this segment, written with the lock held, see {@link #getStubCount()}. Only
+   * the sum over the segments is the number of stubs: a split leaves the count here, stubs of
+   * moved keys are counted off in the new segment, which may go below 0; drops are counted off by
+   * the segment that processed them.
+   */
+  private volatile long stubCount;
+
+  /** Marks an entry a clear removed, see {@link #addToColdStorage(Entry)} */
+  public static final long CLEARED = Long.MIN_VALUE;
+
+  /**
    * Set when size is reached.
    */
   private long estimatedEntryCapacity = 0;
@@ -836,47 +847,106 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     if (drops == null) {
       return;
     }
+    int dropped = 0;
     for (int i = 0; i < drops.size(); i++) {
       @Nullable Object key = drops.getKeyObj(i);
       long hashCode = drops.getStoredHashCode(i);
-      int address = heapCache.dropStubOf(key, hashCode);
+      long address = heapCache.dropStubOf(key, hashCode);
+      if (address == HeapCacheForEviction.NO_STUB) {
+        continue;
+      }
+      dropped++;
       if (address > 0) {
-        releaseFromColdStorage(key, hashCode, address, clearCount);
+        releaseFromColdStorage(key, hashCode, (int) address, clearCount);
+      }
+    }
+    if (dropped > 0) {
+      lock();
+      try {
+        if (heapCache.getClearOrCloseCount() == clearCount) {
+          stubCount -= dropped;
+        }
+      } finally {
+        unlock();
       }
     }
   }
 
   /**
-   * The entry becomes a stub: it leaves the replacement list like an evicted entry, and its
-   * content goes into the cold storage of this segment, in one lock. Step 3 of the eviction,
-   * called by the heap cache with the entry lock held, before the entry becomes a stub. No
-   * routing check: a segment with evicted entries outstanding does not split.
+   * The entry becomes a stub: it leaves the replacement list like an evicted entry, its content
+   * goes into the cold storage of this segment and it is counted as stub, in one lock. Step 3 of
+   * the eviction, called by the heap cache with the entry lock held, before the entry becomes a
+   * stub. The entry stays in the replacement list until here: not in it any more, a clear
+   * removed it, any other removal needs the entry lock. No routing check: a segment with evicted
+   * entries outstanding does not split.
    *
-   * @return the address of the content, see {@link ColdStorage#add}
+   * @return the address of the content, see {@link ColdStorage#add}, or {@link #CLEARED}
    */
-  public <K, V> int addToColdStorage(Entry<K, V> e) {
+  public <K, V> long addToColdStorage(Entry<K, V> e) {
     lock();
     try {
+      if (e.isRemovedFromReplacementList()) {
+        return CLEARED;
+      }
       evictFromReplacementListInLock(e);
-      return this.<K, V>coldStorage().add(e, maxSize);
+      int address = this.<K, V>coldStorage().add(e, maxSize);
+      stubCount++;
+      return address;
     } finally {
       unlock();
     }
   }
 
+  /**
+   * The stub was in the hash table when the clear count was read, so with the count unchanged
+   * under the lock it still is: a clear holds all eviction locks, and only a clear removes a
+   * stub without its entry lock.
+   */
   @Override
-  public <K, V> long restoreFromColdStorage(Entry<K, V> stub, ColdStorage.Restore<K, V> restore) {
+  public <K, V> long restoreFromColdStorage(Entry<K, V> stub, ColdStorage.Restore<K, V> restore,
+                                            int clearCount) {
     boolean moved;
     lock();
     try {
       moved = !owns(stub.intHash());
       if (!moved) {
+        if (heapCache.getClearOrCloseCount() != clearCount) {
+          return ColdStorage.GONE;
+        }
+        stubCount--;
         return this.<K, V>coldStorage().take(stub, stub.getStubAddress(), restore);
       }
     } finally {
       unlock();
     }
-    return router().restoreFromColdStorage(stub, restore);
+    return router().restoreFromColdStorage(stub, restore, clearCount);
+  }
+
+  /** See {@link #restoreFromColdStorage(Entry, ColdStorage.Restore, int)} for the clear count */
+  @Override
+  public <K, V> boolean releaseStub(Entry<K, V> stub, int clearCount) {
+    boolean moved;
+    lock();
+    try {
+      moved = !owns(stub.intHash());
+      if (!moved) {
+        if (heapCache.getClearOrCloseCount() != clearCount) {
+          return false;
+        }
+        this.<K, V>coldStorage().release(stub.getKeyObj(), stub.hashCode, stub.getStubAddress());
+        stub.stubToVirgin();
+        stubCount--;
+        return true;
+      }
+    } finally {
+      unlock();
+    }
+    return router().releaseStub(stub, clearCount);
+  }
+
+  @Override
+  public long getStubCount() {
+    return stubCount;
   }
 
   /**
@@ -1342,6 +1412,7 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
     if (coldStorage != null) {
       coldStorage.clear();
     }
+    stubCount = 0;
     removedAllInLock();
     totalWeight = 0;
     assert getSize() == 0;

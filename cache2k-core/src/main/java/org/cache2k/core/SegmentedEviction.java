@@ -138,8 +138,23 @@ public class SegmentedEviction implements Eviction {
 
   @Override
   public <K, V> long restoreFromColdStorage(Entry<K, V> stub,
-                                            ColdStorage.Restore<K, V> restore) {
-    return route(stub.intHash()).restoreFromColdStorage(stub, restore);
+                                            ColdStorage.Restore<K, V> restore, int clearCount) {
+    return route(stub.intHash()).restoreFromColdStorage(stub, restore, clearCount);
+  }
+
+  @Override
+  public <K, V> boolean releaseStub(Entry<K, V> stub, int clearCount) {
+    return route(stub.intHash()).releaseStub(stub, clearCount);
+  }
+
+  /** The sum: a segment's own count may be off after a split, see {@code AbstractEviction} */
+  @Override
+  public long getStubCount() {
+    long sum = 0;
+    for (Eviction ev : segments.distinct) {
+      sum += ev.getStubCount();
+    }
+    return sum;
   }
 
   @Override

@@ -358,14 +358,14 @@ public class StampedHash<K, V> implements HashTable<K, V> {
     f = tab[idx];
     if (f == e) {
       tab[idx] = f.another;
-      removed(e, hash);
+      removed(hash);
       return true;
     }
     while (f != null) {
       Entry<K, V> another = f.another;
       if (another == e) {
         f.another = another.another;
-        removed(e, hash);
+        removed(hash);
         return true;
       }
       f = another;
@@ -373,45 +373,9 @@ public class StampedHash<K, V> implements HashTable<K, V> {
     return false;
   }
 
-  /** The entry left the segment of the hash, a stub leaves the stub count as well */
-  private void removed(Entry<K, V> e, int hash) {
-    Segment s = segment(hash);
-    s.size--;
-    if (isStubWithinLock(e)) {
-      s.stubs--;
-      assert s.stubs >= 0;
-    }
-  }
-
-  @Override
-  public boolean containsWithinLock(Entry<K, V> e, int hash) {
-    Entry<K, V>[] tab = entries;
-    if (tab == null) {
-      throw new CacheClosedException(maybeClosedCache);
-    }
-    for (Entry<K, V> f = tab[hash & (tab.length - 1)]; f != null; f = f.another) {
-      if (f == e) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  @Override
-  public void countStubsWithinLock(int hash, int delta) {
-    Segment s = segment(hash);
-    s.stubs += delta;
-    assert s.stubs >= 0;
-  }
-
-  /**
-   * The entry is a stub, see {@link Entry#isStub()} and {@link #countStubsWithinLock(int, int)}.
-   * The segment lock of the entry is held: when it is removed, and with all segment locks when
-   * the segments grow and their counts are taken anew. A hook, so a test can count entries
-   * as stubs.
-   */
-  protected boolean isStubWithinLock(Entry<K, V> e) {
-    return e.isStub();
+  /** An entry left the segment of the hash */
+  private void removed(int hash) {
+    segment(hash).size--;
   }
 
   /**
@@ -442,9 +406,6 @@ public class StampedHash<K, V> implements HashTable<K, V> {
         for (; e != null; e = e.another) {
           Segment s = grown[spreadHashFromEntry(e.hashCode) & mask];
           s.size++;
-          if (isStubWithinLock(e)) {
-            s.stubs++;
-          }
         }
       }
       locks = grown;
@@ -535,9 +496,8 @@ public class StampedHash<K, V> implements HashTable<K, V> {
   }
 
   /**
-   * Number of hash table entries without the stubs, the size of the cache, see
-   * {@link #countStubsWithinLock(int, int)}. Uses locking to read the latest changes and
-   * consistent long values for 32 bit systems. May not be called when lock is held.
+   * Number of hash table entries, stubs included, see {@link HashTable#getSize()}. Uses locking
+   * to read the latest changes and consistent long values for 32 bit systems. May not be called when lock is held.
    */
   @Override
   public long getSize() {
@@ -546,10 +506,10 @@ public class StampedHash<K, V> implements HashTable<K, V> {
       long sum = 0;
       for (Segment s : locks) {
         long stamp = s.tryOptimisticRead();
-        long v = s.size - s.stubs;
+        long v = s.size;
         if (!s.validate(stamp)) {
           stamp = s.readLock();
-          v = s.size - s.stubs;
+          v = s.size;
           s.unlockRead(stamp);
         }
         sum += v;
@@ -558,15 +518,6 @@ public class StampedHash<K, V> implements HashTable<K, V> {
         return sum;
       }
     }
-  }
-
-  @Override
-  public long getStubCountWithGlobalLock() {
-    long sum = 0;
-    for (Segment s : locks) {
-      sum += s.stubs;
-    }
-    return sum;
   }
 
   @Override
@@ -592,7 +543,6 @@ public class StampedHash<K, V> implements HashTable<K, V> {
   public void clearWhenLocked() {
     for (Segment l : locks) {
       l.size = 0;
-      l.stubs = 0;
     }
     clearOrCloseCount++;
     initArray();
@@ -641,11 +591,9 @@ public class StampedHash<K, V> implements HashTable<K, V> {
   @SuppressWarnings("unused")
   static final class Segment extends StampedLock {
     long size;
-    /** Stubs in {@link #size}, not in the size of the cache */
-    long stubs;
     /** Check the total size when the segment grows above, see {@link #checkExpand(int, int)} */
     long checkSize;
-    long p1, p2, p3, p4, p5;
+    long p0, p1, p2, p3, p4, p5;
   }
 
 }

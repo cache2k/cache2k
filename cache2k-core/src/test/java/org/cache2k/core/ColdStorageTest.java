@@ -14,6 +14,7 @@ import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.EntryData;
 import org.cache2k.core.eviction.Eviction;
+import org.cache2k.core.eviction.HeapCacheForEviction;
 import org.cache2k.event.CacheEntryEvictedListener;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.test.util.TestingBase;
@@ -462,26 +463,48 @@ public class ColdStorageTest extends TestingBase {
   }
 
   /**
-   * A clear removes the stub after the resurrection took the copy out of the history:
-   * the copy is not inserted. The clear is simulated by removing the stub from the hash
-   * table, which keeps the history.
+   * A clear between the lookup that confirms the stub and the eviction lock: the clear count
+   * under the lock differs, the storage is not asked, its address may be free. Simulated with a
+   * count from before, the restore and the write, see the design note cold storage and clear.
    */
   @Test
-  public void clearWhileResurrecting() {
+  public void clearBeforeEvictionLock() {
     Cache<Integer, Integer> c = cacheWithOneEvicted();
     HeapCache<Integer, Integer> h = c.requestInterface(HeapCache.class);
     int k = onlyStub(c);
-    int hc = HeapCache.spreadHash(k);
-    Entry<Integer, Integer> stub = (Entry<Integer, Integer>) hash(h).lookup(null, hc, k);
-    hash(h).lockSegment(hc);
-    try {
-      assertThat(hash(h).removeWithinLock(stub, hc)).isTrue();
-    } finally {
-      hash(h).unlockSegment(hc);
+    Entry<Integer, Integer> stub = hash(h).lookup(null, HeapCache.spreadHash(k), k);
+    int stale = h.getClearOrCloseCount() - 1;
+    synchronized (stub) {
+      assertThat(h.getEviction().restoreFromColdStorage(stub, null, stale))
+        .isEqualTo(ColdStorage.GONE);
+      assertThat(h.getEviction().releaseStub(stub, stale)).isFalse();
+      assertThat(stub.isStub()).isTrue();
     }
-    assertThat(support(h).resurrect(stub, null, hc, k)).isNull();
-    assertThat(historySize(c)).isEqualTo(1);
-    assertThat(c.peek(k)).isNull();
+    assertThat(takeCount(c)).isZero();
+    assertThat(releaseCount(c)).isZero();
+    assertThat(h.getEviction().getStubCount()).as("not counted off").isEqualTo(1);
+    assertThat(c.get(k)).isEqualTo(k + VALUE_OFFSET);
+    checkIntegrity();
+  }
+
+  /**
+   * The eviction to a stub of an entry that a clear removed from the replacement list after the
+   * eviction chose it: not added to the storage, not counted, gone.
+   */
+  @Test
+  public void clearBeforeEvictionToStub() {
+    Cache<Integer, Integer> c = cache = softBuilder().build();
+    putValues(c, 0, 1);
+    HeapCache<Integer, Integer> h = c.requestInterface(HeapCache.class);
+    Entry<Integer, Integer> e = hash(h).lookup(null, HeapCache.spreadHash(0), 0);
+    AbstractEviction segment = segment(h, e);
+    c.clear();
+    synchronized (e) {
+      assertThat(e.isRemovedFromReplacementList()).isTrue();
+      assertThat(segment.addToColdStorage(e)).isEqualTo(AbstractEviction.CLEARED);
+    }
+    assertThat(historySize(c)).isZero();
+    assertThat(h.getEviction().getStubCount()).isZero();
     checkIntegrity();
   }
 
@@ -709,8 +732,13 @@ public class ColdStorageTest extends TestingBase {
       address = stub.getStubAddress();
     }
     assertThat(support(h).dropStubOf(null, k)).isEqualTo(address);
-    assertThat(support(h).dropStubOf(null, k)).as("no stub any more").isZero();
+    assertThat(support(h).dropStubOf(null, k)).as("no stub any more")
+      .isEqualTo(HeapCacheForEviction.NO_STUB);
     assertThat(stubKeys(c)).doesNotContain(k);
+    c.clear();
+    putValues(c, 0, CAPACITY + 3);
+    stubs = stubKeys(c);
+    assertThat(stubs).hasSize(3);
     clearHistoryReferences(c);
     c.removeAll();
     putValues(c, 100, 100 + CAPACITY);
