@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  * @author Jens Wilke
  */
 @SuppressWarnings({"WeakerAccess", "rawtypes"})
-public class StampedHash<K, V> implements HashTable<K, V> {
+public class StampedHash<K, V> extends HashTable<K, V> {
 
   /**
    * Size of the hash table before inserting the first entry. Must be power
