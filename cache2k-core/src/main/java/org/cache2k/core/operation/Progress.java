@@ -3,7 +3,7 @@
 
 package org.cache2k.core.operation;
 
-import org.cache2k.io.ExceptionPropagator;
+import org.cache2k.api.io.ExceptionPropagator;
 
 /**
  * Interface for cache operation semantics to control the progress of the processing.

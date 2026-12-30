@@ -3,8 +3,8 @@
 
 package org.cache2k.testsuite.api;
 
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.ToggleFeature;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.ToggleFeature;
 
 public class DummyToggleFeature extends ToggleFeature {
 

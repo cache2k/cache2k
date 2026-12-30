@@ -3,14 +3,14 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.event.CacheEntryRemovedListener;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.event.CacheEntryRemovedListener;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.CacheManager.getInstance;
 
 /**
  * @author Jens Wilke

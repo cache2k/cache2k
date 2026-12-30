@@ -3,8 +3,8 @@
 
 package org.cache2k.regression;
 
-import org.cache2k.Cache;
-import org.cache2k.ForwardingCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.ForwardingCache;
 import org.openjdk.jmh.annotations.CompilerControl;
 
 /**

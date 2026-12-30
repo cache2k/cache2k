@@ -147,13 +147,14 @@
               javax.xml.stream,
               org.apache.commons.logging;resolution:=optional,
               org.slf4j;resolution:=optional,
-              org.cache2k,
-              org.cache2k.spi,
-              org.cache2k.integration,
-              org.cache2k.expiry,
-              org.cache2k.event,
-              org.cache2k.processor,
-              org.cache2k.configuration
+              org.cache2k.api,
+              org.cache2k.api.config,
+              org.cache2k.api.event,
+              org.cache2k.api.expiry,
+              org.cache2k.api.io,
+              org.cache2k.api.operation,
+              org.cache2k.api.processor,
+              org.cache2k.api.spi
             </Import-Package>
             <Bundle-DocURL>https://cache2k.org</Bundle-DocURL>
             <Implementation-Build>${buildNumber}</Implementation-Build>
@@ -162,7 +163,7 @@
             <Implementation-Vendor-Id>${project.groupId}</Implementation-Vendor-Id>
             <Implementation-Vendor>${project.organization.name}</Implementation-Vendor>
             <Require-Capability>osgi.extender; filter:="(osgi.extender=osgi.serviceloader.registrar)"</Require-Capability>
-            <Provide-Capability>osgi.serviceloader; osgi.serviceloader=org.cache2k.spi.Cache2kCoreProvider</Provide-Capability>
+            <Provide-Capability>osgi.serviceloader; osgi.serviceloader=org.cache2k.api.spi.Cache2kCoreProvider</Provide-Capability>
           </instructions>
           <niceManifest>true</niceManifest>
         </configuration>

@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;

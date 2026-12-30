@@ -3,10 +3,10 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.LongCache;
-import org.cache2k.processor.EntryMutator;
-import org.cache2k.processor.EntryProcessor;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.LongCache;
+import org.cache2k.api.processor.EntryMutator;
+import org.cache2k.api.processor.EntryProcessor;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.LongFunction;

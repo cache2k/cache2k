@@ -4,10 +4,10 @@
 package org.cache2k.stress.expiry;
 
 import org.cache2k.stress.StressTestingBase;
-import org.cache2k.expiry.RefreshAheadPolicy;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Test;

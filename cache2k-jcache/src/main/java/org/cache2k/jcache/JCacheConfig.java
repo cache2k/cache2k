@@ -3,8 +3,8 @@
 
 package org.cache2k.jcache;
 
-import org.cache2k.config.SectionBuilder;
-import org.cache2k.config.ConfigSection;
+import org.cache2k.api.config.SectionBuilder;
+import org.cache2k.api.config.ConfigSection;
 
 import javax.cache.configuration.CacheEntryListenerConfiguration;
 import javax.cache.configuration.CompleteConfiguration;

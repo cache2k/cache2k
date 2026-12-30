@@ -3,14 +3,14 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheClosedException;
-import org.cache2k.CacheManager;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.CacheManager;
 import org.cache2k.core.WiredCache;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.CacheInfo;
-import org.cache2k.processor.EntryProcessor;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.CacheInfo;
+import org.cache2k.api.processor.EntryProcessor;
 import org.cache2k.testing.category.FastTests;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.Before;

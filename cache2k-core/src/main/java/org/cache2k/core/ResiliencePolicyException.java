@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CustomizationException;
+import org.cache2k.api.CustomizationException;
 
 /**
  * Exception happened in the resilience policy. This exception is usually propagated

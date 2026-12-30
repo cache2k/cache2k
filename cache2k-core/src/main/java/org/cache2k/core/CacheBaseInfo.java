@@ -3,9 +3,9 @@
 
 package org.cache2k.core;
 
-import org.cache2k.core.api.CommonMetrics;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.internal.CommonMetrics;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 import org.cache2k.core.eviction.EvictionMetrics;
 import org.cache2k.core.util.Util;
 

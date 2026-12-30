@@ -3,15 +3,15 @@
 
 package org.cache2k.testsuite;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.io.CacheLoaderException;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.io.CacheLoaderException;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.pinpoint.ExpectedException;
-import org.cache2k.processor.EntryProcessingException;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.processor.EntryProcessingException;
+import org.cache2k.api.processor.MutableCacheEntry;
 import org.cache2k.testsuite.support.AbstractCacheTester;
 import org.junit.jupiter.api.Test;
 

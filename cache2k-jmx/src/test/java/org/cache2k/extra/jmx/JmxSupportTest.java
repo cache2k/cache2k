@@ -3,10 +3,10 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 
-import org.cache2k.operation.Weigher;
+import org.cache2k.api.operation.Weigher;
 import org.jspecify.annotations.Nullable;
 import org.cache2k.testing.category.FastTests;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 
 /**
  * Simple test to check that the support and the management object appear

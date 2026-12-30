@@ -3,18 +3,18 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CacheType;
-import org.cache2k.config.CustomizationReferenceSupplier;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.CustomizationReferenceSupplier;
 import org.cache2k.core.Cache2kCoreProviderImpl;
 import org.cache2k.core.CacheManagerImpl;
 import org.cache2k.core.InternalCache2kBuilder;
-import org.cache2k.event.CacheClosedListener;
-import org.cache2k.io.AdvancedCacheLoader;
-import org.cache2k.io.CacheWriter;
-import org.cache2k.io.ExceptionPropagator;
+import org.cache2k.api.event.CacheClosedListener;
+import org.cache2k.api.io.AdvancedCacheLoader;
+import org.cache2k.api.io.CacheWriter;
+import org.cache2k.api.io.ExceptionPropagator;
 import org.cache2k.jcache.ExtendedConfiguration;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.cache2k.jcache.JCacheConfig;
@@ -272,8 +272,8 @@ public class JCacheBuilder<K, V> {
     }
     if (expiryPolicy == null || expiryPolicy instanceof EternalExpiryPolicy) {
       cache2kConfig.setExpiryPolicy(
-        new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-          new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+        new CustomizationReferenceSupplier<org.cache2k.api.expiry.ExpiryPolicy<K, V>>(
+          new org.cache2k.api.expiry.ExpiryPolicy<K, V>() {
         @Override
         public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
           if (value == null) {
@@ -289,8 +289,8 @@ public class JCacheBuilder<K, V> {
       long millisDuration = d.getTimeUnit().toMillis(d.getDurationAmount());
       if (millisDuration == 0) {
         cache2kConfig.setExpiryPolicy(
-          new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-            new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+          new CustomizationReferenceSupplier<org.cache2k.api.expiry.ExpiryPolicy<K, V>>(
+            new org.cache2k.api.expiry.ExpiryPolicy<K, V>() {
           @Override
           public long calculateExpiryTime(
             K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
@@ -301,7 +301,7 @@ public class JCacheBuilder<K, V> {
       }
       cache2kConfig.setExpiryPolicy(buildContext -> {
         long ticksDuration = toTicks(buildContext, millisDuration);
-        return new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+        return new org.cache2k.api.expiry.ExpiryPolicy<K, V>() {
           @Override
           public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
             if (value == null) {
@@ -319,8 +319,8 @@ public class JCacheBuilder<K, V> {
       long millisDuration = d.getTimeUnit().toMillis(d.getDurationAmount());
       if (millisDuration == 0) {
         cache2kConfig.setExpiryPolicy(
-          new CustomizationReferenceSupplier<org.cache2k.expiry.ExpiryPolicy<K, V>>(
-            new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+          new CustomizationReferenceSupplier<org.cache2k.api.expiry.ExpiryPolicy<K, V>>(
+            new org.cache2k.api.expiry.ExpiryPolicy<K, V>() {
           @Override
           public long calculateExpiryTime(
             K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
@@ -331,7 +331,7 @@ public class JCacheBuilder<K, V> {
       }
       cache2kConfig.setExpiryPolicy(buildContext -> {
         long ticksDuration = toTicks(buildContext, millisDuration);
-        return new org.cache2k.expiry.ExpiryPolicy<K, V>() {
+        return new org.cache2k.api.expiry.ExpiryPolicy<K, V>() {
           @Override
           public long calculateExpiryTime(K key, V value, long startTime, CacheEntry<K, V> currentEntry) {
             if (value == null) {

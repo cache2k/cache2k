@@ -3,8 +3,8 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheClosedException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheClosedException;
 import org.jspecify.annotations.Nullable;
 
 import java.util.concurrent.locks.StampedLock;

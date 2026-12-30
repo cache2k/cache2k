@@ -3,9 +3,9 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.event.CacheClosedListener;
+import org.cache2k.api.event.CacheClosedListener;
 
 import javax.management.InstanceNotFoundException;
 import javax.management.MBeanServer;

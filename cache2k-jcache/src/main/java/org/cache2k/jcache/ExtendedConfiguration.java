@@ -3,7 +3,7 @@
 
 package org.cache2k.jcache;
 
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.config.Cache2kConfig;
 
 import javax.cache.configuration.CompleteConfiguration;
 

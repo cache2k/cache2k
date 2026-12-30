@@ -21,14 +21,14 @@ import java.util.concurrent.Callable;
  */
 public class SpringCache2kCache extends AbstractValueAdaptingCache {
 
-  protected final org.cache2k.Cache<Object, Object> cache;
+  protected final org.cache2k.api.Cache<Object, Object> cache;
 
   /**
    * Create an adapter instance for the given cache2k instance, allowing {@code null} values.
    *
    * @param cache the cache2k cache instance to adapt
    */
-  public SpringCache2kCache(org.cache2k.Cache<Object, Object> cache) {
+  public SpringCache2kCache(org.cache2k.api.Cache<Object, Object> cache) {
     this(cache, true);
   }
 
@@ -38,7 +38,7 @@ public class SpringCache2kCache extends AbstractValueAdaptingCache {
    * @param cache the cache2k cache instance to adapt
    * @param allowNullValues whether to accept and store {@code null} values for this cache
    */
-  public SpringCache2kCache(org.cache2k.Cache<Object, Object> cache, boolean allowNullValues) {
+  public SpringCache2kCache(org.cache2k.api.Cache<Object, Object> cache, boolean allowNullValues) {
     super(allowNullValues);
     Assert.notNull(cache, "Cache must not be null");
     this.cache = cache;
@@ -50,7 +50,7 @@ public class SpringCache2kCache extends AbstractValueAdaptingCache {
   }
 
   @Override
-  public org.cache2k.Cache<Object, Object> getNativeCache() {
+  public org.cache2k.api.Cache<Object, Object> getNativeCache() {
     return cache;
   }
 

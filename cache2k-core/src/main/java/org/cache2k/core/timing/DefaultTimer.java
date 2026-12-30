@@ -3,10 +3,10 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.CacheClosedException;
-import org.cache2k.core.api.InternalCacheCloseContext;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.operation.Scheduler;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.core.internal.InternalCacheCloseContext;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.operation.Scheduler;
 
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -27,7 +27,7 @@ public class DefaultTimer implements Timer {
 
   /**
    * Default for timer lag in milliseconds
-   * @see org.cache2k.Cache2kBuilder#timerLag(long, TimeUnit)
+   * @see org.cache2k.api.Cache2kBuilder#timerLag(long, TimeUnit)
    */
   public static final long DEFAULT_TIMER_LAG_MILLIS = 1003;
   /**

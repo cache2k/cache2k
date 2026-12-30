@@ -3,8 +3,8 @@
 
 package org.cache2k.jcache;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.config.Cache2kConfig;
 
 import javax.cache.configuration.Factory;
 import javax.cache.configuration.MutableConfiguration;

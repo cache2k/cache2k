@@ -3,10 +3,10 @@
 
 package org.cache2k.testsuite.api;
 
-import static org.cache2k.expiry.Expiry.*;
+import static org.cache2k.api.expiry.Expiry.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.cache2k.expiry.Expiry;
+import org.cache2k.api.expiry.Expiry;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 

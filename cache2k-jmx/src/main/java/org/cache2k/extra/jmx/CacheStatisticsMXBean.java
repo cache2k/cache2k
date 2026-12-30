@@ -3,7 +3,7 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.operation.CacheStatistics;
+import org.cache2k.api.operation.CacheStatistics;
 
 /**
  * The JMX bean is identical to the {@link CacheStatistics} in the API.

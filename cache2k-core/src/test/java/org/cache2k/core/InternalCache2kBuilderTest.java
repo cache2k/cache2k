@@ -3,14 +3,14 @@
 
 package org.cache2k.core;
 
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.cache2k.config.Cache2kConfig.UNSET_LONG;
+import static org.cache2k.api.config.Cache2kConfig.UNSET_LONG;
 import static org.cache2k.core.eviction.EvictionFactory.determineSegmentCount;
 
 /**

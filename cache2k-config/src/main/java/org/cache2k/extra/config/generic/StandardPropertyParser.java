@@ -3,7 +3,7 @@
 
 package org.cache2k.extra.config.generic;
 
-import org.cache2k.config.CacheType;
+import org.cache2k.api.config.CacheType;
 
 import java.time.Duration;
 import java.time.temporal.ChronoUnit;

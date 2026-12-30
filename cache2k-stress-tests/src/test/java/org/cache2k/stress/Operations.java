@@ -3,7 +3,7 @@
 
 package org.cache2k.stress;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 
 import static java.lang.System.err;
 import static org.assertj.core.api.Assertions.fail;

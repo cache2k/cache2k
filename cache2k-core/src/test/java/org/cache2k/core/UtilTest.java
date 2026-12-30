@@ -4,7 +4,7 @@
 package org.cache2k.core;
 
 import org.assertj.core.api.Assertions;
-import org.cache2k.CacheException;
+import org.cache2k.api.CacheException;
 import org.cache2k.core.util.Util;
 import org.cache2k.pinpoint.ExpectedException;
 import org.junit.Test;

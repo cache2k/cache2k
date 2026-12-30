@@ -4,11 +4,11 @@
 package org.cache2k.core;
 
 import org.cache2k.core.util.Util;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.io.CacheLoaderException;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ExceptionPropagator;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.io.CacheLoaderException;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ExceptionPropagator;
+import org.cache2k.api.operation.TimeReference;
 
 /**
  * Standard behavior of the exception propagator.

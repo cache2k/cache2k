@@ -3,11 +3,11 @@
 
 package org.cache2k.regression;
 
-import org.cache2k.AnyCache;
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.IntCache;
-import org.cache2k.LongCache;
+import org.cache2k.api.AnyCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.IntCache;
+import org.cache2k.api.LongCache;
 import org.openjdk.jmh.annotations.*;
 
 import java.util.concurrent.TimeUnit;

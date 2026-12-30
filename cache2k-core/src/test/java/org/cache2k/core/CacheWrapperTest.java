@@ -3,15 +3,15 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.ForwardingCache;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CacheWrapper;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryEvictedListener;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.event.CacheEntryRemovedListener;
-import org.cache2k.event.CacheEntryUpdatedListener;
+import org.cache2k.api.Cache;
+import org.cache2k.api.ForwardingCache;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CacheWrapper;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryEvictedListener;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.event.CacheEntryRemovedListener;
+import org.cache2k.api.event.CacheEntryUpdatedListener;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -19,8 +19,8 @@ import org.junit.experimental.categories.Category;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
-import static org.cache2k.expiry.ExpiryTimeValues.NOW;
+import static org.cache2k.api.Cache2kBuilder.of;
+import static org.cache2k.api.expiry.ExpiryTimeValues.NOW;
 import static org.junit.Assert.assertSame;
 
 /**

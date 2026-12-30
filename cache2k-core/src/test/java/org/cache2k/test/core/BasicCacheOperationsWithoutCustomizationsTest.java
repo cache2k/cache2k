@@ -3,20 +3,20 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.AbstractCache;
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheEntry;
-import org.cache2k.ForwardingCache;
-import org.cache2k.CacheClosedException;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.io.CacheLoaderException;
+import org.cache2k.api.AbstractCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.ForwardingCache;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.io.CacheLoaderException;
 import org.cache2k.pinpoint.ExpectedException;
-import org.cache2k.processor.EntryProcessingResult;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.processor.EntryProcessingResult;
+import org.cache2k.api.processor.MutableCacheEntry;
 import org.cache2k.testing.category.FastTests;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -46,8 +46,8 @@ import java.util.concurrent.TimeUnit;
 import static java.util.Arrays.asList;
 import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.*;
-import static org.cache2k.expiry.ExpiryTimeValues.NOW;
-import static org.cache2k.operation.CacheControl.of;
+import static org.cache2k.api.expiry.ExpiryTimeValues.NOW;
+import static org.cache2k.api.operation.CacheControl.of;
 
 /**
  * Test basic cache operations on a shared cache in a simple configuration.

@@ -4,12 +4,12 @@
 package org.cache2k.test.core;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import org.cache2k.expiry.RefreshAheadPolicy;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import org.cache2k.test.util.IntCountingCacheSource;
 import org.cache2k.test.util.TestingBase;
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

@@ -4,10 +4,10 @@
 package org.cache2k.core.operation;
 
 import org.cache2k.core.ExceptionWrapper;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.processor.MutableCacheEntry;
 
-import static org.cache2k.expiry.ExpiryTimeValues.NEUTRAL;
+import static org.cache2k.api.expiry.ExpiryTimeValues.NEUTRAL;
 
 /**
  * Mutable entry on top of the progress interface.

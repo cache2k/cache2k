@@ -3,8 +3,8 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.core.spi.CacheConfigProvider;
 
 import java.util.Collections;

@@ -3,14 +3,14 @@
 
 package org.cache2k.testsuite.api;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CacheType;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.CustomizationSupplierByClassName;
-import org.cache2k.config.ToggleFeature;
-import org.cache2k.event.CacheEntryOperationListener;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.CustomizationSupplierByClassName;
+import org.cache2k.api.config.ToggleFeature;
+import org.cache2k.api.event.CacheEntryOperationListener;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

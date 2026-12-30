@@ -3,9 +3,9 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.Cache;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.ToggleFeature;
+import org.cache2k.api.Cache;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.ToggleFeature;
 
 import java.util.Collections;
 import java.util.Map;

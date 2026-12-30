@@ -3,10 +3,10 @@
 
 package org.cache2k.extra.config.provider;
 
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CustomizationSupplierByClassName;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CustomizationSupplierByClassName;
 import org.cache2k.core.spi.CacheConfigProvider;
 import org.cache2k.extra.config.generic.ConfigurationException;
 import org.cache2k.extra.config.generic.ConfigurationParser;

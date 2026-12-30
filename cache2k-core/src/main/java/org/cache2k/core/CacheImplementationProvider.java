@@ -3,8 +3,8 @@
 
 package org.cache2k.core;
 
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.core.api.InternalCacheBuildContext;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.core.internal.InternalCacheBuildContext;
 import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.eviction.HeapCacheForEviction;
 import org.cache2k.core.eviction.InternalEvictionListener;

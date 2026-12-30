@@ -3,8 +3,8 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 
 import javax.cache.management.CacheStatisticsMXBean;
 import java.util.concurrent.atomic.AtomicLong;

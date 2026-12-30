@@ -3,10 +3,10 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheManager;
-import org.cache2k.core.api.InternalCacheBuildContext;
-import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheManager;
+import org.cache2k.core.internal.InternalCacheBuildContext;
+import org.cache2k.core.internal.InternalCacheCloseContext;
 import org.cache2k.core.spi.CacheLifeCycleListener;
 import org.cache2k.core.spi.CacheManagerLifeCycleListener;
 

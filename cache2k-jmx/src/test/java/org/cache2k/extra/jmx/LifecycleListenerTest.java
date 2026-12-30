@@ -3,9 +3,9 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheException;
 import org.junit.jupiter.api.Test;
 
 import javax.management.MalformedObjectNameException;

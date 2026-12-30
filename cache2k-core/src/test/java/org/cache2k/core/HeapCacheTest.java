@@ -3,17 +3,17 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheClosedException;
-import org.cache2k.CacheEntry;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalConfig;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.processor.EntryProcessingException;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.CacheInfo;
-import org.cache2k.operation.CacheOperation;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalConfig;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.processor.EntryProcessingException;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.CacheInfo;
+import org.cache2k.api.operation.CacheOperation;
 import org.junit.Test;
 
 import java.util.Arrays;

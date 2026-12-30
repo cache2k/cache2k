@@ -3,21 +3,21 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.CacheEntry;
+import org.cache2k.api.CacheEntry;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.core.api.InternalCacheBuildContext;
-import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.core.internal.InternalCacheBuildContext;
+import org.cache2k.core.internal.InternalCacheCloseContext;
 import org.cache2k.core.Entry;
 import org.cache2k.core.ExceptionWrapper;
-import org.cache2k.expiry.LoadContext;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.expiry.Expiry;
-import org.cache2k.expiry.ExpiryPolicy;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.expiry.LoadContext;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.expiry.Expiry;
+import org.cache2k.api.expiry.ExpiryPolicy;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
 
 /**
  * Expiry time is constant

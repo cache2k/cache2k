@@ -3,19 +3,19 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.core.internal.InternalCache;
 import org.cache2k.core.Entry;
 import org.cache2k.core.HashTable;
 import org.cache2k.core.HeapCache;
-import org.cache2k.core.api.InternalConfig;
+import org.cache2k.core.internal.InternalConfig;
 import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.EntryData;
 import org.cache2k.core.eviction.Eviction;
 import org.cache2k.core.eviction.HeapCacheForEviction;
-import org.cache2k.event.CacheEntryEvictedListener;
+import org.cache2k.api.event.CacheEntryEvictedListener;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.test.util.TestingBase;
 import org.junit.Test;
@@ -240,7 +240,7 @@ public class ColdStorageTest extends TestingBase {
         if (value == 4711) {
           oldEntries.add(oldEntry == null ? "none" : oldEntry.getValue());
         }
-        return org.cache2k.expiry.ExpiryTimeValues.ETERNAL;
+        return org.cache2k.api.expiry.ExpiryTimeValues.ETERNAL;
       })
       .build();
     putValues(c, 0, CAPACITY + 1);

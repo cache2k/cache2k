@@ -3,14 +3,14 @@
 
 package org.cache2k.jcache.provider.event;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheEntry;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheEntry;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.CustomizationReferenceSupplier;
-import org.cache2k.event.CacheClosedListener;
-import org.cache2k.event.CacheEntryOperationListener;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.CustomizationReferenceSupplier;
+import org.cache2k.api.event.CacheClosedListener;
+import org.cache2k.api.event.CacheEntryOperationListener;
 import org.cache2k.jcache.provider.JCacheManagerAdapter;
 
 import javax.cache.CacheException;
@@ -214,7 +214,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
   private V extractValue(V value) { return value; }
 
   @SuppressWarnings("unchecked")
-  class CreatedListenerAdapter implements org.cache2k.event.CacheEntryCreatedListener<K, V> {
+  class CreatedListenerAdapter implements org.cache2k.api.event.CacheEntryCreatedListener<K, V> {
 
     @Override
     public void onEntryCreated(Cache<K, V> c, CacheEntry<K, V> e) {
@@ -238,7 +238,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
   }
 
   @SuppressWarnings("unchecked")
-  class UpdatedListenerAdapter implements org.cache2k.event.CacheEntryUpdatedListener<K, V> {
+  class UpdatedListenerAdapter implements org.cache2k.api.event.CacheEntryUpdatedListener<K, V> {
 
     @Override
     public void onEntryUpdated(Cache<K, V> c, CacheEntry<K, V> currentEntry,
@@ -283,7 +283,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
   }
 
   @SuppressWarnings("unchecked")
-  class RemovedListenerAdapter implements org.cache2k.event.CacheEntryRemovedListener<K, V> {
+  class RemovedListenerAdapter implements org.cache2k.api.event.CacheEntryRemovedListener<K, V> {
 
     @Override
     public void onEntryRemoved(Cache<K, V> c, CacheEntry<K, V> e) {
@@ -305,7 +305,7 @@ public class EventHandlingImpl<K, V> implements EventHandling<K, V>, CacheClosed
 
   @SuppressWarnings("unchecked")
   class ExpiredListenerAdapter
-    implements org.cache2k.event.CacheEntryExpiredListener<K, V> {
+    implements org.cache2k.api.event.CacheEntryExpiredListener<K, V> {
 
     @Override
     public void onEntryExpired(Cache<K, V> c, CacheEntry<K, V> e) {

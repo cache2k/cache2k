@@ -3,18 +3,18 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheException;
-import org.cache2k.CacheEntry;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.expiry.ExpiryPolicy;
-import org.cache2k.io.CacheLoader;
-import org.cache2k.io.CacheWriter;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.expiry.ExpiryPolicy;
+import org.cache2k.api.io.CacheLoader;
+import org.cache2k.api.io.CacheWriter;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.test.util.TestingBase;
 import org.jspecify.annotations.Nullable;
 import org.junit.Test;

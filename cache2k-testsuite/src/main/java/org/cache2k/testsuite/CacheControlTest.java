@@ -4,9 +4,9 @@
 package org.cache2k.testsuite;
 
 import org.assertj.core.api.Assertions;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.operation.Weigher;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.operation.Weigher;
 import org.cache2k.testsuite.support.AbstractCacheTester;
 import org.junit.jupiter.api.Test;
 

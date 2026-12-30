@@ -3,7 +3,7 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.core.api.NeedsClose;
+import org.cache2k.core.internal.NeedsClose;
 
 /**
  * Timer for triggering expiry or refresh.

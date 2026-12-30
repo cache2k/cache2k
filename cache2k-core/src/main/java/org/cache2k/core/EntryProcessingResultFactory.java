@@ -4,8 +4,8 @@
 package org.cache2k.core;
 
 import org.jspecify.annotations.Nullable;
-import org.cache2k.processor.EntryProcessingException;
-import org.cache2k.processor.EntryProcessingResult;
+import org.cache2k.api.processor.EntryProcessingException;
+import org.cache2k.api.processor.EntryProcessingResult;
 
 /**
  * @author Jens Wilke

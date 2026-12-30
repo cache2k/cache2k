@@ -49,11 +49,11 @@
     <cache><name>duplicateListener</name>
       <listeners>
         <listener>
-          <type>org.cache2k.config.CustomizationSupplierByClassName</type>
+          <type>org.cache2k.api.config.CustomizationSupplierByClassName</type>
           <className>org.cache2k.extra.config.test.UpdateListener</className>
         </listener>
         <listener>
-          <type>org.cache2k.config.CustomizationSupplierByClassName</type>
+          <type>org.cache2k.api.config.CustomizationSupplierByClassName</type>
           <className>org.cache2k.extra.config.test.UpdateListener</className>
         </listener>
       </listeners>
@@ -84,7 +84,7 @@
       <name>beanNoDefaultConstructor</name>
       <loader>
         <bean>
-          <type>org.cache2k.config.CustomizationReferenceSupplier</type>
+          <type>org.cache2k.api.config.CustomizationReferenceSupplier</type>
         </bean>
       </loader>
     </cache>
@@ -92,7 +92,7 @@
       <name>beanValidationError</name>
       <loader>
         <bean>
-          <type>org.cache2k.config.CustomizationSupplierByClassName</type>
+          <type>org.cache2k.api.config.CustomizationSupplierByClassName</type>
         </bean>
       </loader>
     </cache>

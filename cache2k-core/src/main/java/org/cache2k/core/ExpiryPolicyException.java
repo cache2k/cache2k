@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CustomizationException;
+import org.cache2k.api.CustomizationException;
 
 /**
  * @author Jens Wilke

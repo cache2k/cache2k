@@ -3,10 +3,10 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache;
-import org.cache2k.DataAware;
-import org.cache2k.io.AsyncBulkCacheLoader;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.Cache;
+import org.cache2k.api.DataAware;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
+import org.cache2k.api.operation.TimeReference;
 
 import java.util.HashMap;
 import java.util.HashSet;

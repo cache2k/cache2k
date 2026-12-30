@@ -3,8 +3,8 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.config.ConfigSection;
-import org.cache2k.config.SectionBuilder;
+import org.cache2k.api.config.ConfigSection;
+import org.cache2k.api.config.SectionBuilder;
 
 /**
  * A configuration section that cannot be created from the configuration file, since it has

@@ -3,17 +3,17 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheEntry;
+import org.cache2k.api.CacheEntry;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.core.timing.Tasks;
 import org.cache2k.core.timing.TimerTask;
-import org.cache2k.expiry.ExpiryPolicy;
+import org.cache2k.api.expiry.ExpiryPolicy;
 import org.cache2k.core.operation.ExaminationEntry;
 import org.cache2k.core.eviction.EntryData;
 import org.cache2k.core.eviction.IdleStampClock;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.io.LoadExceptionInfo;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.io.LoadExceptionInfo;
 
 /**
  * The cache entry. This is a combined hash table entry with hashCode and

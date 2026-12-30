@@ -3,11 +3,11 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CustomizationSupplierByClassName;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CustomizationSupplierByClassName;
 import org.cache2k.core.spi.CacheConfigProvider;
 import org.cache2k.extra.config.provider.CacheConfigProviderImpl;
 import org.cache2k.extra.config.generic.ConfigurationException;
@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import java.io.Serializable;
 
 import static org.assertj.core.api.Assertions.*;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.CacheManager.getInstance;
 import static org.cache2k.extra.config.test.InspectionFeature.wasEnabled;
 
 /**

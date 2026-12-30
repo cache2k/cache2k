@@ -3,8 +3,8 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.processor.EntryProcessingException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.processor.EntryProcessingException;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 
 /**
  * Check special cases that the cache does in contrast to a

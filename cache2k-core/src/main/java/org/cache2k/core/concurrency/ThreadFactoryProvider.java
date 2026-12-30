@@ -7,7 +7,7 @@ import java.util.concurrent.ThreadFactory;
 
 /**
  * Provider interface for a thread factory. This makes it possible to change
- * the thread factory via the {@link org.cache2k.core.api.InternalConfig}.
+ * the thread factory via the {@link org.cache2k.core.internal.InternalConfig}.
  *
  * @author Jens Wilke
  */

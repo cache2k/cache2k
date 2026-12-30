@@ -3,14 +3,14 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CustomizationReferenceSupplier;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CustomizationReferenceSupplier;
 import org.cache2k.core.log.Log;
-import org.cache2k.event.CacheClosedListener;
-import org.cache2k.event.CacheCreatedListener;
+import org.cache2k.api.event.CacheClosedListener;
+import org.cache2k.api.event.CacheCreatedListener;
 
 import javax.management.InstanceAlreadyExistsException;
 import javax.management.InstanceNotFoundException;

@@ -5,7 +5,7 @@ cache2k collects statistics by default and is able to expose them via JMX, micro
 === Programmatic access
 
 Statistics are available via the API, see the API documentation:
-link:{cache2k_docs}/apidocs/cache2k-api/org/cache2k/operation/CacheStatistics.html[CacheStatistics]
+link:{cache2k_docs}/apidocs/cache2k-api/org/cache2k/api/operation/CacheStatistics.html[CacheStatistics]
 
 === JMX Metrics
 

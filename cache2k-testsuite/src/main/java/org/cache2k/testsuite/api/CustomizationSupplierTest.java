@@ -3,8 +3,8 @@
 
 package org.cache2k.testsuite.api;
 
-import org.cache2k.config.CustomizationReferenceSupplier;
-import org.cache2k.config.CustomizationSupplierByClassName;
+import org.cache2k.api.config.CustomizationReferenceSupplier;
+import org.cache2k.api.config.CustomizationSupplierByClassName;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

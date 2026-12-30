@@ -3,14 +3,14 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.core.spi.CacheConfigProvider;
 import org.cache2k.core.util.Cache2kVersion;
 import org.cache2k.core.log.Log;
 import org.cache2k.core.util.Util;
-import org.cache2k.spi.Cache2kCoreProvider;
+import org.cache2k.api.spi.Cache2kCoreProvider;
 
 import java.util.Collections;
 import java.util.HashMap;

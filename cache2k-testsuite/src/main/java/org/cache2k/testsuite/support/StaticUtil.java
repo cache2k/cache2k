@@ -3,8 +3,8 @@
 
 package org.cache2k.testsuite.support;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.event.CacheEntryRemovedListener;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.event.CacheEntryRemovedListener;
 
 /**
  * @author Jens Wilke

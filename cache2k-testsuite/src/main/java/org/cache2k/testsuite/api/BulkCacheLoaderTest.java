@@ -4,7 +4,7 @@
 package org.cache2k.testsuite.api;
 
 import org.assertj.core.api.Assertions;
-import org.cache2k.io.AsyncBulkCacheLoader;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

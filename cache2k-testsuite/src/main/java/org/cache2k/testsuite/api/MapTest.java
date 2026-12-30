@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import com.google.common.collect.testing.MapTestSuiteBuilder;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache2kBuilder;
 
 import com.google.common.collect.testing.ConcurrentMapTestSuiteBuilder;
 import com.google.common.collect.testing.TestStringMapGenerator;
@@ -18,12 +18,12 @@ import com.google.common.collect.testing.features.MapFeature;
 import junit.framework.Test;
 import junit.framework.TestCase;
 import junit.framework.TestSuite;
-import org.cache2k.event.CacheEntryRemovedListener;
+import org.cache2k.api.event.CacheEntryRemovedListener;
 import org.cache2k.testing.category.FastTests;
 import org.junit.experimental.categories.Category;
 
 /**
- * Test details of {@link org.cache2k.Cache#asMap}. Contributed by Ben Manes.
+ * Test details of {@link org.cache2k.api.Cache#asMap}. Contributed by Ben Manes.
  *
  * @see <a href="https://github.com/cache2k/cache2k/issues/174">Github issue #174</a>
  * @author Jens Wilke

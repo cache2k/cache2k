@@ -3,10 +3,10 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalConfig;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalConfig;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

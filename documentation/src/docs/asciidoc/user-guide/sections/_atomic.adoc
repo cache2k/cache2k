@@ -82,7 +82,7 @@ Here is an example which implements the same semantics as `replaceIfEquals()`:
 ----
 
 Since it is an atomic operation multiple calls on
-link:{cache2k_docs}/apidocs/cache2k-api/index.html?org/cache2k/processor/MutableCacheEntry.html[`MutableCacheEntry`] may have no effect if
+link:{cache2k_docs}/apidocs/cache2k-api/index.html?org/cache2k/api/processor/MutableCacheEntry.html[`MutableCacheEntry`] may have no effect if
 neutralising each other. For example:
 
 [source,java]

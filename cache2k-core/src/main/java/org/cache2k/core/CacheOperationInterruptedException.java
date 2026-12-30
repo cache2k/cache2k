@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheException;
+import org.cache2k.api.CacheException;
 
 /**
  * Used to rethrow if we get an {@link InterruptedException}

@@ -3,13 +3,13 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.junit.jupiter.api.Test;
 
 import javax.management.MBeanInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
 import static org.cache2k.extra.jmx.JmxSupportTest.getCacheInfo;
 
 /**

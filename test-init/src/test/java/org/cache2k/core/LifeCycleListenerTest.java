@@ -3,9 +3,9 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

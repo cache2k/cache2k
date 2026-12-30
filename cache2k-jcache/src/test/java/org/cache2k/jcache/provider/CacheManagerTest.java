@@ -3,7 +3,7 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache2kBuilder;
 import org.cache2k.core.WiredCache;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.cache2k.jcache.JCacheConfig;
@@ -98,7 +98,7 @@ public class CacheManagerTest {
         .expireAfterWrite(5, MINUTES)
     ));
     assertThat(cache instanceof CopyCacheProxy).isFalse();
-    org.cache2k.Cache c2kcache = cache.unwrap(org.cache2k.Cache.class);
+    org.cache2k.api.Cache c2kcache = cache.unwrap(org.cache2k.api.Cache.class);
     try {
       c2kcache.requestInterface(WiredCache.class);
       fail("exception");

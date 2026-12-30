@@ -3,11 +3,11 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.internal.InternalCacheInfo;
 
 /**
  * Access to eviction metrics. Eviction counters are separate from
- * {@link org.cache2k.core.api.CommonMetrics} because its more efficient to implement
+ * {@link org.cache2k.core.internal.CommonMetrics} because its more efficient to implement
  * these counters within the eviction algorithm and its respective locking.
  *
  * @author Jens Wilke

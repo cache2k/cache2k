@@ -3,8 +3,8 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CustomizationSupplier;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CustomizationSupplier;
 
 /**
  * @author Jens Wilke

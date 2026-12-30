@@ -3,10 +3,10 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheEntry;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.cache2k.jcache.JCacheConfig;
 import org.cache2k.pinpoint.ExpectedException;
@@ -76,23 +76,23 @@ public class ListenerTest {
     cache.put(1, 1); Mockito.verify(calls).updated();
     cache.remove(1); Mockito.verify(calls).removed();
 
-    cache.unwrap(org.cache2k.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
+    cache.unwrap(org.cache2k.api.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
     Mockito.verifyNoMoreInteractions(calls);
 
     Mockito.reset(calls);
     cache.put(1, 1); Mockito.verify(calls).created();
-    cache.unwrap(org.cache2k.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
+    cache.unwrap(org.cache2k.api.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
     Mockito.verify(calls).removed();
 
     Mockito.reset(calls);
     cache.put(1, 1); Mockito.verify(calls).created();
-    cache.unwrap(org.cache2k.Cache.class).expireAt(1, 0);
+    cache.unwrap(org.cache2k.api.Cache.class).expireAt(1, 0);
     Mockito.verify(calls).expired();
 
     Mockito.reset(calls);
     cache.put(1, 1); Mockito.verify(calls).created();
-    cache.unwrap(org.cache2k.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
-    cache.unwrap(org.cache2k.Cache.class).expireAt(1, 0);
+    cache.unwrap(org.cache2k.api.Cache.class).invoke(1, entry -> entry.setException(new ExpectedException()));
+    cache.unwrap(org.cache2k.api.Cache.class).expireAt(1, 0);
     Mockito.verify(calls).removed();
 
     cache.close();

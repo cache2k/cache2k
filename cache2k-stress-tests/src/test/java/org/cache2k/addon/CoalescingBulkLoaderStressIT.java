@@ -3,9 +3,9 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.io.AsyncBulkCacheLoader;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
 import org.junit.jupiter.api.Test;
 

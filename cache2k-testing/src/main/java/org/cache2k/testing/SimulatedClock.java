@@ -3,8 +3,8 @@
 
 package org.cache2k.testing;
 
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
 
 import java.time.Duration;
 import java.time.Instant;

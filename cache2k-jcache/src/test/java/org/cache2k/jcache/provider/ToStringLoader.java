@@ -3,7 +3,7 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.io.CacheLoader;
 
 /**
  * Loader for testing that converts the integer key to a string.

@@ -3,8 +3,8 @@
 
 package org.cache2k.testsuite.support;
 
-import org.cache2k.config.CacheType;
-import org.cache2k.config.CacheTypeCapture;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.CacheTypeCapture;
 
 import java.util.ArrayList;
 import java.util.Collections;

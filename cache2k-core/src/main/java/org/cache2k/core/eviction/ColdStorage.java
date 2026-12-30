@@ -3,7 +3,7 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.DataAware;
+import org.cache2k.api.DataAware;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.LongPredicate;

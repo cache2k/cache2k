@@ -1,0 +1,89 @@
+// SPDX-FileCopyrightText: 2026 headissue GmbH, Jens Wilke and Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package org.cache2k.api.operation;
+
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Time reference for a cache. By default, the current time is retrieved with
+ * {@link System#currentTimeMillis()}. Another time reference can be specified
+ * if the application uses a different time source or when a simulated clock should be used.
+ *
+ * <p>For efficiency reasons cache2k always uses a long to store a time value internally.
+ * The resolution is expected to be milliseconds or higher. There is currently no
+ * intensive testing carried out with different timer resolutions.
+ *
+ * <p>An instance may implement {@link AutoCloseable} if resources need to be cleaned up.
+ *
+ * @author Jens Wilke
+ */
+public interface TimeReference {
+
+  /**
+   * Every time reference is expected to produce times higher or equal to this value.
+   * cache2k uses lower values for expired or invalid entries, which must be guaranteed
+   * in the past.
+   */
+  long MINIMUM_TICKS = 100;
+
+  /**
+   * Default implementation using {@link System#currentTimeMillis()} as time reference.
+   */
+  TimeReference DEFAULT = new Default();
+
+  /**
+   * Returns the timer ticks since a reference point, typically milliseconds since epoch.
+   * Expected to be always equal or higher than {@value MINIMUM_TICKS}.
+   */
+  long ticks();
+
+  /**
+   * Convert a duration in ticks to milliseconds, rounding up to the next full
+   * millisecond.
+   *
+   * <p>This can be overridden in case another timescale is used.
+   * Conversion is needed for correctly scheduling a timer tasks.
+   */
+  long ticksToMillisCeiling(long ticks);
+
+  /**
+   * Convert a duration to ticks. Used to convert configuration durations.
+   */
+  long toTicks(Duration v);
+
+  /**
+   * Convert a time value in ticks to an instant object. Needed for display
+   * purposes.
+   */
+  Instant ticksToInstant(long timeInTicks);
+
+  abstract class Milliseconds implements TimeReference {
+
+    @Override
+    public long ticksToMillisCeiling(long ticks) {
+      return ticks;
+    }
+
+    @Override
+    public long toTicks(Duration v) { return v.toMillis(); }
+
+    @Override
+    public Instant ticksToInstant(long ticks) {
+      return Instant.ofEpochMilli(ticks);
+    }
+  }
+
+  final class Default extends Milliseconds {
+
+    private Default() { }
+
+    @Override
+    public long ticks() {
+      return System.currentTimeMillis();
+    }
+
+  }
+
+}

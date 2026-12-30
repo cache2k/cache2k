@@ -3,12 +3,12 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.CacheManager;
+import org.cache2k.api.CacheManager;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
 
 /**
  * Test illegal characters in names.

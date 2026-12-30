@@ -7,7 +7,7 @@ import org.cache2k.extra.config.provider.CacheConfigProviderImpl;
 /**
  * @author Jens Wilke
  */
-module org.cache2k.config {
+module org.cache2k.api.config {
   requires java.xml;
   requires org.cache2k.api;
   requires org.cache2k.core;

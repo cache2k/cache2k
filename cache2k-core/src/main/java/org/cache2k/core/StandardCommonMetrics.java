@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.core.api.CommonMetrics;
+import org.cache2k.core.internal.CommonMetrics;
 
 import java.util.concurrent.atomic.AtomicLongFieldUpdater;
 import java.util.concurrent.atomic.LongAdder;

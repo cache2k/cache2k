@@ -19,6 +19,6 @@ class IntegrationVerificationTest {
 
   @Test
   void test() throws Exception {
-    Class.forName("org.cache2k.CacheManager");
+    Class.forName("org.cache2k.api.CacheManager");
   }
 }

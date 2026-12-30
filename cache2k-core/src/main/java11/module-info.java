@@ -10,7 +10,7 @@ module org.cache2k.core {
   requires org.cache2k.api;
   requires static java.logging;
   requires static org.slf4j;
-  exports org.cache2k.core.api;
+  exports org.cache2k.core.internal;
   exports org.cache2k.core.spi;
   exports org.cache2k.core.log;
   exports org.cache2k.core.common;
@@ -19,5 +19,5 @@ module org.cache2k.core {
   uses org.cache2k.core.spi.CacheLifeCycleListener;
   uses org.cache2k.core.spi.CacheManagerLifeCycleListener;
   uses org.cache2k.core.CacheImplementationProvider;
-  provides org.cache2k.spi.Cache2kCoreProvider with org.cache2k.core.Cache2kCoreProviderImpl;
+  provides org.cache2k.api.spi.Cache2kCoreProvider with org.cache2k.core.Cache2kCoreProviderImpl;
 }

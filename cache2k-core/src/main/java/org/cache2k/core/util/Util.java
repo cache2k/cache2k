@@ -3,8 +3,8 @@
 
 package org.cache2k.core.util;
 
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
 
 import java.time.Instant;
 import java.time.LocalDateTime;

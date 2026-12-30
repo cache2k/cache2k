@@ -4,13 +4,13 @@
 package org.cache2k.core;
 
 import org.assertj.core.api.Assertions;
-import org.cache2k.Cache;
-import org.cache2k.CacheManager;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.CacheManager.STANDARD_DEFAULT_MANAGER_NAME;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.CacheManager.STANDARD_DEFAULT_MANAGER_NAME;
+import static org.cache2k.api.CacheManager.getInstance;
 
 import org.cache2k.core.log.Log;
 import org.junit.jupiter.api.Test;

@@ -3,7 +3,7 @@
 
 package org.cache2k.test.util;
 
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.io.CacheLoader;
 
 import java.util.concurrent.atomic.AtomicInteger;
 

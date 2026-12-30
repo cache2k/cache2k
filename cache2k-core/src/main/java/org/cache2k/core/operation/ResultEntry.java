@@ -3,7 +3,7 @@
 
 package org.cache2k.core.operation;
 
-import org.cache2k.CacheEntry;
+import org.cache2k.api.CacheEntry;
 
 /**
  * Needed for getAll and peekAll to have the valueOrException.

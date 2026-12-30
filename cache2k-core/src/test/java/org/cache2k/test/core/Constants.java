@@ -3,9 +3,9 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
 
 /**
  * @author Jens Wilke

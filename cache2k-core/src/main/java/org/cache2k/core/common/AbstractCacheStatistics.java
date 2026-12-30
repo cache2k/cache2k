@@ -3,8 +3,8 @@
 
 package org.cache2k.core.common;
 
-import org.cache2k.core.api.InternalCacheInfo;
-import org.cache2k.operation.CacheStatistics;
+import org.cache2k.core.internal.InternalCacheInfo;
+import org.cache2k.api.operation.CacheStatistics;
 
 /**
  * Extract statistics from {@link InternalCacheInfo}

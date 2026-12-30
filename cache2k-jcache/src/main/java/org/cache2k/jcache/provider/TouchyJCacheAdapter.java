@@ -3,12 +3,12 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.processor.MutableCacheEntry;
 
 import javax.cache.Cache;
 import javax.cache.CacheManager;
@@ -48,7 +48,7 @@ import java.util.Set;
  */
 public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
 
-  org.cache2k.Cache<K, V> c2kCache;
+  org.cache2k.api.Cache<K, V> c2kCache;
   JCacheAdapter<K, V> cache;
   ExpiryPolicy expiryPolicy;
   TimeReference clock;
@@ -401,7 +401,7 @@ public class TouchyJCacheAdapter<K, V> implements Cache<K, V> {
   }
 
   public static class ExpiryPolicyAdapter<K, V>
-    implements org.cache2k.expiry.ExpiryPolicy<K, V>, Closeable {
+    implements org.cache2k.api.expiry.ExpiryPolicy<K, V>, Closeable {
 
     private final ExpiryPolicy policy;
     private final TimeReference clock;

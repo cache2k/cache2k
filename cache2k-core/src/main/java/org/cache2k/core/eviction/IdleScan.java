@@ -3,11 +3,11 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.CacheClosedException;
-import org.cache2k.core.api.InternalCacheCloseContext;
-import org.cache2k.core.api.NeedsClose;
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.core.internal.InternalCacheCloseContext;
+import org.cache2k.core.internal.NeedsClose;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
 
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
  * so the scans of an entry are at least one idle scan time apart, the pacing of the scans
  * below is only an upper limit. The duration of
  * the scan round is controlled via
- * {@link org.cache2k.Cache2kBuilder#idleScanTime(long, TimeUnit)} If there is normal eviction
+ * {@link org.cache2k.api.Cache2kBuilder#idleScanTime(long, TimeUnit)} If there is normal eviction
  * activity in the cache, e.g. when a capacity limit is configured, only the difference of
  * scans is executed to achieve the configured scan time to cover all cached entries.
  * If eviction scans are more than needed for a the scan round time, the processing stops

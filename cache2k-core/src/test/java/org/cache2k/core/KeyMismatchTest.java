@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.pinpoint.ExpectedException;
 import org.cache2k.test.util.CacheSourceForTesting;
 import org.cache2k.test.util.TestingBase;
@@ -25,7 +25,7 @@ public class KeyMismatchTest extends TestingBase {
   public void testKeyMismatch() {
     String name = this.getClass().getName() + ".testKeyMismatch";
     SuppressionCounter suppressionCounter = new SuppressionCounter();
-    String suppressionName = "org.cache2k.Cache/default:" + name;
+    String suppressionName = "org.cache2k.api.Cache/default:" + name;
     registerSuppression(suppressionName, suppressionCounter);
     IntWrapperCacheSource g = new IntWrapperCacheSource();
     Cache<IntWrapper, Integer> c =
@@ -54,7 +54,7 @@ public class KeyMismatchTest extends TestingBase {
   public void testKeyMismatchLooping() {
     String name = this.getClass().getName() + ".testKeyMismatchLooping";
     SuppressionCounter suppressionCounter = new SuppressionCounter();
-    String suppressionName = "org.cache2k.Cache/default:" + name;
+    String suppressionName = "org.cache2k.api.Cache/default:" + name;
     registerSuppression(suppressionName, suppressionCounter);
     IntWrapperCacheSource g = new IntWrapperCacheSource();
     Cache<IntWrapper, Integer> c =

@@ -3,7 +3,7 @@
 
 package org.cache2k.core.event;
 
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.core.internal.InternalCache;
 
 import java.util.LinkedList;
 import java.util.Map;

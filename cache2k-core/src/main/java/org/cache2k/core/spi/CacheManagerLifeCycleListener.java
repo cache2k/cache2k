@@ -3,7 +3,7 @@
 
 package org.cache2k.core.spi;
 
-import org.cache2k.CacheManager;
+import org.cache2k.api.CacheManager;
 
 /**
  * Service provider interface to hook in manager extensions.

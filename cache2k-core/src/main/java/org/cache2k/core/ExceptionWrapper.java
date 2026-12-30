@@ -3,9 +3,9 @@
 
 package org.cache2k.core;
 
- import org.cache2k.CacheEntry;
- import org.cache2k.io.LoadExceptionInfo;
- import org.cache2k.io.ExceptionPropagator;
+ import org.cache2k.api.CacheEntry;
+ import org.cache2k.api.io.LoadExceptionInfo;
+ import org.cache2k.api.io.ExceptionPropagator;
 
 /**
  * The exception wrapper is used in the value field of the entry, in case of an exception.
@@ -129,7 +129,7 @@ public class ExceptionWrapper<K, V> extends ValueWrapper<V> implements LoadExcep
 
   /**
    * The exception wrapper instance is also used as {@link CacheEntry} directly and
-   * returned by {@link org.cache2k.Cache#getEntry(Object)}
+   * returned by {@link org.cache2k.api.Cache#getEntry(Object)}
    */
   public String toString() {
     return "ExceptionWrapper{key=" + getKey() + ", exception=" + exception + "}";

@@ -3,7 +3,7 @@
 
 package org.cache2k.extra.spring;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 
 import java.util.concurrent.Callable;
 

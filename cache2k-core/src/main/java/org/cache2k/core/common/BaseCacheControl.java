@@ -3,13 +3,13 @@
 
 package org.cache2k.core.common;
 
-import org.cache2k.config.CacheType;
-import org.cache2k.core.api.CommonMetrics;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.CacheStatistics;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.core.internal.CommonMetrics;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.CacheStatistics;
+import org.cache2k.api.operation.TimeReference;
 
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;

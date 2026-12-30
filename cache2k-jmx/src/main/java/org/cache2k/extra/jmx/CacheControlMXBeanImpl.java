@@ -3,8 +3,8 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
-import org.cache2k.operation.CacheControl;
+import org.cache2k.api.Cache;
+import org.cache2k.api.operation.CacheControl;
 
 import java.time.Instant;
 import java.util.Date;

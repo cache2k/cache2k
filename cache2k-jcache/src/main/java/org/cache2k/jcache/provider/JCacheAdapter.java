@@ -3,16 +3,16 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheEntry;
-import org.cache2k.CacheClosedException;
-import org.cache2k.event.CacheEventListenerException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.event.CacheEventListenerException;
 import org.cache2k.jcache.provider.event.EventHandling;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.io.CacheWriterException;
-import org.cache2k.processor.EntryProcessingResult;
-import org.cache2k.processor.MutableCacheEntry;
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.io.CacheWriterException;
+import org.cache2k.api.processor.EntryProcessingResult;
+import org.cache2k.api.processor.MutableCacheEntry;
+import org.cache2k.core.internal.InternalCache;
 
 import javax.cache.CacheManager;
 import javax.cache.configuration.CacheEntryListenerConfiguration;

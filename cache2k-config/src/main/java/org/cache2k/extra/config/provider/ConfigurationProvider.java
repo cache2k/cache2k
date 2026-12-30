@@ -3,12 +3,12 @@
 
 package org.cache2k.extra.config.provider;
 
-import org.cache2k.config.BeanMarker;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheType;
-import org.cache2k.config.ConfigWithSections;
-import org.cache2k.config.ConfigSection;
-import org.cache2k.config.ValidatingConfigBean;
+import org.cache2k.api.config.BeanMarker;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.ConfigWithSections;
+import org.cache2k.api.config.ConfigSection;
+import org.cache2k.api.config.ValidatingConfigBean;
 import org.cache2k.extra.config.generic.BeanPropertyAccessor;
 import org.cache2k.extra.config.generic.BeanPropertyMutator;
 import org.cache2k.extra.config.generic.ConfigurationException;

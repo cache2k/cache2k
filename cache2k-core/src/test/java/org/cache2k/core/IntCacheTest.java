@@ -3,17 +3,17 @@
 
 package org.cache2k.core;
 
-import org.cache2k.AnyCache;
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.ForwardingCache;
-import org.cache2k.IntCache;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CacheWrapper;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.io.CacheWriter;
+import org.cache2k.api.AnyCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.ForwardingCache;
+import org.cache2k.api.IntCache;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CacheWrapper;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.io.CacheWriter;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.cache2k.expiry.ExpiryTimeValues.NOW;
+import static org.cache2k.api.expiry.ExpiryTimeValues.NOW;
 
 /**
  * The {@code int} operations of {@link IntCache} for a heap cache, a wired cache and a

@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheEntry;
+import org.cache2k.api.CacheEntry;
 
 /**
  * Abstract class for cache entry providing suitable defaults.

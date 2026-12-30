@@ -3,16 +3,16 @@
 
 package org.cache2k.extra.spring;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheManager;
-import org.cache2k.operation.CacheControl;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.operation.CacheControl;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.CacheManager.getInstance;
-import static org.cache2k.operation.CacheControl.of;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.CacheManager.getInstance;
+import static org.cache2k.api.operation.CacheControl.of;
 
 import java.util.concurrent.TimeUnit;
 

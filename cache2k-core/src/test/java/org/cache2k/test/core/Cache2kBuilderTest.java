@@ -3,15 +3,15 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheTypeCapture;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.io.AdvancedCacheLoader;
-import org.cache2k.io.AsyncCacheLoader;
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheTypeCapture;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.io.AdvancedCacheLoader;
+import org.cache2k.api.io.AsyncCacheLoader;
+import org.cache2k.core.internal.InternalCache;
 import org.cache2k.core.log.Log;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;
@@ -20,10 +20,10 @@ import static java.lang.Long.MAX_VALUE;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.CacheManager.getInstance;
 import static org.cache2k.core.DefaultExceptionPropagator.SINGLETON;
-import static org.cache2k.operation.CacheControl.of;
+import static org.cache2k.api.operation.CacheControl.of;
 import static org.cache2k.test.core.Cache2kBuilderTest.BuildCacheInClassConstructor0.cache;
 import static org.cache2k.test.core.StaticUtil.*;
 import org.junit.Test;

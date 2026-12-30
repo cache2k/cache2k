@@ -3,9 +3,9 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheManager;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheManager;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -14,9 +14,9 @@ import java.net.URL;
 import java.net.URLClassLoader;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.Cache2kBuilder.of;
-import static org.cache2k.CacheManager.*;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.Cache2kBuilder.of;
+import static org.cache2k.api.CacheManager.*;
 import static org.cache2k.test.core.StaticUtil.count;
 import static org.cache2k.test.core.StaticUtil.enforceWiredCache;
 import static org.junit.Assert.*;

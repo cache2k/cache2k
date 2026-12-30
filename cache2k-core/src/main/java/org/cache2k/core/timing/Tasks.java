@@ -3,7 +3,7 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.CacheClosedException;
+import org.cache2k.api.CacheClosedException;
 import org.cache2k.core.Entry;
 
 /**

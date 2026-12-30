@@ -4,19 +4,19 @@
 package org.cache2k.test.core;
 
 import org.cache2k.pinpoint.clock.PinpointClock;
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheClosedException;
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.core.internal.InternalCache;
 import org.cache2k.testing.SimulatedClock;
-import org.cache2k.event.CacheEntryEvictedListener;
+import org.cache2k.api.event.CacheEntryEvictedListener;
 import org.cache2k.test.util.CacheRule;
 import org.cache2k.test.util.Condition;
 import org.cache2k.test.util.IntCacheRule;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.event.CacheEntryRemovedListener;
-import org.cache2k.event.CacheEntryUpdatedListener;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.event.CacheEntryRemovedListener;
+import org.cache2k.api.event.CacheEntryUpdatedListener;
 import org.cache2k.core.log.Log;
 import org.cache2k.test.util.TimeStepper;
 import org.cache2k.testing.category.FastTests;
@@ -27,8 +27,8 @@ import org.junit.rules.Timeout;
 
 import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
-import static org.cache2k.expiry.ExpiryTimeValues.ETERNAL;
+import static org.cache2k.api.Cache2kBuilder.of;
+import static org.cache2k.api.expiry.ExpiryTimeValues.ETERNAL;
 import static org.cache2k.test.core.StaticUtil.*;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -372,7 +372,7 @@ public class ListenerTest {
   public void asyncUpdateListenerException() {
     String logName = getClass().getName() + ".asyncUpdateListenerException";
     Log.SuppressionCounter suppressionCounter = new Log.SuppressionCounter();
-    Log.registerSuppression("org.cache2k.Cache/default:" + logName, suppressionCounter);
+    Log.registerSuppression("org.cache2k.api.Cache/default:" + logName, suppressionCounter);
     Cache<Integer, Integer> c = target.cache(b -> b.name(logName)
       .eternal(true)
       .addAsyncListener((CacheEntryUpdatedListener<Integer, Integer>) (cache, currentEntry, newEntry) -> {

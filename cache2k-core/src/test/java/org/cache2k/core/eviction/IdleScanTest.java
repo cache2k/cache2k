@@ -3,9 +3,9 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.core.api.InternalConfig;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.core.internal.InternalConfig;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicIntegerArray;
 import java.util.function.Supplier;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 import static org.cache2k.core.eviction.IdleScan.calculateWakeupIntervalTicks;
 import static org.assertj.core.api.Assertions.*;
 

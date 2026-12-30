@@ -3,8 +3,8 @@
 
 package org.cache2k.regression;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 import org.openjdk.jmh.annotations.*;
 
 import java.util.concurrent.TimeUnit;
@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
  * this module.
  *
  * <p>Uses only the generic {@code Cache} API, so the class also runs against older versions of
- * cache2k. Keys are created in advance, the benchmark does not allocate keys. With 1000 entries
+ * cache2k, back to the move of the API to {@code org.cache2k.api} in 3.0. Keys are created in advance, the benchmark does not allocate keys. With 1000 entries
  * the data fits into the L2 cache, with 100000 into a L3 cache of 8 MB, with 1000000 not.
  *
  * <p>The cache is filled with other key objects than the lookups use, equal but not the same,

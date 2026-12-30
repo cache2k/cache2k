@@ -3,10 +3,10 @@
 
 package org.cache2k.testsuite.stress;
 
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache2kBuilder;
 import static org.junit.Assert.*;
 
-import org.cache2k.CacheEntry;
+import org.cache2k.api.CacheEntry;
 import org.jspecify.annotations.Nullable;
 import org.cache2k.pinpoint.stress.pairwise.ActorPair;
 import org.cache2k.testing.category.SlowTests;

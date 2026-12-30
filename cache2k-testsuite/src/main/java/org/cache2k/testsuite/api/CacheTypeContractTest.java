@@ -3,8 +3,8 @@
 
 package org.cache2k.testsuite.api;
 
-import org.cache2k.config.CacheType;
-import org.cache2k.config.CacheTypeCapture;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.CacheTypeCapture;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

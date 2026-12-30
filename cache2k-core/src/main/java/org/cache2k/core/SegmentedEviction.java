@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.core.internal.InternalCacheCloseContext;
 import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.Eviction;

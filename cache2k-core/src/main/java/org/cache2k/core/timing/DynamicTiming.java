@@ -3,15 +3,15 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.CacheEntry;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheType;
-import org.cache2k.core.api.InternalCacheBuildContext;
-import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.core.internal.InternalCacheBuildContext;
+import org.cache2k.core.internal.InternalCacheCloseContext;
 import org.cache2k.core.Entry;
-import org.cache2k.expiry.ExpiryPolicy;
-import org.cache2k.expiry.ValueWithExpiryTime;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.expiry.ExpiryPolicy;
+import org.cache2k.api.expiry.ValueWithExpiryTime;
+import org.cache2k.api.io.ResiliencePolicy;
 
 /**
  * Timing handler with expiry policy.

@@ -3,9 +3,9 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache2kBuilder;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.operation.TimeReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +78,7 @@ public class ExpiryTimeReferenceTest {
     cache.put(1, 1);
     long after = clock.ticks();
     @SuppressWarnings("unchecked")
-    org.cache2k.Cache<Integer, Integer> c2kCache = cache.unwrap(org.cache2k.Cache.class);
+    org.cache2k.api.Cache<Integer, Integer> c2kCache = cache.unwrap(org.cache2k.api.Cache.class);
     long expiryTime = c2kCache.invoke(1, entry -> entry.getExpiryTime());
     assertThat(expiryTime)
       .as("one minute in microseconds after the put")

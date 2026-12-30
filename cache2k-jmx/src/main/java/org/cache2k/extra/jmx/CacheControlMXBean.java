@@ -3,14 +3,14 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.operation.CacheOperation;
-import org.cache2k.operation.CacheInfo;
+import org.cache2k.api.operation.CacheOperation;
+import org.cache2k.api.operation.CacheInfo;
 
 import java.util.Date;
 
 /**
  * Combined interface of basic cache information and cache control.
- * Mirrors the functions of {@link org.cache2k.operation.CacheControl}
+ * Mirrors the functions of {@link org.cache2k.api.operation.CacheControl}
  *
  * @author Jens Wilke
  */

@@ -3,9 +3,9 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.api.Cache;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 import org.cache2k.core.common.AbstractCacheStatistics;
 
 /**

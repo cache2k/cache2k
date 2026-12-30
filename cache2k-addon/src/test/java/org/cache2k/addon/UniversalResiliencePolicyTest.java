@@ -3,13 +3,13 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.Feature;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.Feature;
+import org.cache2k.api.io.ResiliencePolicy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 

@@ -3,10 +3,10 @@
 
 package org.cache2k.stress;
 
-import org.cache2k.AnyCache;
-import org.cache2k.Cache;
-import org.cache2k.IntCache;
-import org.cache2k.core.api.InternalCache;
+import org.cache2k.api.AnyCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.IntCache;
+import org.cache2k.core.internal.InternalCache;
 import org.cache2k.core.eviction.EvictionMetrics;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
 import org.cache2k.testing.category.SlowTests;

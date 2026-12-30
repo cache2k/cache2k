@@ -3,11 +3,11 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.io.AsyncBulkCacheLoader;
-import org.cache2k.io.AsyncCacheLoader;
-import org.cache2k.io.CacheLoaderException;
+import org.cache2k.api.Cache;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
+import org.cache2k.api.io.AsyncCacheLoader;
+import org.cache2k.api.io.CacheLoaderException;
 
 import java.util.ArrayList;
 import java.util.Collection;

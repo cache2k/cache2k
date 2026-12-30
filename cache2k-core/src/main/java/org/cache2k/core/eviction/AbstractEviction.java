@@ -4,13 +4,13 @@
 package org.cache2k.core.eviction;
 
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.core.Entry;
 import org.cache2k.core.ExceptionWrapper;
 import org.cache2k.core.IntegerTo16BitFloatingPoint;
 import org.cache2k.core.SegmentedEviction;
-import org.cache2k.core.api.InternalCacheCloseContext;
-import org.cache2k.operation.Weigher;
+import org.cache2k.core.internal.InternalCacheCloseContext;
+import org.cache2k.api.operation.Weigher;
 
 import java.util.concurrent.locks.StampedLock;
 import java.util.function.Consumer;
@@ -449,7 +449,7 @@ public abstract class AbstractEviction extends StampedLock implements Eviction {
   /**
    * Remove and update statistics if not removed already.
    * An entry may be removed already if we race with {@link #removeAll}
-   * which is triggered by {@link org.cache2k.Cache#clear}
+   * which is triggered by {@link org.cache2k.api.Cache#clear}
    */
   private void removeEventually(Entry e, int reason) {
     if (!e.isRemovedFromReplacementList()) {

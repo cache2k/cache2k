@@ -3,8 +3,8 @@
 
 package org.cache2k.extra.config.provider;
 
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.Cache2kManagerConfig;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.Cache2kManagerConfig;
 import org.cache2k.extra.config.generic.ParsedConfiguration;
 
 import java.util.Map;

@@ -4,10 +4,10 @@
 package org.cache2k.core.operation;
 
 import org.cache2k.core.AccessWrapper;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.processor.EntryProcessingException;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.processor.RestartException;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.processor.EntryProcessingException;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.processor.RestartException;
 
 import java.util.function.Function;
 
@@ -298,7 +298,7 @@ public class Operations<K, V> {
   /**
    * Updates intentionally hit and miss counter to adjust with JSR107.
    *
-   * @see org.cache2k.Cache#putIfAbsent(Object, Object)
+   * @see org.cache2k.api.Cache#putIfAbsent(Object, Object)
    */
   public Semantic<K, V, Boolean> putIfAbsent(K key, V value) {
     return new Semantic.MightUpdate<K, V, Boolean>() {
@@ -325,7 +325,7 @@ public class Operations<K, V> {
   /**
    * Updates intentionally hit and miss counter to adjust with JSR107.
    *
-   * @see org.cache2k.Cache#replace(Object, Object)
+   * @see org.cache2k.api.Cache#replace(Object, Object)
    */
   public Semantic<K, V, Boolean> replace(K key, V value) {
     return new Semantic.MightUpdate<K , V, Boolean>() {

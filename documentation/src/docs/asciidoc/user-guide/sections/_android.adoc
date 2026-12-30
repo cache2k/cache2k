@@ -27,8 +27,8 @@ This example might be outdated. Please give feedback if a different setting work
 -dontwarn javax.cache.**
 -dontwarn javax.management.**
 -dontwarn javax.naming.**
--keep interface org.cache2k.spi.Cache2kCoreProvider
--keep public class * extends org.cache2k.spi.Cache2kCoreProvider
+-keep interface org.cache2k.api.spi.Cache2kCoreProvider
+-keep public class * extends org.cache2k.api.spi.Cache2kCoreProvider
 
 # optional proguard rules for cache2k, to keep XML configuration code
 # if only programmatic configuration is used, these rules may be ommitted

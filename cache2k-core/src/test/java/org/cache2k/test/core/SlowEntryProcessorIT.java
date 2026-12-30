@@ -3,9 +3,9 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.Cache;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.processor.MutableCacheEntry;
 import org.cache2k.test.util.IntCacheRule;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Ignore;

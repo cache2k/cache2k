@@ -3,15 +3,15 @@
 
 package org.cache2k.core.timing;
 
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.core.api.InternalCacheBuildContext;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.core.internal.InternalCacheBuildContext;
 import org.cache2k.core.Entry;
 import org.cache2k.core.ObjKeyEntry;
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.expiry.ExpiryPolicy;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.expiry.ExpiryPolicy;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -21,9 +21,9 @@ import static java.lang.Long.MAX_VALUE;
 import static java.lang.Math.abs;
 import static java.util.concurrent.TimeUnit.*;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
 import static org.cache2k.core.timing.TimeAgnosticTiming.ETERNAL_IMMEDIATE;
-import static org.cache2k.expiry.ExpiryTimeValues.ETERNAL;
+import static org.cache2k.api.expiry.ExpiryTimeValues.ETERNAL;
 
 /**
  * Test timing code directly without cache.

@@ -3,11 +3,11 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.io.CacheLoader;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -156,7 +156,7 @@ public class CacheManagerImplTest {
   @Test
   public void closedManagerHasNoActiveCaches() {
     CacheManager mgr = CacheManager.getInstance(getClass().getSimpleName() + "-closed");
-    org.cache2k.Cache2kBuilder.forUnknownTypes().manager(mgr).build();
+    org.cache2k.api.Cache2kBuilder.forUnknownTypes().manager(mgr).build();
     assertThat(mgr.getActiveCaches()).hasSize(1);
     mgr.close();
     assertThat(mgr.getActiveCaches()).isEmpty();

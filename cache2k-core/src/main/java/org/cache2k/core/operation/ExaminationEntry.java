@@ -4,7 +4,7 @@
 package org.cache2k.core.operation;
 
 import org.cache2k.core.AccessWrapper;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.processor.MutableCacheEntry;
 
 /**
  * A entry on the heap cache, used for reading.

@@ -35,7 +35,7 @@ public class JCacheManagerAdapter implements CacheManager {
     return JCacheJmxSupport.SINGLETON;
   }
 
-  private final org.cache2k.CacheManager manager;
+  private final org.cache2k.api.CacheManager manager;
   private final JCacheProvider provider;
 
   /**
@@ -48,11 +48,11 @@ public class JCacheManagerAdapter implements CacheManager {
    * Needed for event delivery to find the corresponding JCache for a cache2k cache.
    * Guarded by getLockObject().
    */
-  private volatile Map<org.cache2k.Cache, Cache> c2k2jCache = Collections.emptyMap();
+  private volatile Map<org.cache2k.api.Cache, Cache> c2k2jCache = Collections.emptyMap();
 
   private final Set<String> configuredCacheNames;
 
-  public JCacheManagerAdapter(JCacheProvider p, org.cache2k.CacheManager cm) {
+  public JCacheManagerAdapter(JCacheProvider p, org.cache2k.api.CacheManager cm) {
     manager = cm;
     provider = p;
     Set<String> names = new HashSet<String>();
@@ -91,16 +91,16 @@ public class JCacheManagerAdapter implements CacheManager {
       if (jsr107cache != null && !jsr107cache.isClosed()) {
         throw new CacheException("cache already existing with name: " + cacheName);
       }
-      org.cache2k.Cache existingCache = manager.getCache(cacheName);
+      org.cache2k.api.Cache existingCache = manager.getCache(cacheName);
       if (existingCache != null && !existingCache.isClosed()) {
         throw new CacheException("A cache2k instance is already existing with name: " + cacheName);
       }
       JCacheBuilder<K, V> builder = new JCacheBuilder<K, V>(cacheName, this);
       builder.setConfiguration(cfg);
       Cache<K, V> cache = builder.build();
-      org.cache2k.Cache cache2k = cache.unwrap(org.cache2k.Cache.class);
-      Map<org.cache2k.Cache, Cache> cloneC2k2jCache =
-        new WeakHashMap<org.cache2k.Cache, Cache>(c2k2jCache);
+      org.cache2k.api.Cache cache2k = cache.unwrap(org.cache2k.api.Cache.class);
+      Map<org.cache2k.api.Cache, Cache> cloneC2k2jCache =
+        new WeakHashMap<org.cache2k.api.Cache, Cache>(c2k2jCache);
       cloneC2k2jCache.put(cache2k, cache);
       c2k2jCache = cloneC2k2jCache;
       name2adapter.put(cache.getName(), cache);
@@ -164,7 +164,7 @@ public class JCacheManagerAdapter implements CacheManager {
     checkNonNullCacheName(cacheName);
     synchronized (getLockObject()) {
       Cache<K, V> c = name2adapter.get(cacheName);
-      if (c != null && manager.getCache(cacheName) == c.unwrap(org.cache2k.Cache.class) &&
+      if (c != null && manager.getCache(cacheName) == c.unwrap(org.cache2k.api.Cache.class) &&
         !c.isClosed()) {
         return c;
       }
@@ -179,7 +179,7 @@ public class JCacheManagerAdapter implements CacheManager {
   public Iterable<String> getCacheNames() {
     checkClosed();
     Set<String> names = new HashSet<String>();
-    for (org.cache2k.Cache c : manager.getActiveCaches()) {
+    for (org.cache2k.api.Cache c : manager.getActiveCaches()) {
       names.add(c.getName());
     }
     names.addAll(configuredCacheNames);
@@ -190,7 +190,7 @@ public class JCacheManagerAdapter implements CacheManager {
   public void destroyCache(String cacheName) {
     checkClosed();
     checkNonNullCacheName(cacheName);
-    org.cache2k.Cache c = manager.getCache(cacheName);
+    org.cache2k.api.Cache c = manager.getCache(cacheName);
     if (c != null) {
       c.close();
     }
@@ -268,20 +268,20 @@ public class JCacheManagerAdapter implements CacheManager {
   @SuppressWarnings("unchecked")
   @Override
   public <T> T unwrap(Class<T> type) {
-    if (org.cache2k.CacheManager.class.isAssignableFrom(type)) {
+    if (org.cache2k.api.CacheManager.class.isAssignableFrom(type)) {
       return (T) manager;
     }
     throw new IllegalArgumentException("requested unwrap class not available");
   }
 
-  public org.cache2k.CacheManager getCache2kManager() {
+  public org.cache2k.api.CacheManager getCache2kManager() {
     return manager;
   }
 
   /**
    * Return the JCache wrapper for a c2k cache.
    */
-  public Cache resolveCacheWrapper(org.cache2k.Cache c2kCache) {
+  public Cache resolveCacheWrapper(org.cache2k.api.Cache c2kCache) {
     synchronized (getLockObject()) {
       return c2k2jCache.get(c2kCache);
     }

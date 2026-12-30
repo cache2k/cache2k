@@ -3,8 +3,8 @@
 
 package org.cache2k.core.spi;
 
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
 
 /**
  * Plugin interface for the configuration system. Provides a default configuration,
@@ -30,7 +30,7 @@ public interface CacheConfigProvider {
   Cache2kConfig getDefaultConfig(CacheManager mgr);
 
   /**
-   * Called when {@link org.cache2k.Cache2kBuilder#build()} was called before the configuration
+   * Called when {@link org.cache2k.api.Cache2kBuilder#build()} was called before the configuration
    * is used to create the cache. If no name was specified in the application, the name in the
    * configuration is null.
    *

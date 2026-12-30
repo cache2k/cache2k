@@ -3,19 +3,19 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.CacheClosedException;
-import org.cache2k.event.CacheEntryCreatedListener;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.event.CacheEntryCreatedListener;
 import org.cache2k.test.util.TestingBase;
-import org.cache2k.Cache;
-import org.cache2k.event.CacheEntryExpiredListener;
+import org.cache2k.api.Cache;
+import org.cache2k.api.event.CacheEntryExpiredListener;
 import org.cache2k.testing.category.SlowTests;
 
 import static java.lang.Thread.currentThread;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.expiry.ExpiryTimeValues.NOW;
+import static org.cache2k.api.expiry.ExpiryTimeValues.NOW;
 import static org.cache2k.test.core.TestingParameters.MINIMAL_TICK_MILLIS;
 
 import org.junit.Test;

@@ -3,7 +3,7 @@
 
 package org.cache2k.testsuite.support;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 
 /**
  * Decorated cache interface for testing.

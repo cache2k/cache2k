@@ -4,7 +4,7 @@
 package org.cache2k.stress;
 
 import org.cache2k.stress.StressTestingBase;
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Ignore;
 import org.junit.Test;

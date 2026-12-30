@@ -3,7 +3,7 @@
 
 package org.cache2k.test.util;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.junit.Rule;
 import org.junit.Test;
 

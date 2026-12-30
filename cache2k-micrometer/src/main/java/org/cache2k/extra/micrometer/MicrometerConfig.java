@@ -4,10 +4,10 @@
 package org.cache2k.extra.micrometer;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import org.cache2k.config.SectionBuilder;
-import org.cache2k.config.CustomizationReferenceSupplier;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.ConfigSection;
+import org.cache2k.api.config.SectionBuilder;
+import org.cache2k.api.config.CustomizationReferenceSupplier;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.ConfigSection;
 
 /**
  * Configuration section for micrometer. This allows configuring the registry

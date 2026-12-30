@@ -3,11 +3,11 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.Cache;
-import org.cache2k.ForwardingCache;
+import org.cache2k.api.Cache;
+import org.cache2k.api.ForwardingCache;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.processor.MutableCacheEntry;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.processor.MutableCacheEntry;
 
 /**
  * Override operations mutating or querying the cache by using the entry processor.

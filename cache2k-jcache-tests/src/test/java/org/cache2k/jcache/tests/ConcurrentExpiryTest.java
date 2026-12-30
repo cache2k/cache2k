@@ -3,7 +3,7 @@
 
 package org.cache2k.jcache.tests;
 
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.jsr107.tck.testutil.ExcludeListExcluder;
 import static org.cache2k.pinpoint.Await.waitFor;

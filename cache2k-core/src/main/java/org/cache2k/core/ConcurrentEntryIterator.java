@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheClosedException;
+import org.cache2k.api.CacheClosedException;
 
 import java.util.HashMap;
 import java.util.Iterator;

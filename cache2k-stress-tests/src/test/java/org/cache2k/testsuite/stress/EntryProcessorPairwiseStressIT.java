@@ -3,7 +3,7 @@
 
 package org.cache2k.testsuite.stress;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.experimental.categories.Category;
 

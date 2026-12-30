@@ -3,17 +3,17 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryRemovedListener;
-import org.cache2k.event.CacheEntryUpdatedListener;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.io.AsyncCacheLoader;
-import org.cache2k.io.CacheLoader;
-import org.cache2k.io.CacheLoaderException;
-import org.cache2k.io.CacheWriter;
-import org.cache2k.io.CacheWriterException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryRemovedListener;
+import org.cache2k.api.event.CacheEntryUpdatedListener;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.io.AsyncCacheLoader;
+import org.cache2k.api.io.CacheLoader;
+import org.cache2k.api.io.CacheLoaderException;
+import org.cache2k.api.io.CacheWriter;
+import org.cache2k.api.io.CacheWriterException;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;

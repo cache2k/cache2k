@@ -10,11 +10,11 @@ import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
 import io.micrometer.core.instrument.TimeGauge;
 import io.micrometer.core.instrument.binder.cache.CacheMeterBinder;
-import org.cache2k.Cache;
-import org.cache2k.config.CacheType;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.operation.CacheStatistics;
+import org.cache2k.api.Cache;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.operation.CacheStatistics;
 
 import java.util.concurrent.TimeUnit;
 

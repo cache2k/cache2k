@@ -74,14 +74,14 @@
         <configuration>
           <instructions>
             <Export-Package>
-              org.cache2k,
-              org.cache2k.spi,
-              org.cache2k.integration,
-              org.cache2k.io,
-              org.cache2k.expiry,
-              org.cache2k.event,
-              org.cache2k.processor,
-              org.cache2k.config
+              org.cache2k.api,
+              org.cache2k.api.config,
+              org.cache2k.api.event,
+              org.cache2k.api.expiry,
+              org.cache2k.api.io,
+              org.cache2k.api.operation,
+              org.cache2k.api.processor,
+              org.cache2k.api.spi
             </Export-Package>
             <Bundle-DocURL>https://cache2k.org</Bundle-DocURL>
             <Implementation-Build>${buildNumber}</Implementation-Build>

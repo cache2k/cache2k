@@ -3,7 +3,7 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 import static org.cache2k.pinpoint.Await.joinThread;
 
 /**

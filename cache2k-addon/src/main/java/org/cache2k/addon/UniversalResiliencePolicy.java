@@ -3,10 +3,10 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheEntry;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
 
 /**
  * Resilience policy which implements an exponential back off of the retry intervals.

@@ -3,14 +3,14 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.testing.category.TimingTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 
 /**
  * Tests that need to run separately to test some assumption on timings of current machines.

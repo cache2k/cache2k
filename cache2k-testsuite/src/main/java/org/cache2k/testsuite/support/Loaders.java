@@ -3,7 +3,7 @@
 
 package org.cache2k.testsuite.support;
 
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.io.CacheLoader;
 import org.jspecify.annotations.NonNull;
 
 import java.util.concurrent.atomic.AtomicInteger;

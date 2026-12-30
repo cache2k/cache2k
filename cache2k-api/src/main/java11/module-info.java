@@ -6,13 +6,13 @@
  */
 module org.cache2k.api {
   requires transitive org.jspecify;
-  exports org.cache2k;
-  exports org.cache2k.config;
-  exports org.cache2k.event;
-  exports org.cache2k.expiry;
-  exports org.cache2k.io;
-  exports org.cache2k.processor;
-  exports org.cache2k.spi;
-  exports org.cache2k.operation;
-  uses org.cache2k.spi.Cache2kCoreProvider;
+  exports org.cache2k.api;
+  exports org.cache2k.api.config;
+  exports org.cache2k.api.event;
+  exports org.cache2k.api.expiry;
+  exports org.cache2k.api.io;
+  exports org.cache2k.api.processor;
+  exports org.cache2k.api.spi;
+  exports org.cache2k.api.operation;
+  uses org.cache2k.api.spi.Cache2kCoreProvider;
 }

@@ -4,7 +4,7 @@
 package org.cache2k.core.eviction;
 
 import org.jspecify.annotations.Nullable;
-import org.cache2k.operation.Weigher;
+import org.cache2k.api.operation.Weigher;
 import org.cache2k.core.Entry;
 import org.cache2k.core.IntegrityState;
 

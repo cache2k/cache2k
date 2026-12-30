@@ -3,22 +3,22 @@
 
 package org.cache2k.test.util;
 
-import org.cache2k.Cache;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheEntry;
-import org.cache2k.CacheManager;
+import org.cache2k.api.Cache;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.CacheManager;
 import org.cache2k.core.HeapCache;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 import org.cache2k.core.WiredCache;
 import org.cache2k.core.concurrency.ThreadFactoryProvider;
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.pinpoint.TimeBox;
 import org.cache2k.pinpoint.clock.PinpointClock;
 import org.cache2k.testing.SimulatedClock;
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.io.CacheLoader;
 import org.cache2k.pinpoint.SupervisedExecutor;
 import org.cache2k.test.core.Statistics;
 import org.cache2k.test.core.TestingParameters;
@@ -45,7 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.CacheManager.getInstance;
 import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**

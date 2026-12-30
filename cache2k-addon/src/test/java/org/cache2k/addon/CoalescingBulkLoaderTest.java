@@ -3,13 +3,13 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache;
-import org.cache2k.expiry.RefreshAheadPolicy;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CustomizationException;
-import org.cache2k.io.AsyncBulkCacheLoader;
-import org.cache2k.io.AsyncCacheLoader;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.Cache;
+import org.cache2k.api.expiry.RefreshAheadPolicy;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CustomizationException;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
+import org.cache2k.api.io.AsyncCacheLoader;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.pinpoint.ExpectedException;
 import org.junit.jupiter.api.Test;
 
@@ -33,8 +33,8 @@ import static java.util.Arrays.asList;
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.cache2k.Cache2kBuilder.of;
-import static org.cache2k.operation.TimeReference.DEFAULT;
+import static org.cache2k.api.Cache2kBuilder.of;
+import static org.cache2k.api.operation.TimeReference.DEFAULT;
 import static org.cache2k.pinpoint.Await.awaitLatch;
 
 /**

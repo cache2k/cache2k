@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.stress.StressTestingBase;
 import org.cache2k.pinpoint.stress.ThreadingStressTester;
 import org.cache2k.testing.category.SlowTests;
@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static java.lang.Math.max;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.operation.CacheInfo.of;
+import static org.cache2k.api.operation.CacheInfo.of;
 
 /**
  * @author Jens Wilke

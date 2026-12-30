@@ -3,15 +3,15 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheEntry;
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.io.CacheLoader;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.Cache2kBuilder.of;
+import static org.cache2k.api.Cache2kBuilder.of;
 
 /**
  * Basic sanity checks and examples.

@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.api.expiry.ExpiryTimeValues;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;

@@ -3,13 +3,13 @@
 
 package org.cache2k.addon;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.ToggleFeature;
-import org.cache2k.config.WithSection;
-import org.cache2k.io.AsyncBulkCacheLoader;
-import org.cache2k.io.AsyncCacheLoader;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.ToggleFeature;
+import org.cache2k.api.config.WithSection;
+import org.cache2k.api.io.AsyncBulkCacheLoader;
+import org.cache2k.api.io.AsyncCacheLoader;
 
 /**
  * Wraps a configured {@link AsyncBulkCacheLoader} with a {@link CoalescingBulkLoader}

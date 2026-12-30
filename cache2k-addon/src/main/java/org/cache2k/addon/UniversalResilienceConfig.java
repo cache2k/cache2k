@@ -4,8 +4,8 @@
 package org.cache2k.addon;
 
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.SectionBuilder;
-import org.cache2k.config.ConfigSection;
+import org.cache2k.api.config.SectionBuilder;
+import org.cache2k.api.config.ConfigSection;
 
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;

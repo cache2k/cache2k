@@ -3,7 +3,7 @@
 
 package org.cache2k.extra.config.generic;
 
-import org.cache2k.CacheException;
+import org.cache2k.api.CacheException;
 
 /**
  * Exception indicating something is wrong with the external (XML) configuration.

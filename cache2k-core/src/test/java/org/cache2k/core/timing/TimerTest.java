@@ -9,10 +9,10 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.assertj.core.api.Condition;
-import org.cache2k.CacheClosedException;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.operation.TimeReference;
 import org.cache2k.core.timing.TimerTask.Sentinel;
-import org.cache2k.operation.Scheduler;
+import org.cache2k.api.operation.Scheduler;
 import org.cache2k.testing.SimulatedClock;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -27,8 +27,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.RejectedExecutionException;
 
 import static org.assertj.core.api.Assertions.fail;
-import static org.cache2k.Cache2kBuilder.forUnknownTypes;
-import static org.cache2k.config.Cache2kConfig.EXPIRY_ETERNAL;
+import static org.cache2k.api.Cache2kBuilder.forUnknownTypes;
+import static org.cache2k.api.config.Cache2kConfig.EXPIRY_ETERNAL;
 import static org.cache2k.core.timing.TimerTask.Sentinel;
 
 /**

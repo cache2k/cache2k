@@ -32,7 +32,7 @@
       <eternal>false</eternal>
       <loader>
         <bean>
-          <type>org.cache2k.config.CustomizationSupplierByClassName</type>
+          <type>org.cache2k.api.config.CustomizationSupplierByClassName</type>
           <parameters>
             <className>org.cache2k.extra.config.test.DummyLoader</className>
           </parameters>

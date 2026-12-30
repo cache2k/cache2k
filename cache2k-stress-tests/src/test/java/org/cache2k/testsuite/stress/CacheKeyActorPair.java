@@ -3,7 +3,7 @@
 
 package org.cache2k.testsuite.stress;
 
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.pinpoint.stress.pairwise.ActorPair;
 import org.cache2k.pinpoint.stress.pairwise.ActorPairSingleType;
 

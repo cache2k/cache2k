@@ -3,8 +3,8 @@
 
 package org.cache2k.regression;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 import org.openjdk.jmh.annotations.*;
 
 import java.util.concurrent.TimeUnit;
@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit;
  * with caches of different key types. A call in the shared code with an implementation per
  * cache class is not inlined by C2 with more than two classes: the type profile of a call
  * site holds two receiver classes, with more the call stays virtual. Generic API only, so the
- * class also runs against older versions of cache2k. As in {@link CacheBench}, lookups use
+ * class also runs against older versions of cache2k, back to the move of the API to
+ * {@code org.cache2k.api} in 3.0. As in {@link CacheBench}, lookups use
  * other key objects than the cache was filled with.
  */
 @State(Scope.Benchmark)

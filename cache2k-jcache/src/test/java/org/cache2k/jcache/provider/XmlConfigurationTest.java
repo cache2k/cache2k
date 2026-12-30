@@ -3,10 +3,10 @@
 
 package org.cache2k.jcache.provider;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
 import org.cache2k.jcache.ExtendedMutableConfiguration;
 import org.cache2k.jcache.JCacheConfig;
 import org.cache2k.jcache.provider.generic.storeByValueSimulation.CopyCacheProxy;
@@ -32,7 +32,7 @@ import static java.util.Collections.singletonList;
 import static javax.cache.Caching.getCachingProvider;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.cache2k.CacheManager.getInstance;
+import static org.cache2k.api.CacheManager.getInstance;
 
 /**
  * Integration test for XML configuration.

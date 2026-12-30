@@ -4,7 +4,7 @@
 package org.cache2k.test.core.expiry;
 
 import org.cache2k.test.util.TestingBase;
-import org.cache2k.Cache;
+import org.cache2k.api.Cache;
 import org.cache2k.test.core.TestingParameters;
 import org.cache2k.testing.category.SlowTests;
 import org.junit.Test;

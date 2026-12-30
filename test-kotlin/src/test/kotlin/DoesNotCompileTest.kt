@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 headissue GmbH, Jens Wilke and Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-import org.cache2k.Cache2kBuilder
+import org.cache2k.api.Cache2kBuilder
 
 /**
  * Various expressions that are assigned to a wrong type to check

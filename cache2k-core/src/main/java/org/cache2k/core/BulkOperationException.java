@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.CacheException;
+import org.cache2k.api.CacheException;
 
 /**
  * @author Jens Wilke

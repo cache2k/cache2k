@@ -3,34 +3,34 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheEntry;
-import org.cache2k.CustomizationException;
-import org.cache2k.config.CacheType;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.core.api.InternalCacheBuildContext;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.CustomizationException;
+import org.cache2k.api.config.CacheType;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.core.internal.InternalCacheBuildContext;
 import org.cache2k.core.eviction.InternalEvictionListener;
 import org.cache2k.core.timing.DefaultSchedulerProvider;
 import org.cache2k.core.timing.Timing;
-import org.cache2k.io.BulkCacheLoader;
-import org.cache2k.operation.Scheduler;
-import org.cache2k.operation.TimeReference;
-import org.cache2k.event.CacheClosedListener;
-import org.cache2k.event.CacheCreatedListener;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryEvictedListener;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.event.CacheEntryOperationListener;
-import org.cache2k.event.CacheEntryRemovedListener;
-import org.cache2k.event.CacheEntryUpdatedListener;
-import org.cache2k.Cache;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.CacheManager;
+import org.cache2k.api.io.BulkCacheLoader;
+import org.cache2k.api.operation.Scheduler;
+import org.cache2k.api.operation.TimeReference;
+import org.cache2k.api.event.CacheClosedListener;
+import org.cache2k.api.event.CacheCreatedListener;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryEvictedListener;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.event.CacheEntryOperationListener;
+import org.cache2k.api.event.CacheEntryRemovedListener;
+import org.cache2k.api.event.CacheEntryUpdatedListener;
+import org.cache2k.api.Cache;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.CacheManager;
 import org.cache2k.core.event.AsyncDispatcher;
 import org.cache2k.core.event.AsyncEvent;
-import org.cache2k.event.CacheLifecycleListener;
-import org.cache2k.io.AdvancedCacheLoader;
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.event.CacheLifecycleListener;
+import org.cache2k.api.io.AdvancedCacheLoader;
+import org.cache2k.api.io.CacheLoader;
 
 import org.cache2k.core.util.Util;
 

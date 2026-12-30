@@ -3,10 +3,10 @@
 
 package org.cache2k.testsuite.expiry;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.expiry.ExpiryTimeValues;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.expiry.ExpiryTimeValues;
 import org.cache2k.pinpoint.ExpectedException;
 import org.cache2k.testsuite.support.DataType;
 import org.cache2k.testsuite.support.AbstractCacheTester;

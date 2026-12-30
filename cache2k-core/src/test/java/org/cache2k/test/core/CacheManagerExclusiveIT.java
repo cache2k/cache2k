@@ -3,7 +3,7 @@
 
 package org.cache2k.test.core;
 
-import org.cache2k.CacheManager;
+import org.cache2k.api.CacheManager;
 import org.cache2k.testing.category.ExclusiveTests;
 import org.junit.Test;
 import org.junit.experimental.categories.Category;
@@ -12,7 +12,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.cache2k.CacheManager.*;
+import static org.cache2k.api.CacheManager.*;
 
 /**
  * Tests on the manager that need to run exclusively on the VM.

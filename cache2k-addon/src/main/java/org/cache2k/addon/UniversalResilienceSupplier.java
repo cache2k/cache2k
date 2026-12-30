@@ -4,17 +4,17 @@
 package org.cache2k.addon;
 
 import org.jspecify.annotations.Nullable;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.CustomizationSupplier;
-import org.cache2k.config.WithSection;
-import org.cache2k.io.ResiliencePolicy;
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.CustomizationSupplier;
+import org.cache2k.api.config.WithSection;
+import org.cache2k.api.io.ResiliencePolicy;
+import org.cache2k.api.operation.TimeReference;
 
 import java.time.Duration;
 
-import static org.cache2k.config.Cache2kConfig.EXPIRY_ETERNAL;
-import static org.cache2k.config.Cache2kConfig.UNSET_LONG;
+import static org.cache2k.api.config.Cache2kConfig.EXPIRY_ETERNAL;
+import static org.cache2k.api.config.Cache2kConfig.UNSET_LONG;
 
 /**
  * Supplier for a {@link UniversalResiliencePolicy}. The supplier can be used to

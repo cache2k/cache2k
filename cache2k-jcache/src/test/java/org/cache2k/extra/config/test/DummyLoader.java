@@ -3,7 +3,7 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.io.CacheLoader;
+import org.cache2k.api.io.CacheLoader;
 
 /**
  * Just for testing the XML configuration

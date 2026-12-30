@@ -283,7 +283,7 @@
         <xs:annotation>
           <xs:documentation>
             Name of the cache.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#name-String-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#name-String-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -307,7 +307,7 @@
           <xs:documentation>
             The maximum number of entries hold by the cache.
             The suffixes k, M, G may be used. Examples: 100, 1M, 200k.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#entryCapacity-long-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#entryCapacity-long-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -316,7 +316,7 @@
           <xs:documentation>
             Duration after insert or update a cache entry expires.
             Value is in milliseconds. The suffixes s, m, h, d may be used. Example: '27s' for 27 seconds.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#expireAfterWrite-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#expireAfterWrite-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -324,7 +324,7 @@
         <xs:annotation>
           <xs:documentation>
             Type or class used for the cache key.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#keyType-org.cache2k.config.CacheType-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#keyType-org.cache2k.api.config.CacheType-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -332,7 +332,7 @@
         <xs:annotation>
           <xs:documentation>
             Type or class used for the cached value.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#valueType-org.cache2k.config.CacheType-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#valueType-org.cache2k.api.config.CacheType-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -340,7 +340,7 @@
         <xs:annotation>
           <xs:documentation>
             Ensure that all cache values is stored via direct object references.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#storeByReference-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#storeByReference-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -348,7 +348,7 @@
         <xs:annotation>
           <xs:documentation>
             Strictly apply capacity limit.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#strictEviction-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#strictEviction-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -356,7 +356,7 @@
         <xs:annotation>
           <xs:documentation>
             Enable refresh ahead. This refreshes expired values in the background.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#refreshAhead-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#refreshAhead-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -364,7 +364,7 @@
         <xs:annotation>
           <xs:documentation>
             Expired data is kept in the cache until the entry is evicted.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#keepAfterExpired-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#keepAfterExpired-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -372,7 +372,7 @@
         <xs:annotation>
           <xs:documentation>
             Expire a cached value with millisecond precision.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#sharpExpiry-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#sharpExpiry-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -380,7 +380,7 @@
         <xs:annotation>
           <xs:documentation>
             Thread count in loader thread pool.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loaderThreadCount-int-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loaderThreadCount-int-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -388,7 +388,7 @@
         <xs:annotation>
           <xs:documentation>
             Switch off cache statistics. Enabled by default.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#disableStatistics-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#disableStatistics-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -396,7 +396,7 @@
         <xs:annotation>
           <xs:documentation>
             Records modification time in the entry.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#recordModificationTime-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#recordModificationTime-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -404,7 +404,7 @@
         <xs:annotation>
           <xs:documentation>
             Enable if lots of concurrent cache mutations (insert and remove) are expected.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#boostConcurrency-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#boostConcurrency-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -412,7 +412,7 @@
         <xs:annotation>
           <xs:documentation>
             Entries do not expire.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#eternal-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#eternal-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -421,7 +421,7 @@
         <xs:annotation>
           <xs:documentation>
             Enables read through operation and sets a cache loader.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loader-org.cache2k.integration.CacheLoader-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loader-org.cache2k.integration.CacheLoader-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -429,7 +429,7 @@
         <xs:annotation>
           <xs:documentation>
             Enables read through operation and sets a cache loader.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#wrappingLoader-org.cache2k.integration.CacheLoader-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#wrappingLoader-org.cache2k.integration.CacheLoader-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -437,7 +437,7 @@
         <xs:annotation>
           <xs:documentation>
             Enables write through operation and sets a cache writer.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#writer-org.cache2k.integration.CacheWriter-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#writer-org.cache2k.integration.CacheWriter-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -445,7 +445,7 @@
         <xs:annotation>
           <xs:documentation>
             Set expiry policy to use.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#expiryPolicy-org.cache2k.integration.ExpiryPolicy-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#expiryPolicy-org.cache2k.integration.ExpiryPolicy-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -453,7 +453,7 @@
         <xs:annotation>
           <xs:documentation>
             Sets a custom resilience policy.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#resiliencePolicy-org.cache2k.integration.ResiliencePolicy-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#resiliencePolicy-org.cache2k.integration.ResiliencePolicy-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -461,7 +461,7 @@
         <xs:annotation>
           <xs:documentation>
             Sets a custom exception propagator.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#exceptionPropagator-org.cache2k.integration.ExceptionPropagator-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#exceptionPropagator-org.cache2k.integration.ExceptionPropagator-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -469,7 +469,7 @@
         <xs:annotation>
           <xs:documentation>
             Sets a custom loader executor.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loaderExecutor-java.util.concurrent.Executor-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#loaderExecutor-java.util.concurrent.Executor-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -477,7 +477,7 @@
         <xs:annotation>
           <xs:documentation>
             Sets a custom listener executor.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#asyncListenerExecutor-java.util.concurrent.Executor-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#asyncListenerExecutor-java.util.concurrent.Executor-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -485,7 +485,7 @@
         <xs:annotation>
           <xs:documentation>
             Listeners for cached entries.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#addListener-org.cache2k.event.CacheEntryOperationListener-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#addListener-org.cache2k.api.event.CacheEntryOperationListener-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -500,7 +500,7 @@
         <xs:annotation>
           <xs:documentation>
             Listeners for cached entries executed asynchronously.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#addListener-org.cache2k.event.CacheEntryOperationListener-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#addListener-org.cache2k.api.event.CacheEntryOperationListener-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -588,14 +588,14 @@
         <xs:annotation>
           <xs:documentation>
             Enables resilience. This is enabled (true) by default.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#suppressExceptions-boolean-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#suppressExceptions-boolean-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
       <xs:element name="maxRetryInterval" type="xs:string" minOccurs="0" default="-1">
         <xs:annotation>
           <xs:documentation>
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#maxRetryInterval-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#maxRetryInterval-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
@@ -604,14 +604,14 @@
           <xs:documentation>
             Time span the cache will suppress loader exceptions if a value is available from a previous load.
             Value is in milliseconds. The suffixes s, m, h, d may be used. Example: '27s' for 27 seconds.
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#resilienceDuration-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#resilienceDuration-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>
       <xs:element name="retryInterval" type="xs:string" minOccurs="0">
         <xs:annotation>
           <xs:documentation>
-            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#retryInterval-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
+            For a complete description, see <a href="https://cache2k.org/docs/latest/apidocs/cache2k-api/org/cache2k/api/Cache2kBuilder.html?utm_source=ide&amp;utm_medium=xsd#retryInterval-long-java.util.concurrent.TimeUnit-">Cache2kBuilder API Documentation</a>
           </xs:documentation>
         </xs:annotation>
       </xs:element>

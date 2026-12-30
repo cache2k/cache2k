@@ -3,17 +3,17 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheEntry;
-import org.cache2k.CacheException;
-import org.cache2k.event.CacheEntryCreatedListener;
-import org.cache2k.event.CacheEntryEvictedListener;
-import org.cache2k.event.CacheEntryExpiredListener;
-import org.cache2k.expiry.ExpiryTimeValues;
-import org.cache2k.io.CacheLoaderException;
-import org.cache2k.io.CacheWriter;
-import org.cache2k.io.LoadExceptionInfo;
-import org.cache2k.io.ResiliencePolicy;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.event.CacheEntryCreatedListener;
+import org.cache2k.api.event.CacheEntryEvictedListener;
+import org.cache2k.api.event.CacheEntryExpiredListener;
+import org.cache2k.api.expiry.ExpiryTimeValues;
+import org.cache2k.api.io.CacheLoaderException;
+import org.cache2k.api.io.CacheWriter;
+import org.cache2k.api.io.LoadExceptionInfo;
+import org.cache2k.api.io.ResiliencePolicy;
 import org.cache2k.test.util.TestingBase;
 import org.cache2k.testing.category.FastTests;
 import org.junit.Test;
@@ -184,7 +184,7 @@ public class WiredCacheEdgeTest extends TestingBase {
 
   private void exceptionNotSuppressedAfterExpiredNullValue(boolean wired) {
     AtomicInteger loads = new AtomicInteger();
-    org.cache2k.Cache2kBuilder<Integer, Integer> b = builder()
+    org.cache2k.api.Cache2kBuilder<Integer, Integer> b = builder()
       .keepDataAfterExpired(true)
       .loader(key -> {
         if (loads.incrementAndGet() == 1) {
@@ -226,10 +226,10 @@ public class WiredCacheEdgeTest extends TestingBase {
    */
   @Test
   public void duplicateAsyncCallbackDoesNotDisturbNextLoad() throws Exception {
-    java.util.List<org.cache2k.io.AsyncCacheLoader.Callback<Integer>> callbacks =
+    java.util.List<org.cache2k.api.io.AsyncCacheLoader.Callback<Integer>> callbacks =
       new java.util.concurrent.CopyOnWriteArrayList<>();
     Cache<Integer, Integer> c = builder()
-      .loader((org.cache2k.io.AsyncCacheLoader<Integer, Integer>)
+      .loader((org.cache2k.api.io.AsyncCacheLoader<Integer, Integer>)
         (key, context, callback) -> callbacks.add(callback))
       .build();
     CompletableFuture<Void> first = c.reloadAll(java.util.Collections.singletonList(1));
@@ -267,13 +267,13 @@ public class WiredCacheEdgeTest extends TestingBase {
     t.start();
     try {
       org.cache2k.pinpoint.Await.awaitLatch(started);
-      assertThat(((org.cache2k.core.api.InternalCache<Integer, Integer>) c).getEntryState(1))
+      assertThat(((org.cache2k.core.internal.InternalCache<Integer, Integer>) c).getEntryState(1))
         .contains("processing=action:LOAD,");
     } finally {
       release.countDown();
       org.cache2k.pinpoint.Await.joinThread(t);
     }
-    assertThat(((org.cache2k.core.api.InternalCache<Integer, Integer>) c).getEntryState(1))
+    assertThat(((org.cache2k.core.internal.InternalCache<Integer, Integer>) c).getEntryState(1))
       .doesNotContain("processing=");
   }
 

@@ -3,8 +3,8 @@
 
 package org.cache2k.lincheck;
 
-import org.cache2k.IntCache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.IntCache;
+import org.cache2k.api.Cache2kBuilder;
 import org.jetbrains.lincheck.datastructures.Validate;
 
 import java.util.concurrent.atomic.AtomicInteger;

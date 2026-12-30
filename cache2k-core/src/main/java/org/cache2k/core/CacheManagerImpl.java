@@ -3,18 +3,18 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.CacheClosedException;
-import org.cache2k.CacheException;
-import org.cache2k.CacheManager;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheBuildContext;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.CacheException;
+import org.cache2k.api.CacheManager;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheBuildContext;
 import org.cache2k.core.spi.CacheLifeCycleListener;
 import org.cache2k.core.spi.CacheManagerLifeCycleListener;
 import org.cache2k.core.log.Log;
-import org.cache2k.spi.Cache2kCoreProvider;
+import org.cache2k.api.spi.Cache2kCoreProvider;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
@@ -124,7 +124,7 @@ public class CacheManagerImpl extends CacheManager {
   /**
    * Don't accept a cache or manager names with too weird characters.
    *
-   * @see org.cache2k.Cache2kBuilder#name(String)
+   * @see org.cache2k.api.Cache2kBuilder#name(String)
    */
   public static void checkName(String s) {
     for (char c : s.toCharArray()) {
@@ -310,7 +310,7 @@ public class CacheManagerImpl extends CacheManager {
    * thrown.
    *
    * @throws org.cache2k.core.CacheInternalError if list contains an error
-   * @throws org.cache2k.CacheException if list does not contain an error
+   * @throws org.cache2k.api.CacheException if list does not contain an error
    */
   static void eventuallyThrowException(List<Throwable> suppressedExceptions) {
     if (suppressedExceptions.isEmpty()) {

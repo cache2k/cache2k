@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.io.CacheLoaderException;
+import org.cache2k.api.io.CacheLoaderException;
 
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;

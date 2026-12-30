@@ -3,7 +3,7 @@
 
 package org.cache2k.core;
 
-import org.cache2k.core.api.CommonMetrics;
+import org.cache2k.core.internal.CommonMetrics;
 import org.cache2k.core.eviction.AbstractEviction;
 import org.cache2k.core.eviction.ColdStorage;
 import org.cache2k.core.eviction.EntryData;

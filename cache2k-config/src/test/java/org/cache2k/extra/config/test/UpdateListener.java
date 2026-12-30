@@ -3,9 +3,9 @@
 
 package org.cache2k.extra.config.test;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheEntry;
-import org.cache2k.event.CacheEntryUpdatedListener;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.event.CacheEntryUpdatedListener;
 
 /**
  * @author Jens Wilke

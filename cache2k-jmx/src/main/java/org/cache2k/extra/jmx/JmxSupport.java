@@ -3,10 +3,10 @@
 
 package org.cache2k.extra.jmx;
 
-import org.cache2k.Cache2kBuilder;
-import org.cache2k.config.Cache2kConfig;
-import org.cache2k.config.CacheBuildContext;
-import org.cache2k.config.ToggleFeature;
+import org.cache2k.api.Cache2kBuilder;
+import org.cache2k.api.config.Cache2kConfig;
+import org.cache2k.api.config.CacheBuildContext;
+import org.cache2k.api.config.ToggleFeature;
 
 /**
  * Adds optional support for JMX.

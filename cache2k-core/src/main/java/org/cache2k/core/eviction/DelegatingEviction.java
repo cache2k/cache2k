@@ -5,7 +5,7 @@ package org.cache2k.core.eviction;
 
 import org.cache2k.core.Entry;
 import org.cache2k.core.IntegrityState;
-import org.cache2k.core.api.InternalCacheCloseContext;
+import org.cache2k.core.internal.InternalCacheCloseContext;
 import org.jspecify.annotations.Nullable;
 
 import java.util.function.Supplier;

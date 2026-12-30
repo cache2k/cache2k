@@ -4,8 +4,8 @@
 package org.cache2k.core.timing;
 
 import org.cache2k.core.Entry;
-import org.cache2k.expiry.ExpiryPolicy;
-import org.cache2k.io.LoadExceptionInfo;
+import org.cache2k.api.expiry.ExpiryPolicy;
+import org.cache2k.api.io.LoadExceptionInfo;
 
 /**
  * Base class for all timing handlers that actually need not to know the current time.

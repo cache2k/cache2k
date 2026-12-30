@@ -3,7 +3,7 @@
 
 package org.cache2k.core.eviction;
 
-import org.cache2k.operation.TimeReference;
+import org.cache2k.api.operation.TimeReference;
 
 /**
  * Time for the idle stamp of an entry: the time of its last idle scan or its insert, in steps

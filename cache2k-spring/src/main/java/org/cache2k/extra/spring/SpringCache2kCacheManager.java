@@ -3,10 +3,10 @@
 
 package org.cache2k.extra.spring;
 
-import org.cache2k.Cache;
-import org.cache2k.Cache2kBuilder;
+import org.cache2k.api.Cache;
+import org.cache2k.api.Cache2kBuilder;
 import org.jspecify.annotations.NonNull;
-import org.cache2k.operation.CacheControl;
+import org.cache2k.api.operation.CacheControl;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.cache.CacheManager;
 import org.springframework.util.Assert;
@@ -23,7 +23,7 @@ import java.util.function.Function;
 
 /**
  * A Spring cache manager that manages cache2k caches. The manager delegates to the cache2k
- * native {@link org.cache2k.CacheManager}. The available caches can be
+ * native {@link org.cache2k.api.CacheManager}. The available caches can be
  * configured programmatically in a Spring configuration class via the use
  * of {@link #addCaches(Function[])}  or via the cache2k XML configuration.
  *
@@ -39,7 +39,7 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
    */
   public static final String DEFAULT_SPRING_CACHE_MANAGER_NAME = "springDefault";
 
-  private final org.cache2k.CacheManager manager;
+  private final org.cache2k.api.CacheManager manager;
 
   private final Map<String, SpringCache2kCache> name2cache = new ConcurrentHashMap<>();
 
@@ -60,7 +60,7 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
    * all caches are created only via the spring cache manager.
    * (Behavior since cache2k version 1.4)
    *
-   * @see org.cache2k.CacheManager
+   * @see org.cache2k.api.CacheManager
    */
   public SpringCache2kCacheManager() {
     this(DEFAULT_SPRING_CACHE_MANAGER_NAME);
@@ -70,24 +70,24 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
    * Construct a spring cache manager, using the cache2k cache manager instance
    * with the specified name.
    *
-   * @see org.cache2k.CacheManager
-   * @see org.cache2k.CacheManager#getInstance()
+   * @see org.cache2k.api.CacheManager
+   * @see org.cache2k.api.CacheManager#getInstance()
    *
    */
   public SpringCache2kCacheManager(String name) {
-    this(org.cache2k.CacheManager.getInstance(name));
+    this(org.cache2k.api.CacheManager.getInstance(name));
   }
 
   /**
    * Construct a spring cache manager, using a custom cache2k cache manager. This
    * allows for the use of a different manager name and classloader.
    *
-   * @see org.cache2k.CacheManager
-   * @see org.cache2k.CacheManager#getInstance(String)
-   * @see org.cache2k.CacheManager#getInstance(ClassLoader)
-   * @see org.cache2k.CacheManager#getInstance(ClassLoader, String)
+   * @see org.cache2k.api.CacheManager
+   * @see org.cache2k.api.CacheManager#getInstance(String)
+   * @see org.cache2k.api.CacheManager#getInstance(ClassLoader)
+   * @see org.cache2k.api.CacheManager#getInstance(ClassLoader, String)
    */
-  public SpringCache2kCacheManager(org.cache2k.CacheManager manager) {
+  public SpringCache2kCacheManager(org.cache2k.api.CacheManager manager) {
     this.manager = manager;
     manager.getConfiguredCacheNames().forEach(configuredCacheNames::add);
   }
@@ -205,7 +205,7 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
   @Override
   public Collection<String> getCacheNames() {
     Set<String> cacheNames = new HashSet<>();
-    for (org.cache2k.Cache<?, ?> cache : manager.getActiveCaches()) {
+    for (org.cache2k.api.Cache<?, ?> cache : manager.getActiveCaches()) {
       cacheNames.add(cache.getName());
     }
     cacheNames.addAll(configuredCacheNames);
@@ -224,7 +224,7 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
   /**
    * Expose the native cache manager.
    */
-  public org.cache2k.CacheManager getNativeCacheManager() {
+  public org.cache2k.api.CacheManager getNativeCacheManager() {
     return manager;
   }
 
@@ -282,7 +282,7 @@ public class SpringCache2kCacheManager implements CacheManager, DisposableBean {
 
   @SuppressWarnings("unchecked")
   private SpringCache2kCache buildAndWrap(Cache2kBuilder<?, ?> builder) {
-    org.cache2k.Cache<Object, Object> nativeCache = (Cache<Object, Object>)  builder.build();
+    org.cache2k.api.Cache<Object, Object> nativeCache = (Cache<Object, Object>)  builder.build();
     return CacheControl.of(nativeCache).isLoaderPresent() ?
       new SpringLoadingCache2kCache(nativeCache, allowNullValues) :
       new SpringCache2kCache(nativeCache, allowNullValues);

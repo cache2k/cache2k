@@ -3,20 +3,20 @@
 
 package org.cache2k.core;
 
-import org.cache2k.Cache;
-import org.cache2k.CacheClosedException;
-import org.cache2k.CacheEntry;
-import org.cache2k.CacheException;
+import org.cache2k.api.Cache;
+import org.cache2k.api.CacheClosedException;
+import org.cache2k.api.CacheEntry;
+import org.cache2k.api.CacheException;
 import org.jspecify.annotations.Nullable;
-import org.cache2k.core.api.InternalCache;
-import org.cache2k.core.api.InternalCacheInfo;
+import org.cache2k.core.internal.InternalCache;
+import org.cache2k.core.internal.InternalCacheInfo;
 import org.cache2k.core.common.BaseCacheControl;
 import org.cache2k.core.operation.Operations;
-import org.cache2k.operation.CacheOperation;
-import org.cache2k.operation.CacheInfo;
-import org.cache2k.operation.CacheControl;
-import org.cache2k.processor.EntryProcessor;
-import org.cache2k.processor.EntryProcessingResult;
+import org.cache2k.api.operation.CacheOperation;
+import org.cache2k.api.operation.CacheInfo;
+import org.cache2k.api.operation.CacheControl;
+import org.cache2k.api.processor.EntryProcessor;
+import org.cache2k.api.processor.EntryProcessingResult;
 import org.cache2k.core.operation.Semantic;
 
 import java.util.AbstractSet;
